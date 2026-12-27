@@ -1,0 +1,8 @@
+# See README.md here. Only your homeserver has to reach this, not the internet.
+services:
+  sygnal:
+    image: matrixdotorg/sygnal:latest
+    restart: unless-stopped
+    environment: { SYGNAL_CONF: /sygnal.yaml }
+    volumes: ["./sygnal.yaml:/sygnal.yaml:ro", "./keys:/keys:ro"]
+    ports: ["127.0.0.1:5000:5000"]

@@ -1,0 +1,129 @@
+import { watchReceipts } from "./matrix/receipts";
+import { forgetPlace, restorePlace, watchPlace } from "./background";
+import { completeBrowserLogin, authErrorMessage } from "./matrix/auth";
+import { watchCalls } from "./matrix/calls";
+import { pokeSync, startSession, useClientStore } from "./matrix/client";
+import { watchCrypto } from "./matrix/crypto";
+import { trimMediaCache } from "./matrix/media";
+import { watchNotifications, watchPresence } from "./matrix/notify";
+import { watchPushText } from "./matrix/pushText";
+import "./matrix/looseRelations";
+import { parseMatrixLink, watchChats } from "./matrix/rooms";
+import { watchArchive } from "./matrix/archive";
+import { keepHistory } from "@/matrix/offline";
+import { watchThreads } from "./matrix/threads";
+import { watchThreadMarks } from "./matrix/threadMarks";
+import { syncDrafts } from "./matrix/draftSync";
+import { syncSettings } from "./matrix/settingsSync";
+import { watchUnsent } from "./matrix/unsent";
+import { activeAccount, listAccounts, setActiveAccount } from "./matrix/session";
+import { moveSavedGifs } from "./matrix/stickers";
+import { openLink, openNotified } from "./features/chat/navigate";
+import { forgetOldWatches, onMenuCommand, onNativeOpen, platform, type Notified } from "./platform";
+import { getSettings } from "./settings";
+import { runCommand } from "./shortcuts";
+import { toast, useUi } from "./ui/store";
+
+const ADDING = "kite.addingAccount";
+/** What to show once the other account is there. */
+const OPEN = "kite.openRoom";
+/** A notification tapped before the client was ready, usually the one that started the app. */
+let pendingOpen: Notified | null = null;
+/** Someone tapped a notification. It may be for another account. */
+function openFromPush(about: Notified, tag?: string): void {
+  forgetPlace();
+  const account = tag ? listAccounts().find((a) => a.pushTag === tag) : undefined;
+  if (account && account.userId !== activeAccount()?.userId) switchAccount(account.userId, about);
+  else if (useClientStore.getState().phase === "ready") void openNotified(about);
+  else pendingOpen = about;
+}
+export const isAddingAccount = () => sessionStorage.getItem(ADDING) === "1";
+export function addAccount(): void {
+  sessionStorage.setItem(ADDING, "1");
+  location.reload();
+}
+export function stopAddingAccount(): void {
+  sessionStorage.removeItem(ADDING);
+  // Back from an account that has to sign in again, to one that doesn't.
+  const other = listAccounts().find((a) => !a.ended);
+  if (activeAccount()?.ended && other) setActiveAccount(other.userId);
+  location.reload();
+}
+/** One client runs at a time; a reload guarantees nothing from the previous account lingers in memory. */
+export function switchAccount(userId: string, about?: Notified): void {
+  setActiveAccount(userId);
+  if (about) sessionStorage.setItem(OPEN, JSON.stringify(about));
+  location.reload();
+}
+
+export async function startActiveAccount(): Promise<void> {
+  sessionStorage.removeItem(ADDING);
+  const account = activeAccount();
+  if (!account || account.ended) return useClientStore.setState({ phase: "signedOut", signedOutByServer: !!account });
+  try {
+    await startSession(account);
+  } catch (e) {
+    console.error("Could not start", e);
+    useClientStore.setState({ phase: "error", error: e instanceof Error ? e.message : "Something went wrong" });
+  }
+}
+
+/** A chat link that arrived before the client was ready. */
+let pendingLink: string | null = null;
+const openWhenReady = (url: string) => {
+  if (!parseMatrixLink(url)) return;
+  if (useClientStore.getState().phase === "ready") openLink(url);
+  else pendingLink = url;
+};
+
+let cleanups: (() => void)[] = [];
+useClientStore.subscribe((s, prev) => {
+  if (s.phase === "ready" && prev.phase !== "ready" && s.client) {
+    const { client } = s;
+    cleanups = [watchChats(client), syncSettings(client), syncDrafts(client), watchThreadMarks(client), watchThreads(client), keepHistory(client), watchArchive(client), watchCrypto(client), watchUnsent(client), watchReceipts(client), watchNotifications(client), watchPushText(client, activeAccount()!.baseUrl), watchPresence(client), watchCalls(client)];
+    const limit = getSettings().cacheLimitMb;
+    void moveSavedGifs(client).catch((e) => console.warn("Could not move saved GIFs", e));
+    if (limit) void trimMediaCache(limit * 1024 * 1024);
+    const asked = sessionStorage.getItem(OPEN);
+    sessionStorage.removeItem(OPEN);
+    const about = pendingOpen ?? (asked ? (JSON.parse(asked) as Notified) : null);
+    pendingOpen = null;
+    if (about) void openNotified(about);
+    else restorePlace();
+    if (pendingLink) openLink(pendingLink);
+    pendingLink = null;
+  }
+  if (prev.phase === "ready" && s.phase !== "ready") {
+    cleanups.forEach((f) => f());
+    cleanups = [];
+    useUi.setState({ roomId: null, info: [], modal: null, viewer: null, menu: null, settingsPage: null });
+  }
+});
+watchPlace();
+
+export async function boot(): Promise<void> {
+  addEventListener("online", pokeSync);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && pokeSync());
+  void onNativeOpen({ room: openFromPush, url: openWhenReady });
+  void onMenuCommand(runCommand);
+  forgetOldWatches();
+
+  if (platform === "web") {
+    const params = new URLSearchParams(location.search);
+    if (params.has("code") || params.has("loginToken") || params.has("error")) {
+      const url = location.href;
+      history.replaceState(null, "", location.pathname);
+      try {
+        if (await completeBrowserLogin(url)) return startActiveAccount();
+      } catch (e) {
+        toast(authErrorMessage(e));
+      }
+    } else if (location.hash.length > 2) {
+      // Same shape as matrix.to, so /#/@user:server and /#/!room links work on the web app's own address.
+      openWhenReady(`https://matrix.to/${location.hash}`);
+      history.replaceState(null, "", location.pathname);
+    }
+  }
+  if (isAddingAccount()) return useClientStore.setState({ phase: "signedOut" });
+  await startActiveAccount();
+}

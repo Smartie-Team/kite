@@ -1,0 +1,14 @@
+# Passes "there's something new" from your homeserver to Apple. It never sees message text: Kite asks for event ids only.
+log: { setup: { version: 1, handlers: { out: { class: logging.StreamHandler } }, root: { handlers: [out], level: INFO } } }
+http: { bind_addresses: ["0.0.0.0"], port: 5000 }
+apps:
+  # The same name as VITE_PUSH_APP_ID. Builds from Xcode get their tokens from Apple's sandbox.
+  app.kite.matrix.ios:
+    type: apns
+    keyfile: /keys/apns.p8
+    key_id: KEY_ID
+    team_id: TEAM_ID
+    topic: app.kite.matrix
+    push_type: alert
+    convert_device_token_to_hex: false # Kite sends the token in hex already
+    platform: sandbox # "production" for TestFlight and the App Store

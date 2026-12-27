@@ -1,0 +1,65 @@
+name: kite-dev
+services:
+  synapse:
+    image: ghcr.io/element-hq/synapse:latest
+    ports: ["127.0.0.1:8008:8008"]
+    environment: { SYNAPSE_CONFIG_PATH: /config/homeserver.yaml }
+    volumes:
+      - ./synapse/homeserver.yaml:/config/homeserver.yaml:ro
+      - ./synapse/log.yaml:/config/log.yaml:ro
+      - ./synapse/rtc-auth.yaml:/config/rtc-auth.yaml:ro
+      - synapse-data:/data
+  # Group calls: the media server, and the service that hands out its tokens.
+  livekit:
+    image: livekit/livekit-server:latest
+    command: ["--config", "/etc/livekit.yaml"]
+    ports: ["127.0.0.1:7880:7880", "127.0.0.1:7881:7881", "127.0.0.1:7882:7882/udp", "127.0.0.1:8010:8010"]
+    volumes: ["./livekit/livekit.yaml:/etc/livekit.yaml:ro"]
+  rtc-auth:
+    image: ghcr.io/element-hq/lk-jwt-service:latest
+    # Shares LiveKit's network so that localhost:7880 means the same thing here as in the browser.
+    network_mode: "service:livekit"
+    depends_on: [livekit]
+    environment:
+      LIVEKIT_URL: ws://localhost:7880
+      LIVEKIT_KEY: kite-dev
+      LIVEKIT_SECRET: dev-only-livekit-secret-0123456789abcdef
+      LIVEKIT_HS_SERVER_NAME: localhost
+      LIVEKIT_AS_REGISTRATION_FILE: /config/rtc-auth.yaml
+      LIVEKIT_CS_API_URL_OVERRIDES: localhost=http://synapse:8008
+    volumes: ["./synapse/rtc-auth.yaml:/config/rtc-auth.yaml:ro"]
+  # `dev/oauth/setup.sh` starts these: a homeserver with OAuth sign-in, for testing browser and QR sign-in.
+  oauth-db:
+    image: postgres:17-alpine
+    profiles: [oauth]
+    environment: { POSTGRES_USER: mas, POSTGRES_PASSWORD: dev-only, POSTGRES_DB: mas }
+    volumes: [oauth-db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "mas"], interval: 2s, retries: 30 }
+  mas:
+    image: ghcr.io/element-hq/matrix-authentication-service:latest
+    profiles: [oauth]
+    command: ["server"]
+    environment: { MAS_CONFIG: "/config/mas.yaml:/config/secrets.yaml" }
+    ports: ["127.0.0.1:8090:8090"]
+    volumes: ["./oauth/mas.yaml:/config/mas.yaml:ro", "./oauth/secrets.yaml:/config/secrets.yaml:ro"]
+    depends_on: { oauth-db: { condition: service_healthy } }
+  oauth-synapse:
+    image: ghcr.io/element-hq/synapse:latest
+    profiles: [oauth]
+    entrypoint: ["sh", "-c", 'python -m synapse.app.homeserver -c /config/homeserver.yaml -c /oauth/synapse.yaml --generate-keys && exec python -m synapse.app.homeserver -c /config/homeserver.yaml -c /oauth/synapse.yaml']
+    ports: ["127.0.0.1:8009:8009"]
+    volumes: ["./synapse/homeserver.yaml:/config/homeserver.yaml:ro", "./synapse/log.yaml:/config/log.yaml:ro", "./oauth/synapse.yaml:/oauth/synapse.yaml:ro", "oauth-synapse:/data"]
+    healthcheck: { test: ["CMD", "curl", "-fSs", "http://localhost:8009/health"], interval: 5s, retries: 30 }
+  # Another kind of homeserver: its own sign-in pages, and it hands out LiveKit tokens itself.
+  tuwunel:
+    image: ghcr.io/matrix-construct/tuwunel:v2.1.1
+    profiles: [tuwunel]
+    network_mode: "service:livekit"
+    depends_on: [livekit]
+    environment: { TUWUNEL_CONFIG: /config/tuwunel.toml }
+    volumes: ["./tuwunel/tuwunel.toml:/config/tuwunel.toml:ro", "tuwunel-data:/var/lib/tuwunel"]
+volumes:
+  tuwunel-data:
+  synapse-data:
+  oauth-db:
+  oauth-synapse:

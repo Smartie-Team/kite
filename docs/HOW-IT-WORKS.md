@@ -1,0 +1,166 @@
+# How Kite works
+
+One TypeScript app runs everywhere. On the web it's a page, on the iPhone [Capacitor](https://capacitorjs.com) puts it into a native app, and on the Mac [Tauri](https://tauri.app) does. [matrix-js-sdk](https://github.com/matrix-org/matrix-js-sdk) talks to the server and does the encryption, in Rust compiled to WebAssembly.
+
+```mermaid
+flowchart LR
+  UI["Screens<br>src/features"] --> M["Matrix<br>src/matrix"]
+  UI --> S["Speech and names<br>src/speech, src/suggest"]
+  M --> SDK["matrix-js-sdk"]
+  SDK --> HS["Your homeserver"]
+  M --> P["src/platform"]
+  S --> P
+  P --> IOS["Swift<br>iPhone"]
+  P --> MAC["Rust<br>Mac"]
+  HS -- "event id only" --> G["Sygnal, Apple"]
+  G --> N["Notification extension<br>ios/App/Notify"]
+  N -- "fetches and decrypts" --> HS
+```
+
+This page is about the parts that took some finding out. If you're building a web app that should feel native, or a Matrix client, some of it may save you a week.
+
+## Staying connected
+
+Matrix apps wait for news with one long request, `/sync`. Two things break that on a phone.
+
+**The connection dies quietly.** When a phone goes from Wi-Fi to mobile data, or a VPN reconnects, the old connection never answers and never fails. The SDK waits almost two minutes. [`poll.ts`](../src/matrix/poll.ts) sits between the SDK and `fetch`. When the network changes, the app returns to the screen or an answer is 12 seconds late, it drops the request and asks again with `timeout=0`. The server has to answer that at once, so silence now means something. It repeats after 15, 30 and 60 seconds. The SDK notices nothing. In the iPhone app, Swift watches the network and tells the page.
+
+**The databases close.** iOS ends WebKit's network process when memory runs short. All IndexedDB connections go with it, and the SDK holds on to the dead ones. The app looks fine and gets nothing it can read. A new connection opens within a millisecond, so [`lastingDb.ts`](../src/lastingDb.ts) opens one and passes everything on to it. The SDK never learns that anything happened.
+
+It's worse than that. The keys to new messages arrive in the answer to `/sync`, and the next `/sync` tells the server to forget them. An app that can't store keys but keeps asking loses them forever. So [`recover.ts`](../src/matrix/recover.ts) stops asking first. Then it waits for a call or recording to end, puts unsent text back into the draft and reloads the page. You end up in the same chat, and a message sent while the process was dead shows up about 0.3 seconds later.
+
+A watchdog covers what we haven't thought of: if Kite is still working on one answer from the server after 90 seconds, it starts again. A silent network is no reason to. An earlier version counted that too, and restarted under people's fingers when only their VPN was reconnecting. Now, when any other request gets through while a check hangs, Kite asks again at once.
+
+A closed database doesn't always say so. So each time you come back, Kite reads a little from both, and starts again if one of them fails or stays silent for eight seconds. It also has to start again when a database closes in the middle of storing new keys, because nobody knows what was stored. A restart waits until you haven't touched the screen for a second and a half, ten seconds at most, and About shows when the last one was and why. On the iPhone a picture of the screen covers the restart, and the same chat or thread opens again.
+
+What you've read counts as read at once. The server repeats the new number only in its next answer, and after a while in the background that can take long. [`receipts.ts`](../src/matrix/receipts.ts) lowers the number itself and writes each receipt down until the server has it.
+
+## Push that says what was written
+
+The homeserver gives the push server an event id and a chat id, nothing else, so neither it nor Apple learns who wrote or what. But then the notification can only say "New message".
+
+iOS lets a small extension change a notification before it's shown. It runs without the app, and it can't open the web view's database, where the encryption keys are. So Kite leaves it what it needs in the Keychain ([`pushText.ts`](../src/matrix/pushText.ts)): the names of chats, and the newest message keys. The extension ([`ios/App/Notify`](../ios/App/Notify)) fetches the event and decrypts it with about a hundred lines of Swift that can only read.
+
+- It never renews the access token. Doing that behind the app's back would sign you out.
+- In an encrypted chat it ignores plain messages, because only the server could have made those up.
+- It checks that a message belongs to the chat it claims to be from.
+- It notes which thread the message is in, so a tap opens that thread. Without it, the app asks the server when you tap.
+- When anything goes wrong, "New message" stays. That happens when the server can't be reached or the sender changed keys while Kite was closed.
+
+## Speech to text
+
+[tinyasr](https://github.com/dkaraush/tinyasr), Telegram's recogniser, runs as WebAssembly in a worker. It's the same on all three platforms and needs a model of 30 to 40 MB per group of languages. It works while you speak, and on voice messages you receive.
+
+Kite listens for the language as well, and in doubt prefers the ones you use. Models take about 100 MB of memory, so they go when nobody has used them for a while. To move to newer models, change `src/speech/models.ts` and the files in `public/speech` together.
+
+A recording must not depend on any of this. It starts as soon as the microphone opens, and the live words come from a separate copy of the sound. If iOS holds that copy back, Kite writes out the finished recording instead. Live speech goes ahead of a voice message that's being written out, which then starts again. The text field stays in place under the recorder, because iOS closes the keyboard when a focused field goes away.
+
+## Names for threads
+
+On iPhone and Mac, [llama.cpp](https://github.com/ggml-org/llama.cpp) runs Gemma 4 E2B on the graphics chip. It's a 2.8 GB download that people start themselves.
+
+A model this small needs a lot of help. We tried the wording on made-up threads, and this mattered most ([`prompts.ts`](../src/suggest/prompts.ts)):
+
+- Examples in the language of the thread, not in English.
+- The first message with two replies, for threads that start with "Look what came". One of the examples has a reply that leads away from the subject. Without it, the names were about the last reply.
+- The title of the page when a thread starts with a link. Without it, the names were about the first reply. The homeserver looks the title up, and only where link previews are on. [T3 Code](https://github.com/pingdotgg/t3code) gave us the idea.
+- A fixed form for the answer.
+- Rejecting words that are half Cyrillic and half Latin. Small models slip from one into the other.
+
+In our tries with Ukrainian threads, Gemma 3 1B got the grammar and the subject wrong more often. Gemma 3 270M, Qwen3 0.6B and Qwen3 1.7B did worse still. The model's address and fingerprint are in `native/model/Sources/KiteModel/KiteModel.m`.
+
+## Feeling native
+
+A web view can feel like an app. It mostly takes doing things earlier and moving things the way iOS does.
+
+- **Chats are ready before you open them.** [`warm.ts`](../src/matrix/warm.ts) quietly loads the top of the list. Decrypting starts when the finger touches the chat, about a tenth of a second before it opens.
+- **Changes show at once.** A pin, a mute or a chat you leave changes on screen right away, and goes back if the server refuses ([`hopes.ts`](../src/matrix/hopes.ts)).
+- **The history is upside down.** The list is a `column-reverse` box, so its scroll position counts from the newest message. Older messages can load above without moving what you read.
+- **The keyboard follows the finger.** Swift watches the keyboard's real position on every frame and tells the page ([`KeyboardFollower.swift`](../ios/App/App/KeyboardFollower.swift)).
+- **Sent messages fly.** The text rises out of the field into its place. The timing is Telegram's ([`flight.ts`](../src/features/chat/flight.ts)).
+- **Held things rise.** A copy of the message lifts over the blurred chat, with its menu. You can slide onto an item without letting go ([`Lifted.tsx`](../src/ui/Lifted.tsx)).
+- **It remembers where you were.** iOS throws apps away. Within an hour, Kite reopens the same chat at the same message ([`background.ts`](../src/background.ts)).
+
+## Swiping between pages
+
+[`Pager.tsx`](../src/ui/Pager.tsx) puts pages side by side, and pagers lie inside one another. The folders are one, and the sections around them are another. The innermost pager sees a movement first. If it has a page on that side, it takes the finger and marks the event, and everything around it stays still. If it has none, the next one out gets its turn. That's how the last folder leads to the inbox.
+
+A chat's own buttons need a sideways finger too. They get a sixth of the width at each edge, and the pages get the middle. Both rules are Telegram's, and so is the choice of page when you let go: a moving finger decides by its direction, a resting one by whether it's past the middle.
+
+If you swipe again while a page is still sliding away, your finger lands on the old page but means the new one. So the outer pager passes it on to the pagers inside the page that comes in.
+
+A screen with 120 pictures a second leaves 8 milliseconds for each. WebKit normally draws pages at 60, so the iPhone app turns that limit off ([`KitePlugin.swift`](../ios/App/App/KitePlugin.swift)). The switch isn't public and Apple doesn't accept apps that use such things, so `ios/testflight.sh` leaves it out, and those builds draw at 60. When you let go, Kite works out the rest of the flight and hands it to the system, which plays it even while the page is busy. The buttons behind a row are only made once you pull it, and neither the page that leaves nor the list under an open chat is marked `inert`, because that reaches every element in it and took four frames with 150 chats ([`away.ts`](../src/ui/away.ts)).
+
+The row of folders scrolls along with your finger. Kite sets that position itself, because the browser's `scrollIntoView` scrolls everything around the row too, and once moved the whole screen aside by a third. For the same reason, whatever holds screens or pages has `overflow: clip` and not `hidden`, which can still be scrolled. Otherwise a thread with something unread doesn't slide in, because going to its first unread message pulls the whole app over.
+
+The mark in the bar at the bottom follows a finger as well ([`tabLens.ts`](../src/ui/tabLens.ts)). Slide along the bar and let go over the section you want.
+
+## Leaving your music alone
+
+Left to itself, WebKit holds on to the iPhone's sound after the first voice message and takes it from the music each time the app opens. [`audioSession.ts`](../src/audioSession.ts) sets the page to play along with other apps, and only takes the sound while you listen, record or call. The sound of a new message doesn't go through the page at all, but through the system's player for short sounds. Messages that waited until you opened the app make no sound.
+
+## Photos from the library
+
+On the iPhone the paperclip opens your photo library inside Kite, as in Telegram, instead of the system's picker. The sheet and the grid are web, the pictures come from Swift.
+
+- `ios/App/App/PhotoLibrary.swift` lists the library through PhotoKit, 120 photos at a time, and serves pictures at `kite-photo://library/?id=…&side=…`. The page uses them as ordinary images, so nothing goes through the JavaScript bridge, and WebKit drops what scrolled away.
+- Only the rows near the screen exist in the page (`src/features/attach/PhotoGrid.tsx`). A test scrolls through 60,000 photos.
+- Originals stay in the library until their turn to be sent. A photo or video then leaves as JPEG or H.264 without the place it was taken. "Send as a file" sends it untouched, place included.
+- Nothing is uploaded before you press send. Without access to the library the system's picker still works, because it needs none.
+
+`e2e/ios.ts` makes a page believe it runs in the iPhone app, with a made-up library, so all of this except the Swift part is tested in a browser.
+
+The pencil opens an editor for cutting, turning and drawing, on every platform. It draws on a copy (`src/features/attach/PhotoEditor.tsx`), and what's sent is a new file without the details of the original.
+
+Photos can be sent later as well: hold the send button. The upload happens at once, and the server sends the message at the chosen time.
+
+The first cell shows what the camera sees, as in Telegram. It only does so where iOS already lets Kite use the camera, so opening the sheet never brings up a question. It stops when the sheet closes, when a photo covers it, and during calls.
+
+## Opening where you stopped reading
+
+A chat with unread messages opens at the first of them. That's easy while the last message you read is on the device. After a long time away it isn't: the server sends only the newest messages of each chat and leaves a gap.
+
+Then Kite asks the server for the messages around your read receipt and starts there. If the receipt is on a reply in a thread, it takes the last message of the chat before it. The rest loads as you scroll down, and nothing counts as read before you've seen it. If the server doesn't answer within six seconds, the chat opens at its end.
+
+A line of text marks the place, as in Telegram, and stays while the chat is open. Messages you haven't seen also have a blue line at the edge, as in Zulip. It fades over two seconds once a message has been on the screen, so you can see how far you got. The code is in [`Timeline.tsx`](../src/features/chat/Timeline.tsx) and [`timelineModel.ts`](../src/features/chat/timelineModel.ts).
+
+## Reading without a network
+
+The SDK keeps about the last 50 events of each chat on the device. [`offline.ts`](../src/matrix/offline.ts) keeps up to 300: everything you've loaded, and at least 120 for the twelve chats at the top of the list. They're stored as the server sent them, so encrypted messages stay encrypted. What someone deletes goes from there too, and signing out removes all of it.
+
+When the server can't be reached, older messages come from this copy. The SDK continues from there with a marker instead of the server's own bookmark. Once the network is back, Kite asks the server for the place next to the last message shown and goes on without a hole. If you were away so long that the server left a gap, the copy starts again from the newer side, since two parts with something missing in between would look like one conversation.
+
+## Messages that are on their way
+
+iOS can stop an app at any moment, also while it sends something. After a start the SDK takes everything that was on its way for failed, even what had arrived, and while anything in a chat has failed it refuses to send whatever comes next, down to a reaction. [`unsent.ts`](../src/matrix/unsent.ts) and [`sdkFixes.ts`](../src/matrix/sdkFixes.ts) change that:
+
+- What the server already has is taken off the list.
+- What failed because of the network or a restart goes out by itself for half an hour, under the same transaction, so nobody gets it twice.
+- What the server refused stays with "Not sent. Tap to retry", and only that message. Others go out as usual.
+
+## Settings on all devices
+
+[`settingsSync.ts`](../src/matrix/settingsSync.ts) keeps personal settings in the account's data on the server, see [MATRIX.md](MATRIX.md). A change without a network waits on the device and goes out later. The first time, a device brings along what someone had changed on it, unless another device has already set it. Every value from the server is checked before Kite uses it.
+
+## Drafts on all devices
+
+Matrix has no place for text that isn't sent yet. Kite's own data on the server would do, but the server could read it. So [`draftSync.ts`](../src/matrix/draftSync.ts) sends a draft from one of your devices straight to the others, encrypted for each of them. It goes out when you leave a chat, put the app away or stop writing for four seconds. Only devices you've verified get drafts, and Kite only takes them from those. The later change wins, but never over something you're writing at that moment.
+
+A device you sign in on later doesn't get older drafts, because no device kept them for it.
+
+## Getting along with the SDK
+
+matrix-js-sdk does the hard work. In a few places Kite steps in, always in a file that says why:
+
+| File | Problem |
+| --- | --- |
+| [`sdkFixes.ts`](../src/matrix/sdkFixes.ts) | After a gap in the sync, everyone could end up with no rights. In a chat you've just made or joined, the SDK could send the first message unencrypted, because it hadn't heard yet that the chat is encrypted. Kite asks the server first, and sends nothing until it has an answer. And a server could attach an edit to an encrypted message, which would show the server's words as the author's |
+| [`looseRelations.ts`](../src/matrix/looseRelations.ts) | A reaction to a message that isn't loaded couldn't be taken back |
+| [`strays.ts`](../src/matrix/strays.ts) | Replies to threaded messages that don't name the thread left a chat unread forever |
+| [`hiddenSends.ts`](../src/matrix/hiddenSends.ts) | One failed reaction blocked everything sent after it |
+
+## Tests
+
+`pnpm test` checks the rules: what counts as unread, how thread names win, what goes into a push. `pnpm e2e` runs people in real browsers against a real homeserver. They sign up, encrypt, verify, call each other and lose their connection. Chromium and WebKit run the desktop tests, WebKit as an iPhone the others.
+
+What these can't show is real scrolling, the system keyboard, push and calls. Those need an iPhone in your hand.

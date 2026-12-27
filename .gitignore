@@ -1,0 +1,22 @@
+node_modules
+dist
+*.log
+.DS_Store
+src-tauri/target
+src-tauri/gen/schemas
+ios/App/build
+ios/App/Pods
+ios/App/App/public
+ios/DerivedData
+dev/synapse/data
+test-results
+playwright-report
+.env.local
+dev/oauth/secrets.yaml
+deploy/push/keys/
+ios/App/CapApp-SPM/symlinks
+native/model/llama.xcframework
+native/model/.build
+native/model/.swiftpm
+# Notes about one's own servers and accounts. Never part of the repository.
+.private

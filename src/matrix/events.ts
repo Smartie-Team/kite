@@ -1,0 +1,349 @@
+/** Pure helpers for reading Matrix events: what is shown, how it is summarised, who did what. */
+import { wordsToText, type Word } from "@/speech/protocol";
+import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MsgType, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { KEYS } from "@/config";
+import { markType } from "./threadRules";
+
+export const GROUP_CALL_NOTIFY = EventType.RTCNotification;
+const POLL_TYPES = new Set<string>([M_POLL_START.name, M_POLL_START.altName]);
+const BEACON_INFO_TYPES = new Set<string>([M_BEACON_INFO.name, M_BEACON_INFO.altName]);
+
+export const isPollStart = (ev: MatrixEvent) => POLL_TYPES.has(ev.getType());
+export const isBeaconStart = (ev: MatrixEvent) => BEACON_INFO_TYPES.has(ev.getType()) && ev.getContent().live !== false;
+
+/** Things that get a bubble: messages, stickers, polls, undecryptable events. */
+export function isMessageLike(ev: MatrixEvent): boolean {
+  if (ev.isRelation("m.replace") || markType(ev)) return false;
+  const type = ev.getType();
+  if (type === EventType.RoomMessage) {
+    // Verification requests are handled by the verification dialog.
+    return ev.getContent().msgtype !== "m.key.verification.request";
+  }
+  return type === EventType.Sticker || type === EventType.RoomMessageEncrypted || isPollStart(ev) || isBeaconStart(ev);
+}
+
+/** A LiveKit call that rings, as in direct chats. In groups people are only told about the call. */
+export const isRing = (ev: MatrixEvent) => ev.getType() === GROUP_CALL_NOTIFY && ev.getContent().notification_type === "ring";
+export const isVideoRing = (ev: MatrixEvent) => /video/.test(String(ev.getContent()["m.call.intent"] ?? ""));
+export const isCallEvent = (ev: MatrixEvent) => ev.getType() === EventType.CallInvite || isRing(ev);
+
+/** Everything that occupies a row in the timeline. */
+export function isVisible(ev: MatrixEvent, room: Room): boolean {
+  if (ev.isRedacted()) return false; // Telegram removes deleted messages without a trace.
+  if (isMessageLike(ev) || isCallEvent(ev)) return true;
+  return serviceText(ev, room) !== null;
+}
+
+export function memberName(room: Room, userId: string | undefined | null): string {
+  if (!userId) return "Someone";
+  return room.getMember(userId)?.rawDisplayName || userId.slice(1).split(":")[0] || userId;
+}
+
+export function fileNameOf(content: Record<string, any>): string {
+  return [content.filename, content.body].find((v) => typeof v === "string") ?? "File";
+}
+/** Media captions share `body` with the file name; only a distinct `filename` makes it a caption. */
+export function captionOf(content: Record<string, any>): string | undefined {
+  return content.filename && typeof content.body === "string" && content.body && content.filename !== content.body ? content.body : undefined;
+}
+
+export const isVoice = (content: Record<string, unknown>) => "org.matrix.msc3245.voice" in content || "m.voice" in content;
+/**
+ * The words sent along with a voice message, with the times they were said. They only count if they add up to the
+ * message's text, so what people read is always the text itself, also after an edit.
+ */
+export function spokenWords(content: Record<string, any>): Word[] | null {
+  const raw = content[KEYS.transcript]?.words_ms as unknown;
+  const text = captionOf(content);
+  if (!text || !isVoice(content) || !Array.isArray(raw) || raw.length > 5000) return null;
+  const words: Word[] = [];
+  for (const w of raw as unknown[]) {
+    if (!Array.isArray(w) || typeof w[0] !== "string" || typeof w[1] !== "number" || typeof w[2] !== "number") return null;
+    words.push({ text: w[0], start: w[1] / 1000, end: w[2] / 1000, ...(w[3] ? { join: true } : {}) });
+  }
+  return wordsToText(words) === text ? words : null;
+}
+export const isRoundVideo = (content: Record<string, unknown>) => content[KEYS.roundVideo] === true;
+
+const USER_ID = /(?<![\w/])@[\w.=/+-]+:[a-z\d][a-z\d.-]*[a-z\d](?::\d+)?/gi;
+/** People by the names others know them by. Some apps write out the whole address. */
+const withNames = (text: string, room: Room) => text.replace(USER_ID, (id) => memberName(room, id));
+/** One-line summary for the chat list, replies, pins and notifications. */
+export function summarize(ev: MatrixEvent, room: Room): string {
+  if (ev.isRedacted()) return "Deleted message";
+  if (ev.isDecryptionFailure()) return "Encrypted message";
+  if (ev.getType() === EventType.RoomMessageEncrypted) return "Encrypted message";
+  if (isPollStart(ev)) return `📊 ${pollQuestion(ev)}`;
+  if (isBeaconStart(ev)) return "📍 Live location";
+  if (isCallEvent(ev)) return callSummary(ev, room).text;
+  const c = ev.getContent();
+  if (ev.getType() === EventType.Sticker) return `${c.body || ""} Sticker`.trim();
+  if (ev.getType() === EventType.RoomMessage) {
+    const words = captionOf(c);
+    const caption = words && withNames(words, room);
+    switch (c.msgtype) {
+      case MsgType.Image:
+        return caption ? `🖼 ${caption}` : (c.info as { mimetype?: string })?.mimetype === "image/gif" ? "GIF" : "🖼 Photo";
+      case MsgType.Video:
+        return isRoundVideo(c) ? "🎥 Video message" : caption ? `📹 ${caption}` : "📹 Video";
+      case MsgType.Audio:
+        return isVoice(c) ? `🎤 ${caption ?? "Voice message"}` : `🎵 ${fileNameOf(c)}`;
+      case MsgType.File:
+        return `📎 ${caption ?? fileNameOf(c)}`;
+      case MsgType.Location:
+        return "📍 Location";
+      case MsgType.Emote:
+        return `${memberName(room, ev.getSender())} ${withNames(plainBody(c), room)}`;
+      default:
+        return withNames(plainBody(c), room);
+    }
+  }
+  return serviceText(ev, room) ?? "Message";
+}
+
+const textCache = new WeakMap<object, string>();
+/** The words of a message as the reader sees them: no markdown or tags, and spoilers stay covered. */
+export function plainBody(content: Record<string, any>): string {
+  if (content.format !== "org.matrix.custom.html" || typeof content.formatted_body !== "string") return rawBody(content);
+  let text = textCache.get(content);
+  if (text === undefined) textCache.set(content, (text = htmlToText(content.formatted_body)));
+  return text;
+}
+/** The body as sent, which keeps link targets that formatted text hides behind a label. */
+export function rawBody(content: Record<string, any>): string {
+  const body = typeof content.body === "string" ? content.body : "";
+  return stripReplyFallback(body).replace(/\|\|(.+?)\|\|/gs, (_m, inner: string) => cover(inner));
+}
+const cover = (s: string) => "▒".repeat(Math.min(s.length, 20));
+function htmlToText(html: string): string {
+  // Template contents are inert: nothing loads or runs.
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const walk = (n: Node): string => {
+    if (n.nodeType === Node.TEXT_NODE) return n.textContent ?? "";
+    if (!(n instanceof Element)) return [...n.childNodes].map(walk).join("");
+    const tag = n.tagName;
+    if (tag === "MX-REPLY" || tag === "SCRIPT" || tag === "STYLE") return "";
+    if (tag === "BR") return "\n";
+    if (tag === "IMG") return n.getAttribute("alt") ?? "";
+    const inner = [...n.childNodes].map(walk).join("");
+    if (n.hasAttribute("data-mx-spoiler")) return cover(inner);
+    if (tag === "LI") return `• ${inner.trim()}\n`;
+    return /^(P|DIV|UL|OL|PRE|BLOCKQUOTE|H[1-6]|TR)$/.test(tag) ? `${inner.trim()}\n` : inner;
+  };
+  return walk(tpl.content).replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Older clients prefix replies with a quoted copy of the original. */
+export function stripReplyFallback(body: string): string {
+  if (!body.startsWith("> <") && !body.startsWith("> * <")) return body;
+  const lines = body.split("\n");
+  let i = 0;
+  while (lines[i]?.startsWith("> ")) i++;
+  if (lines[i] === "") i++;
+  return lines.slice(i).join("\n");
+}
+
+export function pollQuestion(ev: MatrixEvent): string {
+  const c = ev.getContent();
+  const start = (c[M_POLL_START.name] ?? c[M_POLL_START.altName]) as { question?: Record<string, unknown> } | undefined;
+  const q = start?.question ?? {};
+  return String(q["m.text"] ?? q["org.matrix.msc1767.text"] ?? q.body ?? "Poll");
+}
+
+export interface CallSummary {
+  text: string;
+  video: boolean;
+  missed: boolean;
+  outgoing: boolean;
+}
+const isCallMembership = (ev: MatrixEvent) => ev.getType() === EventType.GroupCallMemberPrefix || ev.getType() === EventType.RTCMembershipStable;
+const isInCall = (ev: MatrixEvent) => {
+  const c = ev.getContent();
+  return !!(c.application || c.memberships?.length) && !c.left_reason;
+};
+/** The same for LiveKit calls, where people coming and going tell how it went. */
+function ringSummary(ev: MatrixEvent, room: Room): CallSummary {
+  const outgoing = ev.getSender() === room.myUserId;
+  const video = isVideoRing(ev);
+  const noun = video ? "video call" : "call";
+  const events = room.getLiveTimeline().getEvents();
+  let answered: MatrixEvent | undefined;
+  let ended: MatrixEvent | undefined;
+  let declined = false;
+  for (let i = events.indexOf(ev) + 1; i > 0 && i < events.length && !ended; i++) {
+    const e = events[i]!;
+    if (isCallEvent(e)) break; // The next call.
+    if (e.getType() === EventType.RTCDecline && e.getContent()["m.relates_to"]?.event_id === ev.getId()) declined = true;
+    if (!isCallMembership(e)) continue;
+    if (!isInCall(e)) ended = e;
+    else if (e.getSender() !== ev.getSender()) answered ??= e;
+  }
+  const direction = outgoing ? "Outgoing" : "Incoming";
+  if (answered) {
+    const secs = ended && Math.max(0, Math.round((ended.getTs() - answered.getTs()) / 1000));
+    return { text: `${direction} ${noun}${secs === undefined ? "" : ` (${formatCallDuration(secs)})`}`, video, missed: false, outgoing };
+  }
+  if (declined) return { text: `Declined ${noun}`, video, missed: !outgoing, outgoing };
+  const expired = Date.now() - ev.getTs() > ((ev.getContent().lifetime as number) ?? 60_000);
+  if (ended || expired) return { text: outgoing ? `Cancelled ${noun}` : `Missed ${noun}`, video, missed: !outgoing, outgoing };
+  return { text: `${direction} ${noun}…`, video, missed: false, outgoing };
+}
+
+export function callSummary(ev: MatrixEvent, room: Room): CallSummary {
+  if (isRing(ev)) return ringSummary(ev, room);
+  const c = ev.getContent();
+  const outgoing = ev.getSender() === room.myUserId;
+  const video = typeof c.offer?.sdp === "string" && c.offer.sdp.includes("m=video");
+  const callId = c.call_id as string;
+  // Search near the invite: answers and hangups follow it closely.
+  const events = room.getLiveTimeline().getEvents();
+  let answered: MatrixEvent | undefined;
+  let ended: MatrixEvent | undefined;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.getContent().call_id !== callId) continue;
+    if (e.getType() === EventType.CallAnswer) answered = e;
+    if (e.getType() === EventType.CallHangup || e.getType() === EventType.CallReject) ended = e;
+    if (e === ev) break;
+  }
+  const noun = video ? "video call" : "call";
+  if (answered && ended) {
+    const secs = Math.max(0, Math.round((ended.getTs() - answered.getTs()) / 1000));
+    return { text: `${outgoing ? "Outgoing" : "Incoming"} ${noun} (${formatCallDuration(secs)})`, video, missed: false, outgoing };
+  }
+  if (answered) return { text: `${outgoing ? "Outgoing" : "Incoming"} ${noun}`, video, missed: false, outgoing };
+  if (ended?.getType() === EventType.CallReject) return { text: `Declined ${noun}`, video, missed: !outgoing, outgoing };
+  const expired = Date.now() - ev.getTs() > ((c.lifetime as number) ?? 60_000);
+  if (ended || expired) return { text: outgoing ? `Cancelled ${noun}` : `Missed ${noun}`, video, missed: !outgoing, outgoing };
+  return { text: `${outgoing ? "Outgoing" : "Incoming"} ${noun}…`, video, missed: false, outgoing };
+}
+
+function formatCallDuration(secs: number): string {
+  if (secs < 60) return `${secs} sec`;
+  const m = Math.round(secs / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/** Text for the small centred notices ("Ann joined the group"). Null means the event isn't shown at all. */
+/** A new chat gets its name, photo, encryption and first people one event at a time. That it was created says it all. */
+function isSetup(ev: MatrixEvent, room: Room): boolean {
+  const create = room.currentState.getStateEvents(EventType.RoomCreate, "");
+  if (!create || ev === create || ev.getSender() !== create.getSender() || ev.getTs() - create.getTs() > 10_000) return false;
+  switch (ev.getType()) {
+    case EventType.RoomMember:
+      return ev.getContent().membership !== "leave" && (ev.getStateKey() === ev.getSender() || !!ev.getContent().is_direct);
+    case EventType.RoomName:
+    case EventType.RoomTopic:
+    case EventType.RoomAvatar:
+    case EventType.RoomEncryption:
+      return !Object.keys(ev.getPrevContent()).length;
+    default:
+      return false;
+  }
+}
+export function serviceText(ev: MatrixEvent, room: Room): string | null {
+  if (!ev.isState()) return ev.getType() === GROUP_CALL_NOTIFY ? `${memberName(room, ev.getSender())} started a group call` : null;
+  const who = memberName(room, ev.getSender());
+  const c = ev.getContent();
+  const prev = ev.getPrevContent();
+  if (isSetup(ev, room)) return null;
+  switch (ev.getType()) {
+    case EventType.RoomCreate: {
+      const by = ev.getSender() === room.myUserId ? "You" : who;
+      const name = room.currentState.getStateEvents(EventType.RoomName, "")?.getContent().name as string | undefined;
+      return name ? `${by} created “${name}”` : `${by} started the chat`;
+    }
+    case EventType.RoomName:
+      return c.name ? `${who} changed the name to “${c.name}”` : `${who} removed the name`;
+    case EventType.RoomTopic:
+      return c.topic ? `${who} changed the description` : `${who} removed the description`;
+    case EventType.RoomAvatar:
+      return c.url ? `${who} updated the photo` : `${who} removed the photo`;
+    case EventType.RoomEncryption:
+      return "Messages here are end-to-end encrypted";
+    case EventType.RoomTombstone:
+      return "This chat was upgraded";
+    case EventType.RoomPinnedEvents: {
+      const now = (c.pinned as string[] | undefined) ?? [];
+      const before = (prev.pinned as string[] | undefined) ?? [];
+      const added = now.find((id) => !before.includes(id));
+      if (!added) return null;
+      const target = room.findEventById(added);
+      return target && !target.isRedacted() ? `${who} pinned “${truncate(summarize(target, room), 40)}”` : `${who} pinned a message`;
+    }
+    case EventType.RoomJoinRules:
+      if (!prev.join_rule || prev.join_rule === c.join_rule) return null;
+      return c.join_rule === "public" ? `${who} made the chat public` : `${who} made the chat private`;
+    case "m.room.retention":
+    case "org.matrix.msc1763.retention":
+      return c.max_lifetime ? `${who} turned on auto-delete` : `${who} turned off auto-delete`;
+    case EventType.RoomMember:
+      return memberText(ev, room, who);
+    default:
+      return null;
+  }
+}
+
+function memberText(ev: MatrixEvent, room: Room, who: string): string | null {
+  const c = ev.getContent();
+  const prev = ev.getPrevContent();
+  const targetId = ev.getStateKey()!;
+  const self = targetId === ev.getSender();
+  const target = (c.displayname as string) || (prev.displayname as string) || memberName(room, targetId);
+  switch (c.membership) {
+    case "join":
+      if (prev.membership === "join") return null; // Profile changes are noise.
+      return `${target} joined`;
+    case "invite":
+      return `${who} invited ${target}`;
+    case "knock":
+      return `${target} asked to join`;
+    case "ban":
+      return `${who} banned ${target}`;
+    case "leave":
+      if (prev.membership === "ban") return `${who} unbanned ${target}`;
+      if (prev.membership === "invite") return self ? `${target} declined the invitation` : `${who} withdrew ${target}'s invitation`;
+      if (prev.membership === "knock") return self ? null : `${who} declined ${target}'s request`;
+      return self ? `${target} left` : `${who} removed ${target}`;
+    default:
+      return null;
+  }
+}
+
+export function truncate(s: string, n: number): string {
+  const flat = s.replace(/\s+/g, " ").trim();
+  return flat.length > n ? `${flat.slice(0, n - 1).trimEnd()}…` : flat;
+}
+
+/** Servers forget after a while what they've been sent, and a late second try could then arrive twice. */
+const RESUME_MS = 30 * 60_000;
+/** Not sent because of the network or a restart. It goes out by itself, see unsent.ts. What the server refused doesn't. */
+export function waitsForNetwork(ev: MatrixEvent): boolean {
+  if (ev.status !== EventStatus.NOT_SENT || Date.now() - ev.getTs() > RESUME_MS) return false;
+  const e = ev.error as { name?: string; httpStatus?: number } | null | undefined;
+  // Encryption for a chat gets ready a moment after the chat itself.
+  if (/unconfigured room/.test(String(ev.error))) return true;
+  return !e || e.name === "ConnectionError" || (e.httpStatus ?? 0) >= 500 || e.httpStatus === 429;
+}
+
+export type SendState = "sending" | "failed" | "sent" | "read";
+export function sendState(ev: MatrixEvent, readByOthers: boolean): SendState {
+  const s = ev.getAssociatedStatus();
+  if (s === EventStatus.NOT_SENT && waitsForNetwork(ev.replacingEvent()?.status === EventStatus.NOT_SENT ? ev.replacingEvent()! : ev)) return "sending";
+  if (s === EventStatus.NOT_SENT || s === EventStatus.CANCELLED) return "failed";
+  if (s !== null && s !== EventStatus.SENT) return "sending";
+  return readByOthers ? "read" : "sent";
+}
+
+/** Latest version of an edited message. */
+export function currentContent(ev: MatrixEvent): Record<string, any> {
+  return ev.getContent();
+}
+export const isEdited = (ev: MatrixEvent) => !!ev.replacingEventId();
+
+export function replyTargetId(ev: MatrixEvent): string | undefined {
+  const rel = ev.getWireContent()["m.relates_to"] as { is_falling_back?: boolean; "m.in_reply_to"?: { event_id?: string } } | undefined;
+  if (rel?.is_falling_back) return undefined; // Thread fallback, not a real reply.
+  return ev.replyEventId;
+}

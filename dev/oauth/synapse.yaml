@@ -1,0 +1,11 @@
+# Laid over ../synapse/homeserver.yaml: the same homeserver, but signing in through mas.yaml's service.
+server_name: "localhost:8009"
+public_baseurl: "http://localhost:8009/"
+listeners: [{ port: 8009, tls: false, type: http, resources: [{ names: [client, federation], compress: false }] }]
+signing_key_path: "/data/signing.key"
+enable_registration: false
+enable_registration_without_verification: false
+app_service_config_files: []
+matrix_rtc: {}
+matrix_authentication_service: { enabled: true, endpoint: "http://mas:8090/", secret: dev-only-mas-secret }
+experimental_features: { msc4108_enabled: true, msc4140_enabled: true }

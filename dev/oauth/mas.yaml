@@ -1,0 +1,25 @@
+# Matrix Authentication Service for local development. Signing keys come from secrets.yaml, which setup.sh generates.
+http:
+  public_base: http://localhost:8090/
+  issuer: http://localhost:8090/
+  listeners:
+    - name: web
+      resources: [{ name: discovery }, { name: human }, { name: oauth }, { name: compat }, { name: graphql }, { name: assets }, { name: health }]
+      binds: [{ address: "0.0.0.0:8090" }]
+database: { uri: "postgresql://mas:dev-only@oauth-db/mas" }
+matrix:
+  kind: synapse
+  homeserver: "localhost:8009"
+  endpoint: "http://oauth-synapse:8009"
+  secret: dev-only-mas-secret
+passwords: { enabled: true, minimum_complexity: 0 }
+account: { password_registration_enabled: true, password_registration_email_required: false }
+email: { from: "Kite <root@localhost>", reply_to: "Kite <root@localhost>", transport: blackhole }
+policy:
+  data:
+    # Browsers on http://127.0.0.1 register as OAuth clients here.
+    client_registration: { allow_insecure_uris: true, allow_missing_client_uri: true }
+rate_limiting:
+  login: { per_ip: { burst: 1000, per_second: 100 }, per_account: { burst: 1000, per_second: 100 } }
+# As short as it goes, so tests notice when refreshing breaks.
+experimental: { access_token_ttl: 60 }
