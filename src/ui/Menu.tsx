@@ -20,6 +20,27 @@ export function MenuList({ items, onMore, onBack }: { items: MenuItem[]; onMore?
   );
 }
 
+/**
+ * The tap that closes a menu does nothing else. iOS can still send a click for it, and looks for what's under the finger
+ * only then, when the menu is out of the way. It comes without a touch of its own, so the next touch ends the wait.
+ */
+function dropClick(): void {
+  const done = () => {
+    clearTimeout(timer);
+    window.removeEventListener("click", drop, true);
+    window.removeEventListener("touchstart", done, true);
+  };
+  const drop = (e: MouseEvent) => {
+    if (!e.isTrusted) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    done();
+  };
+  const timer = setTimeout(done, 500);
+  window.addEventListener("click", drop, true);
+  window.addEventListener("touchstart", done, { capture: true, passive: true });
+}
+
 export function MenuHost() {
   const open = useUi((s) => s.menu);
   const { value, leaving } = usePresence(open, 220);
@@ -82,11 +103,15 @@ export function MenuHost() {
 
   if (!menu) return null;
   // The box around a preview and its menu is as wide as the wider one, and the empty part of it is outside as well.
-  const outside = (e: React.MouseEvent) => (e.target === e.currentTarget || e.target === ref.current) && !stray(e) && closeMenu();
+  const isOutside = (e: React.SyntheticEvent) => e.target === e.currentTarget || e.target === ref.current;
+  const dismiss = () => {
+    if (isTouch) dropClick();
+    closeMenu();
+  };
   return (
-    <div className="menu-scrim" inert={leaving && !open} onPointerDownCapture={() => (pressed.current = true)} onClickCapture={(e) => stray(e) && (e.preventDefault(), e.stopPropagation())} onMouseDown={outside}
+    <div className="menu-scrim" inert={leaving && !open} onPointerDownCapture={() => (pressed.current = true)} onClickCapture={(e) => stray(e) && (e.preventDefault(), e.stopPropagation())} onMouseDown={(e) => isOutside(e) && !stray(e) && dismiss()}
       // iOS moves the click of a tap to the nearest button, which is one in the menu. The touch itself stays where it was.
-      onTouchEnd={(e) => (e.target === e.currentTarget || e.target === ref.current) && (e.preventDefault(), closeMenu())} onContextMenu={(e) => (e.preventDefault(), !isTouch && closeMenu())}>
+      onTouchEnd={(e) => isOutside(e) && (e.preventDefault(), dismiss())} onContextMenu={(e) => (e.preventDefault(), !isTouch && closeMenu())}>
       {menu.lift ? <div ref={ref}><Lifted menu={menu} el={menu.lift} leaving={leaving && !open} /></div> : <>
       {isTouch && menu.header && <div className="lifted-blur" />}
       <div ref={ref} className="menu-wrap" data-leaving={(leaving && !open) || undefined} style={pos ? { left: pos.left, top: pos.top, transformOrigin: pos.origin } : { visibility: "hidden" }}>

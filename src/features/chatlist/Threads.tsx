@@ -7,7 +7,7 @@ import { loadMoreThreads, loadThreads, markThreadRead, useThreads, type ThreadIt
 import { isQuiet } from "@/matrix/threadNotify";
 import { Icon } from "@/ui/Icon";
 import { useContextTrigger, useLayout } from "@/ui/hooks";
-import { Button, Empty, SearchField, Spinner } from "@/ui/kit";
+import { MentionBadge, Button, Empty, SearchField, Spinner } from "@/ui/kit";
 import { attempt, openMenu, useUi, type MenuItem } from "@/ui/store";
 import { compactCount, listTime, plural } from "@/ui/time";
 import { copyText, isTouch } from "@/platform";
@@ -114,7 +114,7 @@ export function ThreadRow({ t, place }: { t: ThreadItem; place?: "inbox" | "rece
   const who = (id: string | undefined) => (id === room.myUserId ? "You" : memberName(room, id));
   // With one other person, who wrote it only needs saying when it was you.
   const said = (ev: MatrixEvent) => (dm && ev.getSender() !== room.myUserId ? "" : `${who(ev.getSender())}: `) + summarize(ev, room);
-  const badge = <ReadBadge count={t.unread} muted={t.level === "chat" ? chat?.muted : isQuiet(t.level)} onRead={() => markThreadRead(t)} />;
+  const badge = <>{t.mentioned && <MentionBadge />}<ReadBadge count={t.unread} muted={t.level === "chat" ? chat?.muted : isQuiet(t.level)} onRead={() => markThreadRead(t)} /></>;
   const title = t.name || summarize(t.root, room);
   const quiet = isQuiet(t.level) && <Icon name="mute" size={14} className="muted-icon" />;
   const row = (

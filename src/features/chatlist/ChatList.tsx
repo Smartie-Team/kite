@@ -12,7 +12,7 @@ import { draftKeyOf, getSettings, setSettings, useDrafts, useSettings } from "@/
 import { confirmDialog } from "@/ui/confirm";
 import { useContextTrigger } from "@/ui/hooks";
 import { Icon } from "@/ui/Icon";
-import { Avatar, Button, CheckMark, Empty, IconButton, SearchField, ThreadBadge } from "@/ui/kit";
+import { MentionBadge, Avatar, Button, CheckMark, Empty, IconButton, SearchField, ThreadBadge } from "@/ui/kit";
 import { attempt, openMenu, openModal, useUi, type MenuItem } from "@/ui/store";
 import { compactCount, listTime, plural } from "@/ui/time";
 import { confirmLeave } from "../chat/ChatView";
@@ -341,7 +341,7 @@ export const ChatRow = memo(function ChatRow({ chat: c, pins = NO_PINS, onOpen }
               : showDraft ? <><em>Draft: </em>{draft}</>
               : <>{c.previewInThread && <Icon name="threads" size={15} className="preview-thread" />}{c.previewSender && <span className="preview-sender">{c.previewSender}: </span>}{c.preview}</>}
           </span>
-          {c.highlight > 0 && c.kind !== "dm" && joined && <span className="badge at" role="img" aria-label="You were mentioned"><Icon name="at" size={13} stroke={2.6} /></span>}
+          {c.mentioned && joined && <MentionBadge />}
           {c.threadUnread > 0 && joined && <ThreadBadge count={c.threadUnread} muted={c.muted && !c.loudThreads} />}
           {unread ? <span className="badge" data-muted={c.muted || undefined} aria-label={`${c.unread} unread`}>{c.unread > 0 ? compactCount(c.unread) : ""}</span> : c.pinned && !c.threadUnread && <Icon name="pin" size={16} className="pin-icon" />}
         </span>

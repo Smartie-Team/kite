@@ -1,5 +1,7 @@
 #!/bin/sh
 # Builds Kite for TestFlight and the App Store: ios/testflight.sh <team ID> [build number]
+# Info.plist tells Apple that no papers about encryption are needed (ITSAppUsesNonExemptEncryption). Kite uses standard
+# algorithms, and those need papers only for the App Store in France. Check that for yourself before you offer the app there.
 # Leaves App.ipa in ios/App/build/export. Upload it with Transporter, or with `xcrun altool --upload-app`.
 set -e
 cd "$(dirname "$0")/.."

@@ -123,6 +123,8 @@ test("photos sent together are one message: their thread, reactions and links wo
   await a.locator(".caption-bar .send-btn").click();
   await expect(pane.locator(".media-tile")).toHaveCount(4, { timeout: 15_000 });
   await expect(a.locator(".upload-row")).toHaveCount(0, { timeout: 15_000 });
+  // Until it's sent, a photo isn't among those the arrow keys go through.
+  await expect(pane.locator(".checks.sending")).toHaveCount(0, { timeout: 15_000 });
   const count = a.locator(".viewer-count");
   await pane.locator(".album .media-tile").first().click();
   await expect(count).toHaveText("1 of 4");

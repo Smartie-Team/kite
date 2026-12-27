@@ -27,6 +27,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         CAPPluginMethod(name: "confirm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "prompt", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ready", returnType: CAPPluginReturnNone),
+        CAPPluginMethod(name: "display", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNotifications", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickFiles", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "photoAccess", returnType: CAPPluginReturnPromise),
@@ -114,6 +115,17 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
             SecItemDelete(query(key) as CFDictionary)
         }
         call.resolve()
+    }
+
+    @objc func display(_ call: CAPPluginCall) {
+        #if APP_STORE
+        DispatchQueue.main.async {
+            call.resolve(["between": UIScreen.main.maximumFramesPerSecond > 60 && !ProcessInfo.processInfo.isLowPowerModeEnabled])
+        }
+        #else
+        // Here the page itself draws at the full rate.
+        call.resolve(["between": false])
+        #endif
     }
 
     @objc func biometryAvailable(_ call: CAPPluginCall) {

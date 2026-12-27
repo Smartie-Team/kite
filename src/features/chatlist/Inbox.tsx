@@ -8,7 +8,7 @@ import { isTouch } from "@/platform";
 import { getSettings, setSettings, useSettings } from "@/settings";
 import { useContextTrigger } from "@/ui/hooks";
 import { Icon } from "@/ui/Icon";
-import { Avatar, Empty, Spinner } from "@/ui/kit";
+import { Avatar, Empty, MentionBadge, Spinner } from "@/ui/kit";
 import { attempt, openMenu, useUi } from "@/ui/store";
 import { listTime } from "@/ui/time";
 import { ChatRow, isUnread } from "./ChatList";
@@ -117,7 +117,9 @@ export function Recent({ threads, query, older }: { threads: ThreadItem[]; query
     const wide = everything || all.has(c.roomId);
     return (
       <section key={c.roomId} className="inbox-group">
-        <GroupHead chat={c} count={folded ? some.reduce((n, t) => n + t.unread, 0) : 0} folded={folded} onFold={query ? undefined : () => fold(c.roomId, !folded)} onRead={() => Promise.all(some.filter((t) => t.unread > 0).map(markThreadRead))} />
+        <GroupHead chat={c} count={folded ? some.reduce((n, t) => n + t.unread, 0) : 0} folded={folded} onFold={query ? undefined : () => fold(c.roomId, !folded)} onRead={() => Promise.all(some.filter((t) => t.unread > 0).map(markThreadRead))}>
+          {(c.mentionedHere || (folded && some.some((t) => t.mentioned))) && <MentionBadge />}
+        </GroupHead>
         {!folded && <div className="inbox-rows">
           {some.map((t) => <ThreadRow key={t.id} t={t} place="recent" />)}
           {wide && hidden.map((t) => <ThreadRow key={t.id} t={t} place="recent" />)}
@@ -148,7 +150,7 @@ function Group({ g }: { g: InboxGroup }) {
   return (
     <section className="inbox-group">
       <GroupHead chat={c} count={g.count} folded={folded} onFold={() => fold(c.roomId, !folded)} onRead={() => readAll(g)}>
-        {c.highlight > 0 && c.kind !== "dm" && <span className="badge at" role="img" aria-label="You were mentioned"><Icon name="at" size={13} stroke={2.6} /></span>}
+        {folded && c.mentioned && <MentionBadge />}
       </GroupHead>
       {!folded && (
         <div className="inbox-rows">
@@ -156,14 +158,14 @@ function Group({ g }: { g: InboxGroup }) {
             <button type="button" className="thread-row" data-active={active || undefined} onClick={openChat}>
               <span className="thread-main">
                 <span className="thread-top"><b><Icon name="chat" size={15} /> In the chat</b><time>{listTime(c.ts)}</time></span>
-                <span className="thread-last"><span dir="auto">{c.previewInThread ? "New messages" : `${c.previewSender ? `${c.previewSender}: ` : ""}${c.preview}`}</span><ReadBadge count={c.unread} dot={c.markedUnread} muted={c.muted} onRead={() => readChat(c.roomId)} /></span>
+                <span className="thread-last"><span dir="auto">{c.previewInThread ? "New messages" : `${c.previewSender ? `${c.previewSender}: ` : ""}${c.preview}`}</span>{c.mentionedHere && <MentionBadge />}<ReadBadge count={c.unread} dot={c.markedUnread} muted={c.muted} onRead={() => readChat(c.roomId)} /></span>
               </span>
             </button>
           )}
           {g.threads.map((t) => <ThreadRow key={t.id} t={t} place="inbox" />)}
           {g.elsewhere > 0 && (
             <button type="button" className="thread-row" onClick={() => useUi.getState().pushInfo({ type: "threads", roomId: c.roomId })}>
-              <span className="thread-main"><span className="thread-last"><span>In older threads</span><ReadBadge count={g.elsewhere} muted={c.muted} /></span></span>
+              <span className="thread-main"><span className="thread-last"><span>In older threads</span>{c.mentioned && !c.mentionedHere && !g.threads.some((t) => t.mentioned) && <MentionBadge />}<ReadBadge count={g.elsewhere} muted={c.muted} /></span></span>
             </button>
           )}
         </div>

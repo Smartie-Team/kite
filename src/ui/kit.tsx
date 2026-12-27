@@ -137,6 +137,8 @@ export function Row({ icon, tile, leading, title, subtitle, value, chevron, dang
     <div className={cls} data-selected={selected || undefined} {...extra}>{body}</div>
   );
 }
+/** Next to a number, wherever something unread is meant for the person. It keeps its colour in muted chats, as in Telegram. */
+export const MentionBadge = () => <span className="badge at" role="img" aria-label="You were mentioned"><Icon name="at" size={13} stroke={2.6} /></span>;
 /** Unread replies in threads. An outline with an icon, so nobody takes it for unread messages in the chat itself. */
 export function ThreadBadge({ count, muted, label }: { count: number; muted?: boolean; label?: string }) {
   return <span className="badge thread-badge" data-muted={muted || undefined} role="img" aria-label={label ?? `${plural(count, "unread reply", "unread replies")} in threads`}><Icon name="threads" size={13} stroke={2.4} />{count > 99 ? "99+" : count}</span>;

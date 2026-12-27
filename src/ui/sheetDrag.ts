@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { follow } from "./follow";
 import { speed, stretch, type Sample } from "./gestures";
 
 /** Drag a sheet down to close it. It follows the finger, and goes back if it wasn't meant. */
@@ -31,13 +32,14 @@ export function useSheetDrag(ref: RefObject<HTMLElement | null>, close: () => vo
       e.preventDefault();
       samples.push({ x: y, t: e.timeStamp });
       const dy = y - from;
-      el.style.transform = `translateY(${dy < 0 ? -stretch(-dy, 0, 12) : dy}px)`;
+      follow(el, `translateY(${dy < 0 ? -stretch(-dy, 0, 12) : dy}px)`);
     };
     const up = (e: TouchEvent) => {
       if (from === null) return void (start = null);
       const dy = (samples.at(-1)?.x ?? from) - from;
       const v = speed(samples, e.timeStamp);
       start = from = null;
+      el.style.transition = "none";
       if (e.type === "touchend" && v > -0.1 && dy + v * 180 > el.clientHeight * 0.35) return close();
       el.style.transition = "transform 0.3s var(--ease)";
       el.style.transform = "";

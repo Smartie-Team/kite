@@ -10,7 +10,7 @@ import { sendReceipt } from "./receipts";
 import { getSettings } from "@/settings";
 import { getClient, useClient } from "./client";
 import { useGlobalTick } from "./hub";
-import { localUnread, threadUnread, useChats } from "./rooms";
+import { isMentioned, localUnread, threadUnread, useChats } from "./rooms";
 import { lastReply, lastThreaded, sawStrays, settleStrays } from "./strays";
 import { loadMarks, marksOf } from "./threadMarks";
 import { threadLevel, type ThreadLevel } from "./threadNotify";
@@ -24,6 +24,8 @@ export interface ThreadItem extends ThreadMarks {
   last: MatrixEvent | null;
   count: number;
   unread: number;
+  /** One of the unread replies mentions the person, or answers them. */
+  mentioned: boolean;
   level: ThreadLevel;
   ts: number;
 }
@@ -118,7 +120,8 @@ function threadsOf(room: Room, listed: Map<string, Listed> | undefined): ThreadI
   const items = new Map<string, ThreadItem>();
   const add = (id: string, root: MatrixEvent | undefined, last: MatrixEvent | null, count: number) => {
     if (!root || count < 1) return;
-    items.set(id, { roomId: room.roomId, id, root, last, count, unread: threadUnread(room, id), level: threadLevel(room.client, id), ts: (last ?? root).getTs(), ...marksOf(room, root) });
+    const unread = threadUnread(room, id);
+    items.set(id, { roomId: room.roomId, id, root, last, count, unread, mentioned: isMentioned(room, unread, id, last), level: threadLevel(room.client, id), ts: (last ?? root).getTs(), ...marksOf(room, root) });
   };
   listed?.forEach((t, id) => add(id, t.root, t.last, t.count));
   for (const t of room.getThreads()) {

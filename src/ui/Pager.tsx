@@ -7,6 +7,7 @@
  * https://github.com/TelegramMessenger/Telegram-iOS): ChatListControllerNode.swift, TabBarController.swift and
  * PeerInfoPaneContainerNode.swift. How the row of tabs scrolls along is from HorizontalTabsComponent.swift.
  */
+import { follow, unfollow } from "./follow";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isTouch } from "@/platform";
@@ -63,8 +64,8 @@ export function Pager<T extends string>(props: Props<T>) {
 
   const place = (m: Motion, x: number) => {
     m.x = x;
-    m.from.style.transform = `translate3d(${x}px, 0, 0)`;
-    m.to.style.transform = `translate3d(${x + m.side * m.width}px, 0, 0)`;
+    follow(m.from, `translate3d(${x}px, 0, 0)`);
+    follow(m.to, `translate3d(${x + m.side * m.width}px, 0, 0)`);
     if (m.mark) moveMark(m.mark, Math.min(1, Math.abs(x) / m.width));
   };
   /** Ends any movement where it is. */
@@ -73,6 +74,7 @@ export function Pager<T extends string>(props: Props<T>) {
     const m = motion.current;
     if (!m) return;
     motion.current = null;
+    unfollow(m.from, m.to);
     // It stays where it is, because a finger that's on it would be lost with it.
     if (shield.current) shield.current.style.pointerEvents = "none";
     // React hides the page that left a frame later. Until then it stays beside, or both would be drawn on top of each other.
@@ -120,6 +122,8 @@ export function Pager<T extends string>(props: Props<T>) {
       const id = next(side)!;
       flushSync(() => setBeside(id));
       const m: Motion = { from: find(current), to: find(id), ids: [current, id], side, width: el.offsetWidth, x: 0, top: 0, landed: false, mark: markPath(strip?.current, now.current.ids.indexOf(current), now.current.ids.indexOf(id as T)) };
+      // It may still lie where it left, on the other side.
+      m.to.style.transform = "";
       if (flow) {
         // The page that comes in shows its beginning, however far down the other one is.
         m.top = Math.max(0, (strip?.current?.getBoundingClientRect().bottom ?? 0) - el.getBoundingClientRect().top);
@@ -198,6 +202,7 @@ export function Pager<T extends string>(props: Props<T>) {
       e.preventDefault(); // No click after this.
       const m = motion.current;
       if (!m) return;
+      unfollow(m.from, m.to);
       const v = e.type === "touchcancel" ? 0 : speed(d.samples, e.timeStamp) * 1000;
       const land = e.type !== "touchcancel" && landsOnNext(m.x, v, m.width);
       // From here the mark finds its place by itself.

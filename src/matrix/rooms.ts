@@ -42,6 +42,9 @@ export interface Chat {
   /** Those of them in threads that notify although the chat may be muted. */
   loudThreads: number;
   highlight: number;
+  /** Something unread mentions the person, or answers them: in the chat itself, or there or in one of its threads. */
+  mentionedHere: boolean;
+  mentioned: boolean;
   markedUnread: boolean;
   muted: boolean;
   pinned: boolean;
@@ -212,14 +215,37 @@ function unnoticed(room: Room, threadId: string): number {
   const from = events.findLastIndex((e) => e.getId() === readUpTo || e.getSender() === room.myUserId);
   return from < 0 ? 0 : events.slice(from + 1).filter((e) => isMessageLike(e) && !e.isRedacted() && !isStray(e, thread)).length;
 }
+/**
+ * Whether one of the `unread` messages in a chat, or in one of its threads, is for this person. In encrypted chats the
+ * server can't tell, and the SDK misses those that came while the app was closed or that start a thread. So look there too.
+ * `last` is the newest reply of a thread that isn't loaded.
+ */
+export function isMentioned(room: Room, unread: number, threadId?: string, last?: MatrixEvent | null): boolean {
+  // Between two people everything is meant for the other one.
+  if (unread <= 0 || peerIdOf(room)) return false;
+  const type = NotificationCountType.Highlight;
+  if ((threadId ? room.getThreadUnreadNotificationCount(threadId, type) : room.getRoomUnreadNotificationCount(type)) > 0) return true;
+  if (!room.hasEncryptionStateEvent()) return false;
+  const events = threadId ? (room.getThread(threadId)?.liveTimeline.getEvents() ?? (last ? [last] : [])) : room.getLiveTimeline().getEvents();
+  let left = unread;
+  for (let i = events.length - 1; i >= 0 && left > 0; i--) {
+    const ev = events[i]!;
+    if (ev.getSender() === room.myUserId) return false;
+    if (!isMessageLike(ev) || ev.isRedacted() || (!threadId && ev.threadRootId && ev.threadRootId !== ev.getId())) continue;
+    left--;
+    if (!ev.isBeingDecrypted() && room.client.getPushActionsForEvent(ev)?.tweaks?.highlight) return true;
+  }
+  return false;
+}
 /** What's left after the receipt that has just been sent, in the chat itself or in one of its threads. */
 export const unreadAfter = (room: Room, threadId?: string): number => (threadId ? unnoticed(room, threadId) : localUnread(room, room.myUserId));
-function allThreadsUnread(room: Room): { all: number; loud: number } {
-  const sum = { all: 0, loud: 0 };
+function allThreadsUnread(room: Room): { all: number; loud: number; mentioned: boolean } {
+  const sum = { all: 0, loud: 0, mentioned: false };
   for (const id of new Set([...(unreadThreads.get(room) ?? []), ...room.getThreads().map((t) => t.id)])) {
     const level = threadLevel(room.client, id);
     // A mention in a quiet thread still counts.
     const n = isQuiet(level) ? room.getThreadUnreadNotificationCount(id, NotificationCountType.Highlight) : threadUnread(room, id);
+    sum.mentioned ||= isMentioned(room, n, id);
     sum.all += n;
     if (level === "all") sum.loud += n;
   }
@@ -282,7 +308,9 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
   const counted = room.getRoomUnreadNotificationCount(NotificationCountType.Total);
   const total = counted && !room.hasEncryptionStateEvent() ? Math.max(0, counted - straysAfterRead(room, me).length) : counted;
   const highlight = room.getUnreadNotificationCount(NotificationCountType.Highlight);
-  const threads = membership === "join" && kind !== "space" ? allThreadsUnread(room) : { all: 0, loud: 0 };
+  const threads = membership === "join" && kind !== "space" ? allThreadsUnread(room) : { all: 0, loud: 0, mentioned: false };
+  const unread = membership === "invite" ? 1 : kind === "saved" ? 0 : Math.max(total, localUnread(room, me));
+  const mentionedHere = membership === "join" && isMentioned(room, unread);
   const pin = room.tags["m.favourite"];
   const peer = peerId ? room.getMember(peerId) : null;
   return {
@@ -297,7 +325,9 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
     previewSender,
     previewInThread,
     ts,
-    unread: membership === "invite" ? 1 : kind === "saved" ? 0 : Math.max(total, localUnread(room, me)),
+    unread,
+    mentionedHere,
+    mentioned: mentionedHere || threads.mentioned,
     threadUnread: threads.all,
     loudThreads: threads.loud,
     highlight,

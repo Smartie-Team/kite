@@ -1,3 +1,4 @@
+import { follow } from "@/ui/follow";
 import { Opening } from "./features/chat/enter";
 import { useEffect, useRef, useState, type ReactNode, useLayoutEffect } from "react";
 import { startActiveAccount } from "./boot";
@@ -271,9 +272,9 @@ function Screen({ children, onBack, active, leaving }: { children: ReactNode; on
       for (const s of [el, under]) if (s) s.style.transition = value;
     };
     /** Moves this screen, and the one below it a little, as if it lay further away. */
-    const place = (x: number) => {
-      el.style.transform = `translate3d(${x}px, 0, 0)`;
-      if (under) under.style.transform = `translate3d(${-30 * (1 - x / width)}%, 0, 0)`;
+    const place = (x: number, move = follow) => {
+      move(el, `translate3d(${x}px, 0, 0)`);
+      if (under) move(under, `translate3d(${-30 * (1 - x / width)}%, 0, 0)`);
     };
     const release = () => {
       for (const s of [el, under]) if (s) s.style.transition = s.style.transform = "";
@@ -315,7 +316,7 @@ function Screen({ children, onBack, active, leaving }: { children: ReactNode; on
       if (!goesBack(d.dx, v, width)) return release();
       const ms = Math.round(Math.min(260, Math.max(120, (width - d.dx) / Math.max(v, 1.4))));
       transition(`transform ${ms}ms cubic-bezier(0.2, 0.8, 0.3, 1)`);
-      place(width);
+      place(width, (s, to) => (s.style.transform = to));
       timer = window.setTimeout(() => {
         back();
         // By now the screen below is on top, so its resting place is where the swipe left it.

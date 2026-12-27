@@ -31,6 +31,8 @@ interface KiteNative {
   confirm(o: { title: string; text?: string; confirm: string; danger?: boolean }): Promise<{ ok: boolean }>;
   prompt(o: { title: string; text?: string; label: string; initial?: string; confirm: string; secure?: boolean; allowEmpty?: boolean }): Promise<{ value?: string }>;
   ready(): Promise<void>;
+  /** Whether the screen shows more pictures a second than WebKit lets the page draw. */
+  display(): Promise<{ between: boolean }>;
   clearNotifications(o: { roomIds: string[] }): Promise<void>;
   pickFiles(o: { source: FileSource; multiple: boolean; video: boolean }): Promise<{ files: { path: string; name: string; type: string }[] }>;
   appearance(o: { mode: "system" | "light" | "dark"; darkBackground: string }): Promise<void>;

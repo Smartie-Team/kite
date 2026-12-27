@@ -1,3 +1,4 @@
+import { follow, unfollow } from "@/ui/follow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { haptic } from "@/platform";
@@ -44,19 +45,20 @@ export function SwipeRow({ left, right, children }: { left: SwipeAction[]; right
     const draw = () => {
       if (!motion) return;
       const s = side === "left" ? 1 : -1;
-      content.style.transform = `translate3d(${motion.body.value * s}px, 0, 0)`;
+      follow(content, `translate3d(${motion.body.value * s}px, 0, 0)`);
       surface.style.opacity = String(Math.min(1, Math.max(0, motion.surface.value)));
       motion.buttons().forEach((g, i) => {
         const b = buttons[i]!;
         const wide = i === 0 ? g.width : BUTTON;
         if (i === 0) b.style.width = `${wide}px`;
         b.style.opacity = String(Math.min(1, Math.max(0, motion!.opacities[i]!.value)));
-        b.style.transform = `translate3d(${(g.center - wide / 2) * s}px, 0, 0) scale(${Math.max(0, motion!.scales[i]!.value)})`;
+        follow(b, `translate3d(${(g.center - wide / 2) * s}px, 0, 0) scale(${Math.max(0, motion!.scales[i]!.value)})`);
         // The icon crosses to the row's side once letting go would run it.
-        if (i === 0) faces[0]!.style.transform = `translate3d(${(wide - BUTTON) * Math.min(1, Math.max(0, motion!.expansion.value)) * s}px, 0, 0)`;
+        if (i === 0) follow(faces[0]!, `translate3d(${(wide - BUTTON) * Math.min(1, Math.max(0, motion!.expansion.value)) * s}px, 0, 0)`);
       });
       if (motion.state !== "closed") return;
       delete el.dataset.side;
+      unfollow(content, ...buttons, ...faces);
       content.style.transform = "";
       motion = null;
       if (openRow?.el === el) openRow = null;
