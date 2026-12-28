@@ -28,6 +28,7 @@ let batchListener: ((roomIds: Set<string>) => void) | null = null;
 
 function flush(): void {
   scheduled = false;
+  if (!dirty.size) return;
   const batch = new Set(dirty);
   dirty.clear();
   batchListener?.(batch);
@@ -46,6 +47,9 @@ export function bump(roomId: string | undefined | null): void {
   if (document.visibilityState === "visible") requestAnimationFrame(flush);
   else setTimeout(flush, 50);
 }
+
+// Whoever leaves takes the next frame along, and until they're back there would be no news about anything.
+document.addEventListener("visibilitychange", () => document.hidden && scheduled && setTimeout(flush, 50));
 
 export function onRoomsChanged(cb: (roomIds: Set<string>) => void): void {
   batchListener = cb;

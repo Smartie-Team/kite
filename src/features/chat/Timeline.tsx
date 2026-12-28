@@ -5,13 +5,13 @@ import { landsAtStart } from "./endScroll";
 import { arrive, tailOf, type Tail } from "./flight";
 import { Direction, EventType, Method, ReceiptType, type IContextResponse, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
-import { getClient } from "@/matrix/client";
+import { getClient, upToDate } from "@/matrix/client";
 import { isMessageLike, memberName } from "@/matrix/events";
-import { isReadByOthers, localUnread, threadUnread, useChat } from "@/matrix/rooms";
+import { isReadByOthers, localUnread, threadPlace, threadUnread, useChat } from "@/matrix/rooms";
 import { lastThreaded, ownReceipt, readIndex, sawStrays, settleStrays } from "@/matrix/strays";
 import { isQuiet, threadLevel } from "@/matrix/threadNotify";
 import { cancelUpload, retryUpload, useUploads, type PendingUpload } from "@/matrix/messages";
-import { isAppFocused } from "@/platform";
+import { isAppFocused, lookingSince } from "@/platform";
 import { getSettings, useLocked } from "@/settings";
 import { useEvent } from "@/ui/hooks";
 import { Icon } from "@/ui/Icon";
@@ -21,7 +21,7 @@ import { compactCount, dayLabel, fileSize, plural } from "@/ui/time";
 import { DateJump } from "./DateJump";
 import { useMentions } from "./mentions";
 import { MessageRow, messageSignature, type MessageContext } from "./Message";
-import { beforeUnread, useDays, useTimeline, type Group, type ReadPlace } from "./timelineModel";
+import { useDays, useTimeline, type Group, type ReadPlace } from "./timelineModel";
 
 export interface TimelineHandle {
   jump(eventId: string): void;
@@ -47,12 +47,12 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     el?.scrollIntoView({ block: "start", behavior: "instant" });
     return !!el;
   };
-  const [start] = useState(() => (focusEventId ? null : threadId ? { replies: threadUnread(room, threadId) } : readPlace(room, me)));
+  const [start] = useState<ReadPlace | null>(() => (focusEventId ? null : threadId ? { reaches: (events) => threadPlace(room, threadId, events) !== undefined } : readPlace(room, me)));
   // The unread divider stays where it was when the chat was opened.
   const [unreadAfter, setUnreadAfter] = useState<string | null>(() => start?.id ?? null);
   // Up to where it has been read, which moves on while someone reads. Without unread messages that's the end.
   const [readTo, setReadTo] = useState<{ id: string; ts: number } | null>(() => {
-    const at = start?.id ? room.findEventById(start.id) : focusEventId || start?.far || start?.replies ? null : (threadId ? room.getThread(threadId)?.liveTimeline : room.getLiveTimeline())?.getEvents().at(-1);
+    const at = start?.id ? room.findEventById(start.id) : focusEventId || start?.far || threadId ? null : room.getLiveTimeline().getEvents().at(-1);
     return at ? { id: at.getId()!, ts: at.getTs() } : null;
   });
   const api = useTimeline(room, threadId, focusEventId, start, (id) => {
@@ -72,6 +72,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
 
   /* ----- jumping ----- */
 
+  const lastId = api.events.at(-1)?.getId() ?? null;
   const pendingJump = useRef<{ id: string; flash: boolean } | null>(focusEventId ? { id: focusEventId, flash: !useUi.getState().focusQuiet } : null);
   const scrollToId = (id: string, flash: boolean, smooth: boolean): boolean => {
     const el = inner.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"], [data-ids~="${CSS.escape(id)}"]`);
@@ -102,6 +103,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   const goingDown = useRef<ReturnType<typeof setTimeout>>(undefined);
   const toBottom = useEvent(() => {
     held.current = null;
+    guessed.current = false;
     cameFrom.current = [];
     setUnreadAfter(null);
     if (api.live) {
@@ -150,12 +152,22 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     if (focusEventId) jump(focusEventId);
   }, [focusNonce]);
 
+  /** Those not on screen yet, marked at the edge. */
+  const unseen = useMemo(() => {
+    if (!readTo) return new Set<string>();
+    const at = api.events.findIndex((e) => e.getId() === readTo.id);
+    return new Set(api.events.filter((e, i) => (at >= 0 ? i > at : e.getTs() > readTo.ts) && e.getSender() !== me && isMessageLike(e)).map((e) => e.getId()!));
+  }, [readTo, api.tick, api.events.length, lastId]);
+
+  /** The line is at the top of what's here, because the thread hasn't loaded back to where reading stopped. */
+  const guessed = useRef(false);
   /** The place to come back to. More messages may still arrive around it, so it's held until the chat has filled up. */
   const held = useRef<{ /** Without one it's the line above the unread messages. */ id?: string; until: number } | null>(null);
   useEffect(() => {
     const s = scroller.current;
     const letGo = () => {
       held.current = null;
+      guessed.current = false;
       clearTimeout(goingDown.current);
       goingDown.current = undefined;
     };
@@ -164,6 +176,43 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     for (const e of byHand) s?.addEventListener(e, letGo, { passive: true });
     return () => byHand.forEach((e) => s?.removeEventListener(e, letGo));
   }, [api.loading]);
+  /*
+   * What came while nobody was looking gets the line, and whoever was at the end comes back to it instead of to the newest
+   * message. Otherwise all of it would be read at once, without anyone having seen it. The same goes for what the server
+   * sends after coming back or starting again.
+   */
+  const unreadFrom = useRef("");
+  const newest = useRef("");
+  const toLine = useRef(false);
+  const bottom = useRef<{ key: string | null; height: number; fromBottom: number }>({ key: null, height: 0, fromBottom: 0 });
+  useLayoutEffect(() => {
+    if (peek || !readTo || !opened.current || guessed.current || pendingJump.current) return;
+    const events = api.events;
+    // The SDK empties a thread while it loads it.
+    if (!events.length) return;
+    // Someone may have read on in another place meanwhile.
+    const at = events.findIndex((e) => e.getId() === readTo.id);
+    const place = threadId ? threadPlace(room, threadId, events) : events[readIndex(room, me, events)]?.getId();
+    const elsewhere = place === null ? events.findLastIndex((e) => e.getId()?.startsWith("$")) : events.findIndex((e) => e.getId() === place);
+    const to = events[elsewhere];
+    if (unseen.size && to && elsewhere > at && (at >= 0 || to.getTs() > readTo.ts)) {
+      if (!events.slice(elsewhere + 1).some((e) => unseen.has(e.getId()!))) setUnreadAfter(null);
+      return setReadTo({ id: to.getId()!, ts: to.getTs() });
+    }
+    const known = newest.current && events.findIndex((e) => e.getId() === newest.current);
+    newest.current = events.findLast((e) => e.getId()?.startsWith("$"))?.getId() ?? "";
+    const added = known === "" ? undefined : events.slice(known + 1).find((e) => unseen.has(e.getId()!));
+    const missed = !!added && (!isAppFocused() || added.getTs() < lookingSince());
+    const first = events.findIndex((e) => unseen.has(e.getId()!));
+    const above = events[first - 1]?.getId() ?? readTo.id;
+    const fresh = missed && !unseen.has(unreadFrom.current) && unreadAfter !== above;
+    unreadFrom.current = events[first]?.getId() ?? "";
+    if (missed && (bottom.current.fromBottom < 60 || goingDown.current)) toLine.current = true;
+    // The line has to be drawn first.
+    if (fresh) return setUnreadAfter(above);
+    if (toLine.current && toDivider()) held.current = { until: performance.now() + 2500 };
+    toLine.current = false;
+  }, [unseen, days]);
   useLayoutEffect(() => {
     if (held.current && performance.now() < held.current.until) held.current.id ? scrollToId(held.current.id, false, false) : toDivider();
     if (api.loading || !days.length) return;
@@ -176,12 +225,20 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       }
       return;
     }
-    if (opened.current) return;
+    if (opened.current && !guessed.current) return;
     // How far a thread was read shows once its replies are here.
-    const after = threadId && start?.replies && !unreadAfter ? beforeUnread(api.events, start.replies, me) : null;
-    if (after) {
-      setReadTo({ id: after, ts: api.events.find((e) => e.getId() === after)?.getTs() ?? 0 });
-      return setUnreadAfter(after);
+    if (threadId && (!readTo || guessed.current)) {
+      const further = api.canLoadOlder || !room.getThread(threadId)?.initialEventsFetched;
+      const place = threadPlace(room, threadId, api.events, !further);
+      const more = place === undefined && further;
+      if (guessed.current && more) return;
+      guessed.current = more;
+      opened.current = false;
+      const after = place === undefined ? api.events[0]! : place ? api.events.find((e) => e.getId() === place)! : null;
+      const last = after ?? api.events.findLast((e) => e.getId()?.startsWith("$"));
+      if (last) setReadTo({ id: last.getId()!, ts: last.getTs() });
+      if (after && after.getId() !== unreadAfter) return setUnreadAfter(after.getId()!);
+      if (!after) setUnreadAfter(null);
     }
     opened.current = true;
     fitEdges(scroller.current?.closest(".chat"));
@@ -192,8 +249,6 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
    * The scroller is column-reverse, so offsets count up from the newest message:
    * loading history above never moves what you're reading. Only growth below needs compensating.
    */
-  const bottom = useRef<{ key: string | null; height: number; fromBottom: number }>({ key: null, height: 0, fromBottom: 0 });
-  const lastId = api.events.at(-1)?.getId() ?? null;
   const keepPlace = useEvent(() => {
     const s = scroller.current;
     const i = inner.current;
@@ -231,7 +286,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     if (before.el === now.el || !before.el || !now.el) return;
     // An upload that's done turns into the message itself. That isn't something new.
     if (!before.el.isConnected) return void (replaced.current = performance.now());
-    if (!api.live || !api.settled || performance.now() - replaced.current < 600 || -(scroller.current?.scrollTop ?? 0) > 60) return;
+    if (!api.live || !api.settled || toLine.current || performance.now() < (held.current?.until ?? 0) || performance.now() - replaced.current < 600 || -(scroller.current?.scrollTop ?? 0) > 60) return;
     if (before.el.compareDocumentPosition(now.el) & Node.DOCUMENT_POSITION_FOLLOWING) {
       // Almost at the end counts as the end, or the new message would land half under the text field.
       const s = scroller.current!;
@@ -243,12 +298,11 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
 
   /* ----- scrolling: load more, read receipts, the down button ----- */
 
-  const unreadFrom = useRef("");
   const lastSent = useRef<string | null>(null);
   const markSeen = useEvent(() => {
     const s = scroller.current;
     // Behind the passcode or another screen nobody sees it.
-    if (peek || !s || !isAppFocused() || api.loading || isAway(s)) return;
+    if (peek || !s || !isAppFocused() || api.loading || guessed.current || isAway(s)) return;
     const limit = floorOf(s);
     if (inner.current) mentions.look(inner.current, s.getBoundingClientRect().top + (parseFloat(s.style.paddingTop) || 0), limit);
     const rows = [...(inner.current?.querySelectorAll<HTMLElement>("[data-id]") ?? [])];
@@ -260,6 +314,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const before = readTo ? api.events.findIndex((e) => e.getId() === readTo.id) : -1;
     if (now > before && (before >= 0 || api.events[now]!.getTs() > (readTo?.ts ?? 0))) setReadTo({ id, ts: api.events[now]!.getTs() });
     if (id === lastSent.current) return;
+    if (!upToDate()) return void (clearTimeout(timer.current), (timer.current = setTimeout(markSeen, 500)));
     let ev = room.findEventById(id) ?? null;
     if (!ev || ev.isSending()) return;
     const thread = threadId ? room.getThread(threadId) : null;
@@ -332,17 +387,6 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   }, [api.tick, api.events.length, lastId]);
   const readIds = useMemo(() => new Set(api.events.slice(0, readMark + 1).map((e) => e.getId())), [readMark, lastId, api.events.length]);
   const unread = room.getRoomUnreadNotificationCount();
-  /** Those not on screen yet, marked at the edge. */
-  const unseen = useMemo(() => {
-    if (!readTo) return new Set<string>();
-    const at = api.events.findIndex((e) => e.getId() === readTo.id);
-    return new Set(api.events.filter((e, i) => (at >= 0 ? i > at : e.getTs() > readTo.ts) && e.getSender() !== me && isMessageLike(e)).map((e) => e.getId()!));
-  }, [readTo, api.tick, api.events.length, lastId]);
-  // What comes in while nobody is looking gets the line as well.
-  useEffect(() => {
-    if (!peek && readTo && unseen.size > 0 && !isAppFocused() && !unseen.has(unreadFrom.current)) setUnreadAfter(readTo.id);
-    unreadFrom.current = [...unseen][0] ?? "";
-  }, [unseen]);
   const newInThreads = useChat(threadId ? null : room.roomId)?.threadUnread ?? 0;
   /** Straight to the thread if there's one with something new, else to the list of them. */
   const openUnreadThread = () => {

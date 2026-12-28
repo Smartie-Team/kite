@@ -18,6 +18,19 @@ import { fetchWithLivePolls, revivePolls, whenInDoubt } from "./poll";
 import { secondTry, watchHealth } from "./recover";
 import { base64ToBytes, cryptoPrefix, forgetAccount, loadSecrets, pendingStorage, storeName, takeSecretsBundle, updateAccount, updateTokens, type Account } from "./session";
 
+/** When Kite last came to the front, and when the server last said what's new. */
+let shownAt = Date.now();
+let heardAt = 0;
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (shownAt = Date.now()));
+/** Whether the server has answered since Kite came to the front. */
+export const caughtUp = () => heardAt >= shownAt;
+const PATIENCE_MS = 15_000;
+/**
+ * Whether what's on screen can be taken as the newest there is. Right after coming back it can't: a receipt for the last
+ * message that's here would make some servers forget everything that came after it. Without a network there's nothing to wait for.
+ */
+export const upToDate = () => caughtUp() || useClientStore.getState().connection === "offline" || Date.now() - shownAt > PATIENCE_MS;
+
 export type Phase = "loading" | "signedOut" | "locked" | "starting" | "ready" | "error";
 export type Connection = "connecting" | "updating" | "online" | "offline";
 
@@ -121,7 +134,8 @@ export async function startSession(account: Account, opts: { takeOver?: boolean 
   whenInDoubt(() => useClientStore.getState().connection === "online" && useClientStore.setState({ connection: "updating" }));
   client.on(ClientEvent.Sync, (state) => state === SyncState.Stopped && stopWatching());
   client.on(HttpApiEvent.SessionLoggedOut, (e) => void onServerLogout(account, client, e.data?.soft_logout === true));
-  client.on(ClientEvent.Sync, (state) => {
+  client.on(ClientEvent.Sync, (state, _, data) => {
+    if (state === SyncState.Syncing && !data?.fromCache) heardAt = Date.now();
     const connection: Connection =
       state === SyncState.Syncing || state === SyncState.Prepared ? "online"
       : state === SyncState.Catchup ? "updating"

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { message, newPage, PASSWORD, send, uniqueName, openMenuOf } from "./helpers";
 import { fakeCamera, openLinkDevice, openQrOnNewDevice, pointCamera } from "./qr";
+import { canLeave, threadWhileAway } from "./cameBack";
 import { cutOff, type Cut } from "./cutOff";
 import { longAgo } from "./longAgo";
 import { strayAnswers } from "./strays";
@@ -284,4 +285,14 @@ test("a message in an encrypted chat doesn't mark its threads as read either", a
   await signInOnServer(a, aName);
   await signInOnServer(b, bName);
   await threadsStayEncrypted(a, b, `@${aName}:${SERVER}`);
+});
+
+test("a thread opens at the first new reply after the app was away, whatever the server counts", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const name = uniqueName("nina");
+  await createUser(name);
+  const page = await newPage(browser, { serviceWorkers: "block" });
+  await canLeave(page);
+  await signInOnServer(page, name);
+  await threadWhileAway(page, `@${name}:${SERVER}`, SERVER);
 });

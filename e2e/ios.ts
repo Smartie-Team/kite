@@ -43,7 +43,7 @@ export async function asIphone(page: Page, { access = "all", photos = 5000, came
       pickFiles: () => ({ files: [] }),
       cameraAccess: () => ({ allowed: phone.camera }),
     };
-    const names = [...Object.keys(methods), "haptic", "ready", "appearance", "fieldHeight", "clearNotifications", "photoChooseMore", "systemSettings", "callStart", "callUpdate", "callEnd", "callsForget"];
+    const names = [...Object.keys(methods), "haptic", "sound", "ready", "appearance", "fieldHeight", "clearNotifications", "photoChooseMore", "systemSettings", "callStart", "callUpdate", "callEnd", "callsForget"];
     // The other plugins only have to be there.
     const others = {
       StatusBar: ["setStyle", "setOverlaysWebView", "show", "hide"], Keyboard: ["setResizeMode", "setAccessoryBarVisible", "hide", "show"],

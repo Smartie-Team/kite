@@ -12,7 +12,7 @@ export async function fakeCamera(page: Page) {
       ctx.fillRect(0, 0, 640, 640);
       if (img.complete && img.width) ctx.drawImage(img, 80, 80, 480, 480);
     }, 100);
-    navigator.mediaDevices.getUserMedia = () => Promise.resolve(canvas.captureStream(10));
+    MediaDevices.prototype.getUserMedia = () => Promise.resolve(canvas.captureStream(10));
   });
 }
 export async function pointCamera(from: Page, at: Page) {

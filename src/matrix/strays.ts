@@ -71,6 +71,31 @@ export async function settleStrays(client: MatrixClient, room: Room, unreadInCha
   if (last) await client.sendReadReceipt(last, getSettings().sendReadReceipts ? ReceiptType.Read : ReceiptType.ReadPrivate);
 }
 
+/**
+ * The replies someone hasn't read, going by receipts and own replies instead of what the server counts: that count is lost
+ * with any receipt, and has things in it that nobody sees. Undefined if `events` don't reach back to where reading stopped.
+ */
+export function unreadReplies(room: Room, threadId: string, events: MatrixEvent[]): MatrixEvent[] | undefined {
+  const thread = room.getThread(threadId);
+  const me = room.myUserId;
+  const receipts = thread ? [ownReceipt(thread, me), ownReceipt(thread, me, true)].filter((r) => r !== null) : [];
+  if (!thread || !receipts.length) return undefined;
+  const last = (is: (e: MatrixEvent) => boolean) => events.findLastIndex(is);
+  // A receipt that names no thread is for the whole chat.
+  const chatTs = room.getLastUnthreadedReceiptFor(me)?.ts ?? 0;
+  const sent = Math.max(...receipts.map((r) => r.data.ts));
+  const from = Math.max(
+    ...receipts.map((r) => last((e) => e.getId() === r.eventId)),
+    // Own replies count as well, unless a receipt that's newer is on something that isn't here.
+    last((e) => e.getSender() === me && !e.isSending() && (e.getTs() >= sent || receipts.some((r) => events.some((x) => x.getId() === r.eventId)))),
+    chatTs ? last((e) => e.getTs() <= chatTs) : -1,
+  );
+  if (from < 0) return undefined;
+  const chatRead = readTs(room, me);
+  const done = (e: MatrixEvent) => isStray(e, thread) && (e.getTs() <= chatRead || !!seen.get(room)?.has(e.getId()!));
+  return events.slice(from + 1).filter((e) => e.getSender() !== me && e.getId() !== threadId && isMessageLike(e) && !e.isRedacted() && !done(e));
+}
+
 /** For the receipt of a thread: its last message that says it belongs there. */
 export const lastThreaded = (thread: Thread, from: MatrixEvent): MatrixEvent | null => {
   const events = thread.liveTimeline.getEvents();

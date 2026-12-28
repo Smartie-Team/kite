@@ -66,6 +66,8 @@ test("a thread gets a name, is done and open again, for everyone and in an encry
   await a.getByRole("menuitem", { name: "Reply in thread" }).click();
   await send(a, "Nobody yet");
   await expect(row).toHaveText([/And who books the bus/, "Show more"]);
+  // The next one has to be newer for the server as well.
+  await expect(pane(a).locator(".message", { hasText: "Nobody yet" }).getByRole("img", { name: /^(Sent|Read)$/ })).toBeVisible({ timeout: 15_000 });
   // Something unread brings it back by itself, until it has been read.
   await send(b, "The train is paid for");
   await expect(row).toHaveText([/Train to Lviv/, /And who books the bus/], { timeout: 15_000 });

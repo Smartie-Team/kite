@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hold, newPage, send, signUp, startChat, uniqueName } from "./helpers";
 
-test.skip(({ browserName }) => browserName !== "chromium", "Only Chromium has a made-up microphone");
 const phone = { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, permissions: ["microphone"] };
 
 /** A finger that's quicker than the screen: it's already where it wants to be when the recording begins. */

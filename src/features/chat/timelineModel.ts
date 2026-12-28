@@ -1,5 +1,4 @@
 import {
-  ClientEvent,
   Direction,
   EventTimeline,
   RoomEvent,
@@ -11,7 +10,7 @@ import {
 } from "matrix-js-sdk";
 import { Thread } from "matrix-js-sdk/lib/models/thread";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { getClient } from "@/matrix/client";
+import { caughtUp, getClient } from "@/matrix/client";
 import { captionOf, isCallEvent, isMessageLike, isVisible, serviceText } from "@/matrix/events";
 import { useRoomTick } from "@/matrix/hub";
 import { isAppFocused, isTouch } from "@/platform";
@@ -63,18 +62,12 @@ export interface ReadPlace {
   id?: string;
   /** Otherwise the ways to find it on the server, the best one first. */
   far?: (() => Promise<string | null>)[];
-  /** In threads: how many replies are unread. They get loaded before anything is shown. */
-  replies?: number;
+  /** In threads: whether these messages go back to where reading stopped. That much is loaded before anything is shown. */
+  reaches?: (events: MatrixEvent[]) => boolean;
 }
 /** How long to look for that place before the chat opens at its end after all. */
 const PATIENCE = 6000;
 const fromOthers = (events: MatrixEvent[], me: string) => events.filter((e) => e.getSender() !== me && isMessageLike(e) && !e.isRedacted());
-
-/** The message before the last `unread` ones by others. */
-export function beforeUnread(events: MatrixEvent[], unread: number, me: string): string | null {
-  const first = unread > 0 ? fromOthers(events, me).at(-unread) ?? fromOthers(events, me)[0] : undefined;
-  return first ? events[Math.max(0, events.indexOf(first) - 1)]!.getId() ?? null : null;
-}
 
 /** A window onto a room's (or thread's) history that follows live updates. `found` hears of a far place just before it shows. */
 export function useTimeline(room: Room, threadId: string | null, initialEventId: string | null, place: ReadPlace | null = null, found?: (id: string) => void): TimelineApi {
@@ -92,7 +85,7 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
     while (place?.id && !w.getEvents().some((e) => e.getId() === place.id) && w.extend(Direction.Backward, 100));
     return seen() ? w : null;
   });
-  const wanted = useRef(threadId ? place?.replies ?? 0 : 0);
+  const searching = useRef(!!place?.reaches);
   const [loading, setLoading] = useState(!first);
   const [settled, settle] = useState(!SLIDE_MS);
   const still = useRef<Promise<void> | null>(null);
@@ -127,8 +120,9 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
       if (gen !== generation.current) return;
       if (far && eventId) found?.(eventId);
       // Show what's stored on the device straight away. Fetching more must not hold it back or, offline, hide it.
-      win.current = next;
-      const unreadHere = () => !wanted.current || !next.canPaginate(Direction.Backward) || fromOthers(next.getEvents(), getClient().getSafeUserId()).length >= wanted.current;
+      const unreadHere = () => !searching.current || !next.canPaginate(Direction.Backward) || place!.reaches!(next.getEvents());
+      // After a gap, what was there stays until the new messages are.
+      if (!win.current || (unreadHere() && next.getEvents().length)) win.current = next;
       if (unreadHere() && next.getEvents().some((e) => isVisible(e, room))) {
         setLoading(false);
         render();
@@ -137,7 +131,11 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
       // Once it has loaded, the thread says so and everything here starts over with what came.
       if (thread && !next.getEvents().some((e) => isVisible(e, room))) await loadThread(thread);
       for (let i = 0; i < 8 && gen === generation.current && !unreadHere(); i++) await next.paginate(Direction.Backward, PAGE);
-      wanted.current = 0;
+      // While the SDK still loads a thread, it can be empty or stop short, and that says nothing yet.
+      if (gen === generation.current && next.getEvents().length) {
+        searching.current = searching.current && !place!.reaches!(next.getEvents()) && !(threadId && room.getThread(threadId)?.initialEventsFetched);
+        win.current = next;
+      }
       // Nothing gets added while the chat slides in, unless there's nothing to see yet.
       if (next.getEvents().some((e) => isVisible(e, room))) await still.current;
       if (gen !== generation.current) return;
@@ -187,20 +185,17 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
     else void focus(initialEventId, first ?? undefined).catch(() => undefined);
     const set = timelineSet();
     const client = getClient();
-    // The server answers at least every 30 seconds.
-    let heard = Date.now();
-    const onSync = (state: SyncState) => void (state === SyncState.Syncing && (heard = Date.now()));
-    client.on(ClientEvent.Sync, onSync);
     // A gap in sync replaces the live timeline; reattach so new messages keep arriving.
     const onReset = (_room: Room | undefined, changed: EventTimelineSet) => {
       if (changed !== set) return;
       const cur = win.current;
       const last = threadId ? undefined : cur?.getEvents().findLast((e) => e.getId()?.startsWith("$"))?.getId();
+      searching.current = !!place?.reaches;
       if (!cur || !last) return void focus(null);
       // Someone reading further up stays there.
       if (!wasLive.current) return render();
       // So many at once that the server left some out. Whoever is looking follows the conversation.
-      if (isAppFocused() && client.getSyncState() === SyncState.Syncing && Date.now() - heard < 45_000) return void focus(null);
+      if (isAppFocused() && caughtUp() && client.getSyncState() === SyncState.Syncing) return void focus(null);
       // After a time without news, go on from the last message that was here.
       void focusFar([async () => last]).catch(() => undefined);
     };
@@ -208,7 +203,6 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
     emitter?.on(RoomEvent.TimelineReset, onReset);
     return () => {
       generation.current++;
-      client.off(ClientEvent.Sync, onSync);
       emitter?.off(RoomEvent.TimelineReset, onReset);
     };
   }, [room, threadId]);

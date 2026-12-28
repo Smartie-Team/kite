@@ -489,6 +489,17 @@ export async function setStatusBarStyle(dark: boolean, mode: "system" | "light" 
 export function isAppFocused(): boolean {
   return document.visibilityState === "visible" && (platform === "ios" || document.hasFocus());
 }
+let focused = isAppFocused();
+let since = Date.now();
+const look = () => {
+  const now = isAppFocused();
+  if (now && !focused) since = Date.now();
+  focused = now;
+};
+for (const type of ["focus", "blur"]) window.addEventListener(type, look);
+document.addEventListener("visibilitychange", look);
+/** When the person last came back to Kite, or started it. What's older came while nobody was looking. */
+export const lookingSince = () => since;
 
 export interface Position {
   lat: number;

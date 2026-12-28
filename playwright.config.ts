@@ -11,8 +11,8 @@ export default defineConfig({
   webServer: { command: "pnpm build && pnpm preview", url: "http://127.0.0.1:5181", reuseExistingServer: true, timeout: 120_000 },
   projects: [
     { name: "desktop", testIgnore: /phone/, use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--mute-audio"] } } },
-    // The engine of Safari and of the Mac app.
-    { name: "safari", testIgnore: /phone|oauth|tuwunel/, use: { ...devices["Desktop Safari"] } },
+    // The engine of Safari and of the Mac app. Playwright's has no camera or microphone.
+    { name: "safari", testIgnore: /phone|oauth|tuwunel|record/, grepInvert: /@microphone/, use: { ...devices["Desktop Safari"] } },
     { name: "phone", testMatch: /phone/, use: { ...devices["iPhone 15"] } },
   ],
 });

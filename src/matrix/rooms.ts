@@ -18,7 +18,7 @@ import { isCallEvent, isMessageLike, memberName, sendState, serviceText, summari
 import { heldMentions, heldThreads, heldUnread, hold, release } from "./held";
 import { atOnce, forgetHopes, withHopes } from "./hopes";
 import { attachHub, bump, onRoomsChanged } from "./hub";
-import { isStray, lastReply, ownReceipt, readIndex, straysAfterRead, unseenStrays } from "./strays";
+import { isStray, lastReply, ownReceipt, readIndex, straysAfterRead, unreadReplies, unseenStrays } from "./strays";
 
 export type ChatKind = "dm" | "group" | "channel" | "saved" | "space";
 
@@ -213,10 +213,34 @@ export function threadUnread(room: Room, threadId: string): number {
   const strays = unseenStrays(room, room.myUserId, threadId);
   const total = room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Total);
   const encrypted = room.hasEncryptionStateEvent();
-  if (isQuiet(threadLevel(room.client, threadId))) return Math.max(total + heldUnread(room, threadId, total), unnoticed(room, threadId)) + (encrypted ? 0 : strays);
+  const level = threadLevel(room.client, threadId);
+  if (isQuiet(level)) return Math.max(total + heldUnread(room, threadId, total), unnoticed(room, threadId)) + (encrypted ? 0 : strays);
+  // Muted chats have no number for their threads, as the server has none.
+  if (level === "all" || !isMuted(room.client, room.roomId)) {
+    const known = unreadReplies(room, threadId, room.getThread(threadId)?.liveTimeline.getEvents() ?? []);
+    if (known) return known.length;
+  }
   const counted = countedIn(room, threadId);
   // In encrypted chats the SDK counts by itself, and already puts the strays in the thread.
   return counted + heldUnread(room, threadId, counted) + (encrypted && total ? 0 : strays);
+}
+/**
+ * The reply after which the unread ones begin, or null if everything is read. Undefined if that's further up than `events` go.
+ * Only a thread without any receipt is judged by how many replies the server counts. With `whole` there's nothing further up.
+ */
+export function threadPlace(room: Room, threadId: string, events: MatrixEvent[], whole = false): string | null | undefined {
+  const me = room.myUserId;
+  const before = (first?: MatrixEvent) => (first ? events[events.indexOf(first) - 1]?.getId() : null);
+  const unread = unreadReplies(room, threadId, events);
+  if (unread) return before(unread[0]);
+  const thread = room.getThread(threadId);
+  const count = threadUnread(room, threadId);
+  const receipt = thread && ownReceipt(thread, me);
+  if (!count && !receipt) return null;
+  const others = events.filter((e) => e.getSender() !== me && e.getId() !== threadId && isMessageLike(e) && !e.isRedacted());
+  // The message it's on may be gone.
+  if (receipt) return whole ? before(others.find((e) => e.getTs() > receipt.data.ts)) : undefined;
+  return others.length >= count ? before(others.at(-count)) : undefined;
 }
 /** What the server and the SDK count in a thread, without strays. */
 function countedIn(room: Room, threadId: string): number {
@@ -270,15 +294,14 @@ export function isMentioned(room: Room, unread: number, threadId?: string, last?
 export const unreadAfter = (room: Room, threadId?: string): number => (threadId ? unnoticed(room, threadId) : localUnread(room, room.myUserId));
 function allThreadsUnread(room: Room): { all: number; loud: number; held: number; mentioned: boolean } {
   const sum = { all: 0, loud: 0, held: 0, mentioned: false };
-  const held = heldThreads(room);
-  for (const id of new Set([...(unreadThreads.get(room) ?? []), ...held, ...room.getThreads().map((t) => t.id)])) {
+  for (const id of new Set([...(unreadThreads.get(room) ?? []), ...heldThreads(room), ...room.getThreads().map((t) => t.id)])) {
     const level = threadLevel(room.client, id);
     // A mention in a quiet thread still counts.
     const n = isQuiet(level) ? mentionsIn(room, id) : threadUnread(room, id);
     sum.mentioned ||= isMentioned(room, n, id);
     sum.all += n;
     if (level === "all") sum.loud += n;
-    if (!isQuiet(level) && held.includes(id)) sum.held += heldUnread(room, id, countedIn(room, id));
+    if (!isQuiet(level) && n) sum.held += Math.max(0, n - countedIn(room, id) - unseenStrays(room, room.myUserId, id));
   }
   return sum;
 }

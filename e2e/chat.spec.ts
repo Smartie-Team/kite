@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hold, message, newPage, send, signIn, signUp, startChat, uniqueName, openMenuOf } from "./helpers";
 
-test("two people chat, call and verify, and a new device recovers the history", async ({ browser, browserName }) => {
-  test.skip(browserName === "webkit", "Playwright's WebKit has no camera or microphone to call with");
+test("two people chat, call and verify, and a new device recovers the history", { tag: "@microphone" }, async ({ browser }) => {
   const [aName, bName] = [uniqueName("alice"), uniqueName("bob")];
   const [a, b] = [await newPage(browser), await newPage(browser)];
   await signUp(a, aName);
@@ -289,8 +288,7 @@ test("the passcode lock hides chats, also after a restart", async ({ browser }) 
   await expect(page.locator(".tab-bar")).toBeVisible({ timeout: 20_000 });
 });
 
-test("a group has mentions, scheduled messages and encrypted calls", async ({ browser, browserName }) => {
-  test.skip(browserName === "webkit", "Playwright's WebKit has no camera or microphone to call with");
+test("a group has mentions, scheduled messages and encrypted calls", { tag: "@microphone" }, async ({ browser }) => {
   const [aName, bName] = [uniqueName("gina"), uniqueName("hugo")];
   const [a, b] = [await newPage(browser), await newPage(browser)];
   await signUp(a, aName);

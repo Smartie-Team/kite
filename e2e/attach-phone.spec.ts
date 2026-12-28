@@ -218,7 +218,8 @@ test("the first cell shows what the camera sees, once it may, and lets go of it 
     // Kite's own web view plays without a touch. This browser now and then refuses.
     const play = HTMLVideoElement.prototype.play;
     HTMLVideoElement.prototype.play = function () { return play.call(this).catch((e: DOMException) => { if (e.name !== "NotAllowedError") throw e; }); };
-    navigator.mediaDevices.getUserMedia = async () => (streams.push(canvas.captureStream(10)), streams.at(-1)!);
+    // On the prototype, as WebKit may throw away the object itself, and what was changed on it.
+    MediaDevices.prototype.getUserMedia = async () => (streams.push(canvas.captureStream(10)), streams.at(-1)!);
   });
   const a = await inChat(browser, { camera: true });
   await camera(a);

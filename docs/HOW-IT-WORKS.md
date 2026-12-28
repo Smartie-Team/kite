@@ -125,6 +125,10 @@ A chat with unread messages opens at the first of them. That's easy while the la
 
 Then Kite asks the server for the messages around your read receipt and starts there. If the receipt is on a reply in a thread, it takes the last message of the chat before it. The rest loads as you scroll down, and nothing counts as read before you've seen it. If the server doesn't answer within six seconds, the chat opens at its end.
 
+The same rule holds when you come back to a chat or thread you had left open. If you were at the end, it opens at the first message that came while you were away, and the rest stays unread until you scroll to it. Until the server has answered, Kite sends no receipt, because Tuwunel forgets the whole count of a thread with any receipt, also one on an old reply.
+
+In threads the place and the number come from your read receipt and not from the server's count. If the receipt is on a reply this device doesn't have, Kite loads the thread back to it first.
+
 A line of text marks the place, as in Telegram, and stays while the chat is open. Messages you haven't seen also have a blue line at the edge, as in Zulip. It fades over two seconds once a message has been on the screen, so you can see how far you got. The code is in [`Timeline.tsx`](../src/features/chat/Timeline.tsx) and [`timelineModel.ts`](../src/features/chat/timelineModel.ts).
 
 ## Reading without a network
