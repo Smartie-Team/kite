@@ -6,6 +6,7 @@ import { Direction, ReceiptType, THREAD_RELATION_TYPE, type MatrixClient, type M
 import { Thread, ThreadFilterType } from "matrix-js-sdk/lib/models/thread";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
+import { release } from "./held";
 import { sendReceipt } from "./receipts";
 import { getSettings } from "@/settings";
 import { getClient, useClient } from "./client";
@@ -159,7 +160,10 @@ export async function markThreadRead(t: ThreadItem): Promise<void> {
   const client = getClient();
   const room = client.getRoom(t.roomId);
   const thread = room?.getThread(t.id);
-  if (!room || !thread) return void (await client.sendReadReceipt(last, type));
+  if (!room || !thread) {
+    await client.sendReadReceipt(last, type);
+    return void (room && release(room, [t.id]));
+  }
   sawStrays(room, thread, last);
   const threaded = lastThreaded(thread, last);
   if (threaded) await sendReceipt(client, room, threaded, type);

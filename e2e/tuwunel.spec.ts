@@ -5,6 +5,7 @@ import { cutOff, type Cut } from "./cutOff";
 import { longAgo } from "./longAgo";
 import { strayAnswers } from "./strays";
 import { threadLevels } from "./threadLevels";
+import { threadsStay, threadsStayEncrypted } from "./threadsStay";
 
 /** Needs the Tuwunel homeserver: `pnpm homeserver:tuwunel`. It signs people in and hands out call tokens in its own way. */
 const SERVER = "localhost:8010";
@@ -264,4 +265,23 @@ for (const receipts of ["on", "off"]) test(`a thread stays read once it was open
   await expect(a.locator(".info-pane .message", { hasText: "Parrot it is" })).toBeVisible();
   await expect(thread.locator(".badge")).toHaveCount(0, { timeout: 8000 });
   await expect(inbox.locator(".badge")).toHaveCount(0);
+});
+
+test("a message in the chat doesn't mark its threads as read", async ({ browser }) => {
+  const name = uniqueName("wren");
+  await createUser(name);
+  const page = await newPage(browser);
+  await signInOnServer(page, name);
+  await threadsStay(page, `@${name}:${SERVER}`, SERVER);
+});
+
+test("a message in an encrypted chat doesn't mark its threads as read either", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const [aName, bName] = [uniqueName("wren"), uniqueName("lark")];
+  await createUser(aName);
+  await createUser(bName);
+  const [a, b] = [await newPage(browser), await newPage(browser)];
+  await signInOnServer(a, aName);
+  await signInOnServer(b, bName);
+  await threadsStayEncrypted(a, b, `@${aName}:${SERVER}`);
 });

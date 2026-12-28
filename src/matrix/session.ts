@@ -3,6 +3,7 @@ import { secureStore } from "@/platform";
 import { forgetSettingsSync } from "./settingsSync";
 import { forgetDrafts } from "@/settings";
 import { forgetHistory } from "./offline";
+import { forgetHeld } from "./held";
 import { forgetThreads } from "./threadStore";
 
 /** What we remember about a signed-in account. Tokens are kept apart, in the platform secure store. */
@@ -114,6 +115,7 @@ export async function forgetAccount(userId: string): Promise<void> {
   localStorage.removeItem(savedGifsKey(userId));
   forgetDrafts(userId);
   localStorage.removeItem(`kite.receipts.${userId}`);
+  forgetHeld(userId);
   for (const key of Object.keys(localStorage)) if (key.startsWith(pendingPrefix(userId))) localStorage.removeItem(key);
   const rest = listAccounts().filter((a) => a.userId !== userId);
   writeAccounts(rest);

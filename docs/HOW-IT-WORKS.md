@@ -157,6 +157,7 @@ matrix-js-sdk does the hard work. In a few places Kite steps in, always in a fil
 | [`sdkFixes.ts`](../src/matrix/sdkFixes.ts) | After a gap in the sync, everyone could end up with no rights. In a chat you've just made or joined, the SDK could send the first message unencrypted, because it hadn't heard yet that the chat is encrypted. Kite asks the server first, and sends nothing until it has an answer. And a server could attach an edit to an encrypted message, which would show the server's words as the author's |
 | [`looseRelations.ts`](../src/matrix/looseRelations.ts) | A reaction to a message that isn't loaded couldn't be taken back |
 | [`strays.ts`](../src/matrix/strays.ts) | Replies to threaded messages that don't name the thread left a chat unread forever |
+| [`held.ts`](../src/matrix/held.ts) | Tuwunel stops counting unread replies in all threads of a chat when you write in the chat. Kite keeps them unread until there's a receipt or your own reply |
 | [`hiddenSends.ts`](../src/matrix/hiddenSends.ts) | One failed reaction blocked everything sent after it |
 
 ## Tests

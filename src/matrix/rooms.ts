@@ -15,6 +15,7 @@ import { KEYS } from "@/config";
 import { isQuiet, threadLevel } from "./threadNotify";
 import { getClient, pokeSync } from "./client";
 import { isCallEvent, isMessageLike, memberName, sendState, serviceText, summarize, type SendState } from "./events";
+import { heldMentions, heldThreads, heldUnread, hold, release } from "./held";
 import { atOnce, forgetHopes, withHopes } from "./hopes";
 import { attachHub, bump, onRoomsChanged } from "./hub";
 import { isStray, lastReply, ownReceipt, readIndex, straysAfterRead, unseenStrays } from "./strays";
@@ -174,25 +175,51 @@ export function localUnread(room: Room, me: string): number {
  * told which threads the server listed, also when it starts from what's stored.
  */
 const unreadThreads = new WeakMap<Room, Set<string>>();
+/** What was unread in each thread before the server's newest answer. See `held.ts`. */
+const countsBefore = new WeakMap<Room, Map<string, number>>();
 const reset = Room.prototype.resetThreadUnreadNotificationCountFromSync;
 Room.prototype.resetThreadUnreadNotificationCountFromSync = function (ids: string[] = []) {
+  release(this, heldThreads(this).filter((id) => this.getThread(id) && !heldUnread(this, id, 0)));
+  const before = new Map([...new Set([...(unreadThreads.get(this) ?? []), ...this.getThreads().map((t) => t.id)])].map((id) => [id, countedIn(this, id)]));
+  for (const [id, n] of before) {
+    if (!n) before.delete(id);
+    else if (!ids.includes(id)) keepUnread(this, id, n);
+  }
+  countsBefore.set(this, before);
   unreadThreads.set(this, new Set(ids));
   reset.call(this, ids);
+};
+const keepUnread = (room: Room, id: string, n: number) => {
+  countsBefore.get(room)?.delete(id);
+  hold(room, id, n + heldUnread(room, id, n), mentionsIn(room, id));
 };
 // Tuwunel also lists threads that have just been read, with a zero.
 const setCount = Room.prototype.setThreadUnreadNotificationCount;
 Room.prototype.setThreadUnreadNotificationCount = function (threadId, type, count) {
-  if (type === NotificationCountType.Total && count === 0) unreadThreads.get(this)?.delete(threadId);
+  if (type === NotificationCountType.Total) {
+    const before = countsBefore.get(this)?.get(threadId) ?? 0;
+    if (count < before) keepUnread(this, threadId, before);
+    countsBefore.get(this)?.delete(threadId);
+    if (count === 0) unreadThreads.get(this)?.delete(threadId);
+  }
   setCount.call(this, threadId, type, count);
 };
+const mentionsIn = (room: Room, threadId: string): number =>
+  Math.max(room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Highlight), heldMentions(room, threadId));
 /** Unread replies in one thread. */
 export function threadUnread(room: Room, threadId: string): number {
   const strays = unseenStrays(room, room.myUserId, threadId);
-  const counted = room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Total);
-  if (isQuiet(threadLevel(room.client, threadId))) return Math.max(counted, unnoticed(room, threadId)) + (room.hasEncryptionStateEvent() ? 0 : strays);
+  const total = room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Total);
+  const encrypted = room.hasEncryptionStateEvent();
+  if (isQuiet(threadLevel(room.client, threadId))) return Math.max(total + heldUnread(room, threadId, total), unnoticed(room, threadId)) + (encrypted ? 0 : strays);
+  const counted = countedIn(room, threadId);
   // In encrypted chats the SDK counts by itself, and already puts the strays in the thread.
-  if (counted) return room.hasEncryptionStateEvent() ? counted : counted + strays;
-  if (!unreadThreads.get(room)?.has(threadId)) return strays;
+  return counted + heldUnread(room, threadId, counted) + (encrypted && total ? 0 : strays);
+}
+/** What the server and the SDK count in a thread, without strays. */
+function countedIn(room: Room, threadId: string): number {
+  const total = room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Total);
+  if (total || !unreadThreads.get(room)?.has(threadId)) return total;
   const thread = room.getThread(threadId);
   if (!thread) return 1;
   const me = room.myUserId;
@@ -204,7 +231,7 @@ export function threadUnread(room: Room, threadId: string): number {
     if (ev.getId() === threadId || ev.getId() === readUpTo || ev.getSender() === me) break;
     if (isMessageLike(ev) && !ev.isRedacted() && !isStray(ev, thread)) n++;
   }
-  return n + strays;
+  return n;
 }
 /** The server doesn't count what doesn't notify. This is how much came after the last reply someone has read, as far as it's known. */
 function unnoticed(room: Room, threadId: string): number {
@@ -224,7 +251,7 @@ export function isMentioned(room: Room, unread: number, threadId?: string, last?
   // Between two people everything is meant for the other one.
   if (unread <= 0 || peerIdOf(room)) return false;
   const type = NotificationCountType.Highlight;
-  if ((threadId ? room.getThreadUnreadNotificationCount(threadId, type) : room.getRoomUnreadNotificationCount(type)) > 0) return true;
+  if ((threadId ? mentionsIn(room, threadId) : room.getRoomUnreadNotificationCount(type)) > 0) return true;
   if (!room.hasEncryptionStateEvent()) return false;
   const events = threadId ? (room.getThread(threadId)?.liveTimeline.getEvents() ?? (last ? [last] : [])) : room.getLiveTimeline().getEvents();
   let left = unread;
@@ -241,10 +268,10 @@ export function isMentioned(room: Room, unread: number, threadId?: string, last?
 export const unreadAfter = (room: Room, threadId?: string): number => (threadId ? unnoticed(room, threadId) : localUnread(room, room.myUserId));
 function allThreadsUnread(room: Room): { all: number; loud: number; mentioned: boolean } {
   const sum = { all: 0, loud: 0, mentioned: false };
-  for (const id of new Set([...(unreadThreads.get(room) ?? []), ...room.getThreads().map((t) => t.id)])) {
+  for (const id of new Set([...(unreadThreads.get(room) ?? []), ...heldThreads(room), ...room.getThreads().map((t) => t.id)])) {
     const level = threadLevel(room.client, id);
     // A mention in a quiet thread still counts.
-    const n = isQuiet(level) ? room.getThreadUnreadNotificationCount(id, NotificationCountType.Highlight) : threadUnread(room, id);
+    const n = isQuiet(level) ? mentionsIn(room, id) : threadUnread(room, id);
     sum.mentioned ||= isMentioned(room, n, id);
     sum.all += n;
     if (level === "all") sum.loud += n;
@@ -474,8 +501,10 @@ async function sendRead(client: MatrixClient, room: Room, isPrivate: boolean): P
   const inChat = [...events].reverse().find((e) => !e.isSending() && e.getId()?.startsWith("$"));
   const stray = straysAfterRead(room, client.getSafeUserId()).at(-1);
   const last = stray && stray.getTs() > (inChat?.getTs() ?? 0) ? stray : inChat;
-  if (!last || room.getEventReadUpTo(client.getSafeUserId(), true) === last.getId()) return;
+  // The receipt of the chat alone says nothing about its threads.
+  if (!last || (room.getEventReadUpTo(client.getSafeUserId(), true) === last.getId() && !allThreadsUnread(room).all)) return;
   await client.setRoomReadMarkers(roomId, last.getId()!, isPrivate ? undefined : last, isPrivate ? last : undefined);
+  release(room);
 }
 export async function markUnread(roomId: string): Promise<void> {
   await atOnce(roomId, { markedUnread: true }, () => getClient().setRoomAccountData(roomId, EventType.MarkedUnread, { unread: true }));
