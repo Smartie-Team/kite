@@ -1,6 +1,6 @@
 import { MatrixEvent } from "matrix-js-sdk";
-import { expect, it } from "vitest";
-import { ringsUntil } from "@/matrix/ring";
+import { expect, it, vi } from "vitest";
+import { answerWhenRinging, ringsUntil, wasTapped } from "@/matrix/ring";
 
 const me = "@me:x";
 const now = 1_000_000;
@@ -22,4 +22,15 @@ it("stays quiet for everything else", () => {
 });
 it("never rings for more than two minutes, whatever the caller asks", () => {
   expect(ringsUntil(ring({ lifetime: 9e9 }), me, now)).toBe(now + 120_000);
+});
+it("answers the call that was tapped once, and not a minute later", () => {
+  vi.useFakeTimers();
+  answerWhenRinging("a");
+  expect(wasTapped("b")).toBe(false);
+  expect(wasTapped("a")).toBe(true);
+  expect(wasTapped("a")).toBe(false);
+  answerWhenRinging("a");
+  vi.advanceTimersByTime(60_001);
+  expect(wasTapped("a")).toBe(false);
+  vi.useRealTimers();
 });

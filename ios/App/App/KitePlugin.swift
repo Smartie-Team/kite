@@ -2,6 +2,7 @@ import AVFoundation
 import AuthenticationServices
 import Capacitor
 import CoreLocation
+import Intents
 import KiteModel
 import LocalAuthentication
 import Security
@@ -49,7 +50,8 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         CAPPluginMethod(name: "clearLocation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callUpdate", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "callEnd", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "callEnd", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "callsForget", returnType: CAPPluginReturnPromise)
     ]
     private var authSession: ASWebAuthenticationSession?
     private var location: CLLocationManager?
@@ -410,6 +412,11 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
             self.calls.end(id: id, reason: call.getString("reason", "failed"))
             call.resolve()
         }
+    }
+
+    /// Takes back what the notification extension told iOS about who called.
+    @objc func callsForget(_ call: CAPPluginCall) {
+        INInteraction.deleteAll { _ in call.resolve() }
     }
 
     // MARK: Location

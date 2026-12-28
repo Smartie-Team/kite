@@ -3,10 +3,12 @@ import { MatrixEventEvent, type MatrixClient } from "matrix-js-sdk";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const kept = vi.hoisted(() => new Map<string, string>());
+const forgetCallers = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/config", async (real) => ({ ...(await real<object>()), PUSH_GATEWAY_URL: "https://push.example/_matrix/push/v1/notify" }));
 vi.mock("@/platform", async (real) => ({
   ...(await real<object>()),
   platform: "ios",
+  systemCalls: { available: true, forget: forgetCallers },
   secureStore: {
     get: async (k: string) => kept.get(k) ?? null,
     set: async (k: string, v: string) => void kept.set(k, v),
@@ -66,6 +68,7 @@ it("hides the words with a passcode or with previews off, and signing out leaves
   stop();
   await forgetPushText();
   expect([...kept.keys()]).toEqual(["kite.session.@me:hs"]);
+  expect(forgetCallers).toHaveBeenCalledOnce();
 });
 
 it("keeps the newest keys of a chat", () => {

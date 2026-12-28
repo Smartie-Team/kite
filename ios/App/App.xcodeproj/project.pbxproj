@@ -23,6 +23,7 @@
 		BAC6D0012F00000100C1E001 /* Background.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC6D0022F00000100C1E001 /* Background.swift */; };
 		4071F0102F00000100C1E001 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4071F0202F00000100C1E001 /* NotificationService.swift */; };
 		4071F0112F00000100C1E001 /* Megolm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4071F0212F00000100C1E001 /* Megolm.swift */; };
+		4071F0142F00000100C1E001 /* IncomingCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4071F0262F00000100C1E001 /* IncomingCall.swift */; };
 		4071F0122F00000100C1E001 /* MessageText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4071F0222F00000100C1E001 /* MessageText.swift */; };
 		4071F0132F00000100C1E001 /* Notify.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4071F0232F00000100C1E001 /* Notify.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F11ECE012F00000100C1E001 /* FilePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11ECE022F00000100C1E001 /* FilePicker.swift */; };
@@ -74,6 +75,7 @@
 		A1C1E0032F00000100C1E001 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		4071F0202F00000100C1E001 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		4071F0212F00000100C1E001 /* Megolm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Megolm.swift; sourceTree = "<group>"; };
+		4071F0262F00000100C1E001 /* IncomingCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingCall.swift; sourceTree = "<group>"; };
 		4071F0222F00000100C1E001 /* MessageText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageText.swift; sourceTree = "<group>"; };
 		4071F0232F00000100C1E001 /* Notify.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Notify.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4071F0242F00000100C1E001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 				4071F0202F00000100C1E001 /* NotificationService.swift */,
 				4071F0212F00000100C1E001 /* Megolm.swift */,
 				4071F0222F00000100C1E001 /* MessageText.swift */,
+				4071F0262F00000100C1E001 /* IncomingCall.swift */,
 				4071F0242F00000100C1E001 /* Info.plist */,
 				4071F0252F00000100C1E001 /* Notify.entitlements */,
 			);
@@ -272,6 +275,7 @@
 				4071F0102F00000100C1E001 /* NotificationService.swift in Sources */,
 				4071F0112F00000100C1E001 /* Megolm.swift in Sources */,
 				4071F0122F00000100C1E001 /* MessageText.swift in Sources */,
+				4071F0142F00000100C1E001 /* IncomingCall.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -417,7 +421,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix;
@@ -440,7 +444,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -464,7 +468,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Notify;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -487,7 +491,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Notify;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

@@ -7,7 +7,7 @@ import { toast } from "@/ui/store";
 import { isAppFocused, notifications, systemCalls, type SystemCallAction } from "@/platform";
 import { getClient } from "./client";
 import { findTransport, groupCallId, joinGroupCall, leaveGroupCall, toggleGroupMic, useGroupCall } from "./groupCall";
-import { answerRing, declineRing, useRing, watchRings } from "./ring";
+import { answerRing, answerWhenRinging, declineRing, useRing, wasTapped, watchRings } from "./ring";
 import { CALL_MEMBER, callsNeedOpening, canJoinGroupCall, openCallsToMembers, useChats } from "./rooms";
 
 interface CallStoreState {
@@ -97,6 +97,16 @@ function handleSystemCall({ id, action }: SystemCallAction): void {
   else if (call.isMicrophoneMuted() !== (action === "mute")) void toggleMic(true);
 }
 
+/** A tap on the notification of a ringing call answers it, now or as soon as Kite knows about the call. */
+export function answerFromPush(callId: string): void {
+  const { ring } = useRing.getState();
+  const { call, video, incoming } = useCall.getState();
+  const failed = (e: unknown) => toast(e instanceof Error ? e.message : "The call failed");
+  if (ring?.callId === callId) void answerRing(ring.video).catch(failed);
+  else if (call?.callId === callId) void (incoming && answerCall(video).catch(failed));
+  else answerWhenRinging(callId);
+}
+
 export function watchCalls(client: MatrixClient): () => void {
   const onIncoming = (call: MatrixCall) => {
     if (useCall.getState().call || useGroupCall.getState().roomId || useRing.getState().ring) {
@@ -108,7 +118,7 @@ export function watchCalls(client: MatrixClient): () => void {
     const name = client.getRoom(call.roomId)?.name ?? "Someone";
     if (systemCalls.available) {
       // iOS rings and shows the call. When it refuses, for example in a Focus mode, Kite stays quiet too.
-      void systemCalls.start({ id: call.callId, name, video, incoming: true }).catch(() => undefined);
+      void systemCalls.start({ id: call.callId, name, video, incoming: true }).catch(() => undefined).then(() => wasTapped(call.callId) && answerFromPush(call.callId));
       return;
     }
     stopRing = startRinging("incoming");

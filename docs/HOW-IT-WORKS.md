@@ -41,6 +41,8 @@ The homeserver gives the push server an event id and a chat id, nothing else, so
 
 iOS lets a small extension change a notification before it's shown. It runs without the app, and it can't open the web view's database, where the encryption keys are. So Kite leaves it what it needs in the Keychain ([`pushText.ts`](../src/matrix/pushText.ts)): the names of chats, and the newest message keys. The extension ([`ios/App/Notify`](../ios/App/Notify)) fetches the event and decrypts it with about a hundred lines of Swift that can only read.
 
+When the message is a call ([`IncomingCall.swift`](../ios/App/Notify/IncomingCall.swift)), the extension turns the notification into a ringing one. It plays the iPhone's ringtone and vibrates for up to 30 seconds, and a tap answers. This works in encrypted chats without telling the server anything new. If iOS wakes Kite in the meantime, the call screen takes over and the notification goes quiet. If Kite stays closed, the notification rings on for its 30 seconds even when the caller gives up earlier.
+
 - It never renews the access token. Doing that behind the app's back would sign you out.
 - In an encrypted chat it ignores plain messages, because only the server could have made those up.
 - It checks that a message belongs to the chat it claims to be from.

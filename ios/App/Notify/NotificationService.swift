@@ -1,3 +1,4 @@
+import Intents
 import Security
 import UserNotifications
 
@@ -5,7 +6,7 @@ import UserNotifications
 /// from the homeserver, decrypts it here, and puts the words into the notification. Whatever goes wrong, "New message" stays.
 final class NotificationService: UNNotificationServiceExtension {
     private var deliver: ((UNNotificationContent) -> Void)?
-    private var content: UNMutableNotificationContent?
+    private var content: UNNotificationContent?
     private var work: Task<Void, Never>?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler handler: @escaping (UNNotificationContent) -> Void) {
@@ -13,8 +14,11 @@ final class NotificationService: UNNotificationServiceExtension {
         self.content = content
         deliver = handler
         work = Task {
-            await Self.fill(content)
-            await MainActor.run { self.finish() }
+            let filled = await Self.fill(content)
+            await MainActor.run {
+                self.content = filled
+                self.finish()
+            }
         }
     }
 
@@ -30,8 +34,8 @@ final class NotificationService: UNNotificationServiceExtension {
         deliver = nil
     }
 
-    private static func fill(_ content: UNMutableNotificationContent) async {
-        guard let roomId = content.userInfo["room_id"] as? String else { return }
+    private static func fill(_ content: UNMutableNotificationContent) async -> UNNotificationContent {
+        guard let roomId = content.userInfo["room_id"] as? String else { return content }
         content.threadIdentifier = roomId
         let account = content.userInfo["kite_account"] as? String
         // The only unread message is this one, so whatever still shows was read on another device while Kite couldn't run.
@@ -44,43 +48,66 @@ final class NotificationService: UNNotificationServiceExtension {
             }
             center.removeDeliveredNotifications(withIdentifiers: old.map(\.request.identifier))
         }
-        guard let kite = Kite.load() else { return }
+        guard let kite = Kite.load() else { return content }
         if !kite.sound { content.sound = nil }
-        guard kite.preview, let eventId = content.userInfo["event_id"] as? String else { return }
+        guard let eventId = content.userInfo["event_id"] as? String else { return content }
         let chat = kite.chats[roomId]
         // Kite leaves things here for the account in use. Another one's server mustn't be asked about this message.
-        guard account == nil ? chat != nil : account == kite.tag else { return }
-        if let chat { content.title = chat.name }
+        guard account == nil ? chat != nil : account == kite.tag else { return content }
+        if kite.preview, let chat { content.title = chat.name }
         guard let event = await kite.get("rooms", roomId, "event", eventId), var type = event["type"] as? String,
-              let sender = event["sender"] as? String, var inner = event["content"] as? [String: Any] else { return }
+              let sender = event["sender"] as? String, var inner = event["content"] as? [String: Any] else { return content }
         // How messages belong together isn't encrypted. A tap then opens the thread right away.
         if let relation = inner["m.relates_to"] as? [String: Any], relation["rel_type"] as? String == "m.thread",
            let thread = relation["event_id"] as? String { content.userInfo["thread_id"] = thread }
-        let name = chat?.direct == true ? chat!.name : await kite.name(of: sender, in: roomId)
         let group = chat?.direct != true
-        if chat == nil { content.title = name }
-        if group && chat != nil { content.body = "\(name): New message" }
+        let name = !kite.preview ? "" : group ? await kite.name(of: sender, in: roomId) : chat!.name
+        if kite.preview, chat == nil { content.title = name }
+        if kite.preview, group, chat != nil { content.body = "\(name): New message" }
 
         // Everyone in this chat encrypts. Plain words can only come from the server itself.
-        if chat?.encrypted == true, type != "m.room.encrypted" { return }
+        if chat?.encrypted == true, type != "m.room.encrypted" { return content }
         if type == "m.room.encrypted" {
             guard let sessionId = inner["session_id"] as? String, let text = inner["ciphertext"] as? String,
                   let key = Kite.key(for: sessionId, in: roomId), let data = Megolm.decrypt(text, key: key),
                   let clear = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   // A message copied over from another chat mustn't pass for one from this chat.
                   clear["room_id"] as? String == roomId,
-                  let t = clear["type"] as? String, let c = clear["content"] as? [String: Any] else { return }
+                  let t = clear["type"] as? String, let c = clear["content"] as? [String: Any] else { return content }
             (type, inner) = (t, c)
         }
-        guard let words = MessageText.of(type: type, content: inner, sender: name) else { return }
+        // A call rings with previews off as well, but doesn't say who it is.
+        if let call = IncomingCall.of(type: type, content: inner, event: eventId, room: roomId, sender: sender, me: kite.user,
+                                      sent: (event["origin_server_ts"] as? NSNumber)?.doubleValue ?? 0, now: Date().timeIntervalSince1970 * 1000) {
+            let words = call.video ? "Incoming video call" : "Incoming call"
+            content.body = kite.preview && group && chat != nil ? "\(name): \(words)" : words
+            return await ringing(content, call, room: roomId, donate: kite.preview)
+        }
+        guard kite.preview, let words = MessageText.of(type: type, content: inner, sender: name) else { return content }
         let emote = inner["msgtype"] as? String == "m.emote"
         content.body = String((group && chat != nil && !emote ? "\(name): \(words)" : words).prefix(500))
+        return content
+    }
+
+    /// Rings with the iPhone's ringtone for up to 30 seconds. iOS only does that for a notification that names a caller.
+    private static func ringing(_ content: UNMutableNotificationContent, _ call: IncomingCall, room: String, donate: Bool) async -> UNNotificationContent {
+        content.userInfo["kite_call"] = call.id
+        content.sound = .defaultRingtone
+        let caller = INPerson(personHandle: INPersonHandle(value: room, type: .unknown), nameComponents: nil, displayName: content.title, image: nil, contactIdentifier: nil, customIdentifier: room)
+        let intent = INStartCallIntent(callRecordFilter: nil, callRecordToCallBack: nil, audioRoute: .unknown, destinationType: .normal, contacts: [caller], callCapability: call.video ? .videoCall : .audioCall)
+        if donate {
+            let interaction = INInteraction(intent: intent, response: nil)
+            interaction.direction = .incoming
+            try? await interaction.donate()
+        }
+        return (try? content.updating(from: intent)) ?? content
     }
 }
 
 /// What Kite left in the keychain for this extension (src/matrix/pushText.ts). Only read here, never changed: renewing the
 /// access token behind Kite's back would sign the person out.
 private struct Kite {
+    let user: String
     let base: URL
     let token: String
     let tag: String?
@@ -94,7 +121,7 @@ private struct Kite {
         let chats = (info["chats"] as? [String: [String: Any]] ?? [:]).compactMapValues { c in
             (c["name"] as? String).map { (name: $0, direct: c["direct"] as? Bool ?? false, encrypted: c["encrypted"] as? Bool ?? false) }
         }
-        return Kite(base: base, token: token, tag: info["tag"] as? String, preview: info["preview"] as? Bool ?? false, sound: info["sound"] as? Bool ?? true, chats: chats)
+        return Kite(user: user, base: base, token: token, tag: info["tag"] as? String, preview: info["preview"] as? Bool ?? false, sound: info["sound"] as? Bool ?? true, chats: chats)
     }
 
     static func key(for sessionId: String, in roomId: String) -> String? { item("kite.keys.\(roomId)")?[sessionId] as? String }

@@ -111,7 +111,8 @@ export async function threadsStayEncrypted(a: Page, b: Page, me: string): Promis
   await reply("Look in the shed", "1");
   await reply("Or under the boat", "2");
   await send(a, "I am on my way");
-  await expect(message(a, "I am on my way").getByRole("img", { name: "Sent" })).toBeVisible();
+  // The other person has the chat open, so it may be read right away.
+  await expect(message(a, "I am on my way").getByRole("img", { name: /^(Sent|Read)$/ })).toBeVisible();
   await a.waitForTimeout(2000);
   await expect(bar).toHaveText("2");
   await reply("Or at the pier", "3");

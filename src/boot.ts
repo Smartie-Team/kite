@@ -1,7 +1,7 @@
 import { watchReceipts } from "./matrix/receipts";
 import { forgetPlace, restorePlace, watchPlace } from "./background";
 import { completeBrowserLogin, authErrorMessage } from "./matrix/auth";
-import { watchCalls } from "./matrix/calls";
+import { answerFromPush, watchCalls } from "./matrix/calls";
 import { pokeSync, startSession, useClientStore } from "./matrix/client";
 import { watchCrypto } from "./matrix/crypto";
 import { trimMediaCache } from "./matrix/media";
@@ -34,8 +34,12 @@ function openFromPush(about: Notified, tag?: string): void {
   forgetPlace();
   const account = tag ? listAccounts().find((a) => a.pushTag === tag) : undefined;
   if (account && account.userId !== activeAccount()?.userId) switchAccount(account.userId, about);
-  else if (useClientStore.getState().phase === "ready") void openNotified(about);
+  else if (useClientStore.getState().phase === "ready") open(about);
   else pendingOpen = about;
+}
+function open(about: Notified): void {
+  void openNotified(about);
+  if (about.callId) answerFromPush(about.callId);
 }
 export const isAddingAccount = () => sessionStorage.getItem(ADDING) === "1";
 export function addAccount(): void {
@@ -88,7 +92,7 @@ useClientStore.subscribe((s, prev) => {
     sessionStorage.removeItem(OPEN);
     const about = pendingOpen ?? (asked ? (JSON.parse(asked) as Notified) : null);
     pendingOpen = null;
-    if (about) void openNotified(about);
+    if (about) open(about);
     else restorePlace();
     if (pendingLink) openLink(pendingLink);
     pendingLink = null;

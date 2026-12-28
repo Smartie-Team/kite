@@ -84,7 +84,7 @@ Before you give Kite to anyone else:
 
 ## Not built yet
 
-- **Ringing on the iPhone while Kite is closed.** It takes an entitlement (`com.apple.developer.usernotifications.filtering`) that Apple grants on request. Until then a call arrives as a normal notification.
+- **The iPhone's call screen while Kite is closed.** It takes an entitlement (`com.apple.developer.usernotifications.filtering`) that Apple grants on request. Until then the iPhone rings and vibrates for up to 30 seconds with a notification, and a tap on it answers.
 - **Push to a closed Mac app or browser.** Both notify only while they run.
 - **Android.**
 

@@ -38,6 +38,7 @@ interface KiteNative {
   appearance(o: { mode: "system" | "light" | "dark"; darkBackground: string }): Promise<void>;
   fieldHeight(o: { height: number }): Promise<void>;
   webAuth(o: { url: string; scheme: string }): Promise<{ url: string }>;
+  callsForget(): Promise<void>;
   callStart(o: { id: string; name: string; video: boolean; incoming: boolean }): Promise<{ shown: boolean }>;
   callUpdate(o: { id: string; answered?: boolean; connected?: boolean; muted?: boolean; video?: boolean }): Promise<void>;
   callEnd(o: { id: string; reason: "local" | "remote" | "failed" | "unanswered" | "elsewhere" }): Promise<void>;
@@ -292,7 +293,7 @@ export async function setBadge(count: number): Promise<void> {
 
 export type NotificationPermissionState = "granted" | "denied" | "default";
 /** What a notification is about. The thread is only there if it was known when the notification was made. */
-export interface Notified { roomId: string; eventId?: string; threadId?: string }
+export interface Notified { roomId: string; eventId?: string; threadId?: string; /** The ringing call it was about. */ callId?: string }
 const shownHere = new Map<string, Notification>();
 let asking: Promise<NotificationPermissionState> | null = null;
 export const notifications = {
@@ -370,8 +371,8 @@ export async function onNativeOpen(handlers: { room(about: Notified, account?: s
       if (about?.roomId) handlers.room({ roomId: about.roomId, threadId: about.threadId });
     });
     await PushNotifications.addListener("pushNotificationActionPerformed", (e) => {
-      const data = e.notification.data as { room_id?: string; event_id?: string; thread_id?: string; kite_account?: string } | undefined;
-      if (data?.room_id) handlers.room({ roomId: data.room_id, eventId: data.event_id, threadId: data.thread_id }, data.kite_account);
+      const data = e.notification.data as { room_id?: string; event_id?: string; thread_id?: string; kite_account?: string; kite_call?: string } | undefined;
+      if (data?.room_id) handlers.room({ roomId: data.room_id, eventId: data.event_id, threadId: data.thread_id, callId: data.kite_call }, data.kite_account);
     });
     await App.addListener("appUrlOpen", (e) => handlers.url(e.url));
   } else if (platform === "mac") {
@@ -578,5 +579,7 @@ export const systemCalls = {
   start: async (o: { id: string; name: string; video: boolean; incoming: boolean }) => (await KiteNative.callStart(o)).shown,
   update: (o: { id: string; answered?: boolean; connected?: boolean; muted?: boolean; video?: boolean }) => KiteNative.callUpdate(o),
   end: (id: string, reason: "local" | "remote" | "failed" | "unanswered" | "elsewhere") => KiteNative.callEnd({ id, reason }),
+  /** Makes iOS forget who called, when signing out. */
+  forget: () => KiteNative.callsForget(),
   onAction: (cb: (a: SystemCallAction) => void) => void KiteNative.addListener("callAction", cb),
 };

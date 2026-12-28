@@ -1,5 +1,6 @@
 import CallKit
 import UIKit
+import UserNotifications
 
 /// Shows Kite's calls on the iPhone's own call screen. The web layer runs the call itself.
 /// `onAction` reports what the user does there: answer, end, mute or unmute.
@@ -39,7 +40,7 @@ final class CallCentre: NSObject, CXProviderDelegate {
         let handle = CXHandle(type: .generic, value: name)
         let finish: (Error?) -> Void = { error in
             DispatchQueue.main.async {
-                if error != nil { self.ids[id] = nil }
+                if error != nil { self.ids[id] = nil } else if incoming { self.hush(id, uuid) }
                 done(error == nil)
             }
         }
@@ -59,6 +60,31 @@ final class CallCentre: NSObject, CXProviderDelegate {
             action.contactIdentifier = name
             controller.request(CXTransaction(action: action), completion: finish)
         }
+    }
+
+    /// iOS rings now, so the notification of the same call (ios/App/Notify) goes quiet. It may still be on its way, and it
+    /// stays in the list in case nobody answers.
+    private func hush(_ id: String, _ uuid: UUID, looks: Int = 10) {
+        guard looks > 0, ids[id] == uuid else { return }
+        let center = UNUserNotificationCenter.current()
+        let away = UIApplication.shared.applicationState != .active
+        center.getDeliveredNotifications { delivered in
+            for loud in delivered.map(\.request) where loud.content.userInfo["kite_call"] as? String == id {
+                center.removeDeliveredNotifications(withIdentifiers: [loud.identifier])
+                guard away else { continue }
+                let quiet = UNMutableNotificationContent()
+                quiet.title = loud.content.title
+                quiet.body = loud.content.body
+                quiet.threadIdentifier = loud.content.threadIdentifier
+                quiet.interruptionLevel = .passive
+                var about = loud.content.userInfo
+                about["kite_call"] = nil
+                about["cap_extra"] = ["roomId": loud.content.threadIdentifier]
+                quiet.userInfo = about
+                center.add(UNNotificationRequest(identifier: "call \(id)", content: quiet, trigger: nil))
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.hush(id, uuid, looks: looks - 1) }
     }
 
     func update(id: String, answered: Bool?, connected: Bool?, muted: Bool?, video: Bool?) {

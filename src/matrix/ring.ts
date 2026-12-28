@@ -7,6 +7,7 @@ import { getCallNotificationExpiry, MatrixRTCSessionEvent } from "matrix-js-sdk/
 import { create } from "zustand";
 import { isAppFocused, notifications, systemCalls } from "@/platform";
 import { startRinging } from "@/sounds";
+import { toast } from "@/ui/store";
 import { getClient } from "./client";
 import { isRing, isVideoRing } from "./events";
 import { joinGroupCall, useGroupCall } from "./groupCall";
@@ -30,6 +31,15 @@ export function ringsUntil(ev: MatrixEvent, me: string, now = Date.now()): numbe
   if (mentions?.room !== true && !(Array.isArray(mentions?.user_ids) && mentions.user_ids.includes(me))) return null;
   const until = getCallNotificationExpiry(c as { sender_ts: number; lifetime: number }, ev.getTs(), now);
   return until > now ? until : null;
+}
+
+let tapped = { callId: "", until: 0 };
+/** Someone tapped the notification of a ringing call. Kite may only be starting, so the call itself can come later. */
+export const answerWhenRinging = (callId: string) => void (tapped = { callId, until: Date.now() + 60_000 });
+export function wasTapped(callId: string): boolean {
+  const yes = tapped.callId === callId && Date.now() < tapped.until;
+  if (yes) tapped.callId = "";
+  return yes;
 }
 
 type EndReason = Parameters<typeof systemCalls.end>[1];
@@ -95,7 +105,11 @@ async function start(client: MatrixClient, room: Room, ev: MatrixEvent, busy: ()
     stopSound();
   };
   // iOS rings and shows the call. When it refuses, for example in a Focus mode, Kite stays quiet too.
-  if (systemCalls.available) return void systemCalls.start({ id: callId, name: room.name, video, incoming: true }).catch(() => undefined);
+  if (systemCalls.available) {
+    await systemCalls.start({ id: callId, name: room.name, video, incoming: true }).catch(() => undefined);
+    if (wasTapped(callId)) await answerRing(video);
+    return;
+  }
   stopSound = startRinging("incoming");
   if (!isAppFocused()) void notifications.show({ title: room.name, body: video ? "Incoming video call" : "Incoming call", roomId: room.roomId, onClick: () => undefined });
 }
@@ -126,7 +140,7 @@ export function watchRings(client: MatrixClient, busy: () => boolean): () => voi
     const room = client.getRoom(ev.getRoomId());
     if (!id || !room || seen.has(id) || room.getMyMembership() !== "join" || !ringsUntil(ev, client.getSafeUserId())) return;
     seen.add(id);
-    void start(client, room, ev, busy);
+    void start(client, room, ev, busy).catch((e) => toast(e instanceof Error ? e.message : "The call failed"));
   };
   client.on(RoomEvent.Timeline, consider);
   client.on(MatrixEventEvent.Decrypted, consider);

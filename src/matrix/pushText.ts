@@ -1,6 +1,6 @@
 import { MatrixEventEvent, RoomEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { PUSH_GATEWAY_URL } from "@/config";
-import { platform, secureStore } from "@/platform";
+import { platform, secureStore, systemCalls } from "@/platform";
 import { useLock, useSettings } from "@/settings";
 import { useChats } from "./rooms";
 import { pushTag } from "./session";
@@ -111,4 +111,5 @@ export async function forgetPushText(): Promise<void> {
   await flushing;
   await secureStore.remove(INFO);
   await secureStore.removeAll(KEYS);
+  await systemCalls.forget();
 }

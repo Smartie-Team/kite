@@ -30,5 +30,26 @@ expect("voice", say(["msgtype": "m.audio", "body": "v.ogg", "org.matrix.msc3245.
 expect("file", say(["msgtype": "m.file", "body": "plan.pdf"]), "📎 plan.pdf")
 expect("emote", say(["msgtype": "m.emote", "body": "waves"]), "Ida waves")
 expect("unknown", say([:], "m.something"), nil)
+let start = 1_000_000.0
+func rings(_ change: [String: Any] = [:], type: String = "m.rtc.notification", from: String = "@ann:x", after: Double = 1000, sent: Double = start) -> String? {
+    let ring: [String: Any] = ["notification_type": "ring", "m.mentions": ["user_ids": [String](), "room": true], "sender_ts": start, "lifetime": 90_000]
+    let invite: [String: Any] = ["call_id": "c1", "lifetime": 60_000, "offer": ["sdp": "v=0 m=audio"]]
+    let content = (type == "m.call.invite" ? invite : ring).merging(change) { $1 }
+    return IncomingCall.of(type: type, content: content, event: "$1", room: "!r", sender: from, me: "@me:x", sent: sent, now: start + after).map { "\($0.id) \($0.video ? "video" : "voice")" }
+}
+expect("rings", rings(), "group:!r:$1 voice")
+expect("rings as Element sends it", rings(["m.call.intent": "video"], type: "org.matrix.msc4075.rtc.notification"), "group:!r:$1 video")
+expect("rings for me", rings(["m.mentions": ["user_ids": ["@me:x"]]]), "group:!r:$1 voice")
+expect("for someone else", rings(["m.mentions": ["user_ids": ["@bob:x"]]]), nil)
+expect("my own call", rings(from: "@me:x"), nil)
+expect("a group call only tells", rings(["notification_type": "notification"]), nil)
+expect("a call that is over", rings(after: 90_001), nil)
+expect("a clock far ahead", rings(["sender_ts": start + 3_600_000], after: 90_001), nil)
+expect("no lifetime", rings(["lifetime": "long"]), nil)
+expect("device to device", rings(type: "m.call.invite"), "c1 voice")
+expect("device to device with video", rings(["offer": ["sdp": "m=audio m=video"]], type: "m.call.invite"), "c1 video")
+expect("an old invite", rings(type: "m.call.invite", after: 60_001), nil)
+expect("an invite for someone else", rings(["invitee": "@bob:x"], type: "m.call.invite"), nil)
+expect("a message", rings(type: "m.room.message"), nil)
 print(failed == 0 ? "ios: all passed" : "ios: \(failed) failed")
 exit(failed == 0 ? 0 : 1)
