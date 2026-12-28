@@ -16,7 +16,7 @@ vi.mock("@/platform", async (real) => ({
     removeAll: async (p: string) => { for (const k of [...kept.keys()]) if (k.startsWith(p)) kept.delete(k); },
   },
 }));
-import { forgetPushText, mergeKeys, savePushText, watchPushText } from "@/matrix/pushText";
+import { forgetPushText, mergeKeys, onlyKiteCounts, savePushText, watchPushText } from "@/matrix/pushText";
 import { useChats, type Chat } from "@/matrix/rooms";
 import { DEFAULTS, setSettings, useLock } from "@/settings";
 
@@ -69,6 +69,21 @@ it("hides the words with a passcode or with previews off, and signing out leaves
   await forgetPushText();
   expect([...kept.keys()]).toEqual(["kite.session.@me:hs"]);
   expect(forgetCallers).toHaveBeenCalledOnce();
+});
+
+it("tells the extension what the server doesn't count", async () => {
+  const chat = (o: Partial<Chat>) => ({ roomId: "!a", name: "Ida", kind: "dm", membership: "join", unread: 0, heldThreads: 0, ...o }) as unknown as Chat;
+  const chats = [
+    chat({ unread: 5, markedUnread: true }), chat({ markedUnread: true }), chat({ membership: "invite", unread: 1 }), chat({ heldThreads: 3 }),
+    chat({ heldThreads: 9, muted: true }), chat({ heldThreads: 9, archived: true }), chat({ kind: "space", membership: "invite" }),
+  ];
+  expect(onlyKiteCounts(chats, false)).toBe(5);
+  expect(onlyKiteCounts(chats, true)).toBe(14);
+  useChats.setState({ chats: new Map([["!a", chat({ heldThreads: 2 })]]) });
+  const stop = watchPushText(client as unknown as MatrixClient, "https://hs");
+  await savePushText();
+  expect(read("kite.push")!.uncounted).toBe(2);
+  stop();
 });
 
 it("keeps the newest keys of a chat", () => {

@@ -42,6 +42,8 @@ export interface Chat {
   threadUnread: number;
   /** Those of them in threads that notify although the chat may be muted. */
   loudThreads: number;
+  /** Those of them that the server no longer counts, see held.ts. */
+  heldThreads: number;
   highlight: number;
   /** Something unread mentions the person, or answers them: in the chat itself, or there or in one of its threads. */
   mentionedHere: boolean;
@@ -266,15 +268,17 @@ export function isMentioned(room: Room, unread: number, threadId?: string, last?
 }
 /** What's left after the receipt that has just been sent, in the chat itself or in one of its threads. */
 export const unreadAfter = (room: Room, threadId?: string): number => (threadId ? unnoticed(room, threadId) : localUnread(room, room.myUserId));
-function allThreadsUnread(room: Room): { all: number; loud: number; mentioned: boolean } {
-  const sum = { all: 0, loud: 0, mentioned: false };
-  for (const id of new Set([...(unreadThreads.get(room) ?? []), ...heldThreads(room), ...room.getThreads().map((t) => t.id)])) {
+function allThreadsUnread(room: Room): { all: number; loud: number; held: number; mentioned: boolean } {
+  const sum = { all: 0, loud: 0, held: 0, mentioned: false };
+  const held = heldThreads(room);
+  for (const id of new Set([...(unreadThreads.get(room) ?? []), ...held, ...room.getThreads().map((t) => t.id)])) {
     const level = threadLevel(room.client, id);
     // A mention in a quiet thread still counts.
     const n = isQuiet(level) ? mentionsIn(room, id) : threadUnread(room, id);
     sum.mentioned ||= isMentioned(room, n, id);
     sum.all += n;
     if (level === "all") sum.loud += n;
+    if (!isQuiet(level) && held.includes(id)) sum.held += heldUnread(room, id, countedIn(room, id));
   }
   return sum;
 }
@@ -335,7 +339,7 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
   const counted = room.getRoomUnreadNotificationCount(NotificationCountType.Total);
   const total = counted && !room.hasEncryptionStateEvent() ? Math.max(0, counted - straysAfterRead(room, me).length) : counted;
   const highlight = room.getUnreadNotificationCount(NotificationCountType.Highlight);
-  const threads = membership === "join" && kind !== "space" ? allThreadsUnread(room) : { all: 0, loud: 0, mentioned: false };
+  const threads = membership === "join" && kind !== "space" ? allThreadsUnread(room) : { all: 0, loud: 0, held: 0, mentioned: false };
   const unread = membership === "invite" ? 1 : kind === "saved" ? 0 : Math.max(total, localUnread(room, me));
   const mentionedHere = membership === "join" && isMentioned(room, unread);
   const pin = room.tags["m.favourite"];
@@ -357,6 +361,7 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
     mentioned: mentionedHere || threads.mentioned,
     threadUnread: threads.all,
     loudThreads: threads.loud,
+    heldThreads: threads.held,
     highlight,
     markedUnread: room.getAccountData(EventType.MarkedUnread)?.getContent().unread === true,
     muted,

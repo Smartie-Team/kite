@@ -46,6 +46,7 @@ When the message is a call ([`IncomingCall.swift`](../ios/App/Notify/IncomingCal
 - It never renews the access token. Doing that behind the app's back would sign you out.
 - In an encrypted chat it ignores plain messages, because only the server could have made those up.
 - It checks that a message belongs to the chat it claims to be from.
+- It sets the number on the app icon: the server's count from the push, plus what only Kite counts, such as invitations and threads it keeps unread.
 - It notes which thread the message is in, so a tap opens that thread. Without it, the app asks the server when you tap.
 - When anything goes wrong, "New message" stays. That happens when the server can't be reached or the sender changed keys while Kite was closed.
 

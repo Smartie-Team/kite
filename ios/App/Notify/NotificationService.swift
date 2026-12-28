@@ -54,6 +54,8 @@ final class NotificationService: UNNotificationServiceExtension {
         let chat = kite.chats[roomId]
         // Kite leaves things here for the account in use. Another one's server mustn't be asked about this message.
         guard account == nil ? chat != nil : account == kite.tag else { return content }
+        // iOS takes the number for the app icon only from here: the gateway passes on the server's count under a name of its own.
+        if let unread = content.userInfo["unread_count"] as? Int { content.badge = NSNumber(value: unread + kite.uncounted) }
         if kite.preview, let chat { content.title = chat.name }
         guard let event = await kite.get("rooms", roomId, "event", eventId), var type = event["type"] as? String,
               let sender = event["sender"] as? String, var inner = event["content"] as? [String: Any] else { return content }
@@ -113,6 +115,7 @@ private struct Kite {
     let tag: String?
     let preview: Bool
     let sound: Bool
+    let uncounted: Int
     let chats: [String: (name: String, direct: Bool, encrypted: Bool)]
 
     static func load() -> Kite? {
@@ -121,7 +124,7 @@ private struct Kite {
         let chats = (info["chats"] as? [String: [String: Any]] ?? [:]).compactMapValues { c in
             (c["name"] as? String).map { (name: $0, direct: c["direct"] as? Bool ?? false, encrypted: c["encrypted"] as? Bool ?? false) }
         }
-        return Kite(user: user, base: base, token: token, tag: info["tag"] as? String, preview: info["preview"] as? Bool ?? false, sound: info["sound"] as? Bool ?? true, chats: chats)
+        return Kite(user: user, base: base, token: token, tag: info["tag"] as? String, preview: info["preview"] as? Bool ?? false, sound: info["sound"] as? Bool ?? true, uncounted: info["uncounted"] as? Int ?? 0, chats: chats)
     }
 
     static func key(for sessionId: String, in roomId: String) -> String? { item("kite.keys.\(roomId)")?[sessionId] as? String }

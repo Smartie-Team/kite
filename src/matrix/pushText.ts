@@ -2,7 +2,7 @@ import { MatrixEventEvent, RoomEvent, type MatrixClient, type MatrixEvent } from
 import { PUSH_GATEWAY_URL } from "@/config";
 import { platform, secureStore, systemCalls } from "@/platform";
 import { useLock, useSettings } from "@/settings";
-import { useChats } from "./rooms";
+import { useChats, type Chat } from "./rooms";
 import { pushTag } from "./session";
 
 /**
@@ -23,6 +23,17 @@ export function mergeKeys(have: Record<string, string>, add: Record<string, stri
   return Object.fromEntries(all.slice(-PER_ROOM));
 }
 
+/** What the app icon counts and the server doesn't. The number in a push is the server's, so the extension adds this. */
+export function onlyKiteCounts(chats: Iterable<Chat>, includeMuted: boolean): number {
+  let n = 0;
+  for (const c of chats) {
+    if (c.kind === "space" || c.archived || (c.muted && !includeMuted)) continue;
+    n += c.membership === "invite" || (c.markedUnread && !c.unread) ? 1 : 0;
+    n += c.heldThreads;
+  }
+  return n;
+}
+
 let flushNow: () => Promise<void> = async () => undefined;
 let flushing = Promise.resolve();
 let stopNow: () => void = () => undefined;
@@ -38,10 +49,10 @@ export function watchPushText(client: MatrixClient, baseUrl: string): () => void
   let stopped = false;
 
   const writeInfo = async () => {
-    const { notifyPreview, notifySound } = useSettings.getState();
+    const { notifyPreview, notifySound, badgeIncludeMuted } = useSettings.getState();
     const chats = Object.fromEntries([...useChats.getState().chats.values()].filter((c) => c.kind !== "space").map((c) => [c.roomId, { name: c.name, direct: !!c.peerId, encrypted: !!client.getRoom(c.roomId)?.hasEncryptionStateEvent() }]));
     // Closing Kite locks it, so with a passcode the words stay hidden.
-    const info = JSON.stringify({ userId: client.getUserId(), tag: pushTag(client.getSafeUserId()), baseUrl, preview: notifyPreview && !useLock.getState().hash, sound: notifySound, chats });
+    const info = JSON.stringify({ userId: client.getUserId(), tag: pushTag(client.getSafeUserId()), baseUrl, preview: notifyPreview && !useLock.getState().hash, sound: notifySound, uncounted: onlyKiteCounts(useChats.getState().chats.values(), badgeIncludeMuted), chats });
     if (info === lastInfo) return;
     await secureStore.set(INFO, info);
     lastInfo = info;
