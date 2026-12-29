@@ -134,7 +134,8 @@ export function NewCode({ slot, text, onDone }: { slot: Slot; text?: ReactNode; 
       {text && first === null && <p>{text}</p>}
       {others && !keepsOthers(kind) && <p>Your other passcodes go, because all of them have to look the same.</p>}
       <CodeEntry label={first === null ? "New passcode" : "Repeat passcode"} kind={kind} button={first === null ? "Continue" : "Save"} onCode={onCode} />
-      {slot.for === "main" && first === null && <Button variant="plain" onClick={(e) => openMenu(KINDS.map(([label, k]) => ({ label, checked: k === kind, onSelect: () => setKind(k) })), anchorOf(e))}>Passcode options</Button>}
+      {/* Keeps its place, or the keys would move under the finger. */}
+      {slot.for === "main" && <Button variant="plain" style={first === null ? undefined : { visibility: "hidden" }} onClick={(e) => openMenu(KINDS.map(([label, k]) => ({ label, checked: k === kind, onSelect: () => setKind(k) })), anchorOf(e))}>Passcode options</Button>}
     </div>
   );
 }

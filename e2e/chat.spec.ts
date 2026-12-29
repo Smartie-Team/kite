@@ -261,7 +261,7 @@ test("the passcode lock hides chats, also after a restart", async ({ browser }) 
   await page.locator(".tab-bar").getByText("Settings").click();
   await page.locator(".row", { hasText: "Privacy and security" }).click();
   await page.locator(".row", { hasText: "Passcode lock" }).click();
-  await page.locator(".row", { hasText: "Set a passcode" }).click();
+  await page.getByRole("button", { name: "Set a passcode" }).click();
   await page.getByLabel("New passcode").fill("246813");
   await page.getByLabel("Repeat passcode").fill("246813");
   await expect(page.locator(".row", { hasText: "Change passcode" })).toBeVisible();

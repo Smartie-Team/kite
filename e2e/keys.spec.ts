@@ -77,7 +77,7 @@ test("signing out says what it costs, and a link waits until Kite is unlocked", 
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await openPasscode(page);
-  await page.locator(".row", { hasText: "Set a passcode" }).click();
+  await page.getByRole("button", { name: "Set a passcode" }).click();
   await choose(page, "111111");
   await page.goto("/#/!nowhere:localhost");
   await page.reload();

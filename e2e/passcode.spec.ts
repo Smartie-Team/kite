@@ -20,7 +20,7 @@ async function twoAccounts(browser: Browser): Promise<{ page: Page; first: strin
   await page.waitForLoadState("networkidle");
   await signUp(page, second);
   await openPasscode(page);
-  await page.locator(".row", { hasText: "Set a passcode" }).click();
+  await page.getByRole("button", { name: "Set a passcode" }).click();
   await choose(page, "111111");
   return { page, first, second };
 }

@@ -146,7 +146,7 @@ test("nothing is marked as read behind the passcode", async ({ browser }) => {
   await a.getByRole("button", { name: "Settings" }).first().click();
   await a.getByText("Privacy").first().click();
   await a.getByText("Passcode lock").click();
-  await a.getByText("Set a passcode").click();
+  await a.getByRole("button", { name: "Set a passcode" }).click();
   await a.getByLabel("New passcode").fill("123456");
   await a.getByLabel("Repeat passcode").fill("123456");
   await expect(a.locator(".dialog")).toHaveCount(0);

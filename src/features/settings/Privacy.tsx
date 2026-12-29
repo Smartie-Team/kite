@@ -9,6 +9,7 @@ import { listAccounts, type Account } from "@/matrix/session";
 import { setSettings, useSettings } from "@/settings";
 import { confirmDialog, promptDialog } from "@/ui/confirm";
 import { AskCode, NewCode } from "../auth/Passcode";
+import { Icon } from "@/ui/Icon";
 import { Avatar, Button, PickRow, Row, Section, ToggleRow } from "@/ui/kit";
 import { attempt, openMenu, toast, useUi } from "@/ui/store";
 import { openSettings } from "./Settings";
@@ -83,9 +84,12 @@ export function Passcode() {
   const asked = usePages((s) => s.asked);
   if (!on) {
     return (
-      <Section footer="The passcode hides your chats from people who pick up this device. It isn't sent anywhere. If you forget it, you have to sign out.">
-        <Row icon="lock" accent title="Set a passcode" onClick={() => choose({ for: "main" }, "Set a passcode")} />
-      </Section>
+      <div className="code-intro">
+        <span><Icon name="lock" size={44} stroke={1.6} /></span>
+        <h3>Keep your chats to yourself</h3>
+        <p>The passcode hides them from people who pick up this device. It isn't sent anywhere. If you forget it, you have to sign out.</p>
+        <Button onClick={() => choose({ for: "main" }, "Set a passcode")}>Set a passcode</Button>
+      </div>
     );
   }
   if (!asked) {
