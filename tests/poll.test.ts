@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+// Kite is up to date in these. What it asks when it isn't is further down.
+const now = vi.hoisted(() => ({ caughtUp: true }));
+vi.mock("@/matrix/rounds", async (real) => ({ ...(await real<object>()), caughtUp: () => now.caughtUp }));
+
 import { fetchWithLivePolls, haltPolls, revivePolls, whenInDoubt } from "@/matrix/poll";
 
 const SYNC = "https://example.org/_matrix/client/v3/sync?since=s1&timeout=30000";
@@ -55,6 +59,27 @@ describe("the long request for news", () => {
     await fetchWithLivePolls("https://example.org/_matrix/client/v3/rooms/!a/receipt/m.read/$b");
     expect(await (await answer).text()).toBe("news");
   });
+  it("is replaced even if the old request doesn't react to being cancelled", async () => {
+    vi.useFakeTimers();
+    const calls = vi.fn().mockImplementationOnce(() => new Promise(() => undefined)).mockImplementationOnce(async () => new Response("news"));
+    vi.stubGlobal("fetch", calls);
+    const answer = fetchWithLivePolls(SYNC, { signal: new AbortController().signal });
+    await vi.advanceTimersByTimeAsync(5000);
+    revivePolls();
+    expect(await (await answer).text()).toBe("news");
+  });
+  it("doesn't get slower to notice trouble because Kite came back several times", async () => {
+    vi.useFakeTimers();
+    const calls = server("dead", "dead", "dead", "dead", "news");
+    const answer = fetchWithLivePolls(SYNC, { signal: new AbortController().signal });
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(1200);
+      revivePolls();
+    }
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(await (await answer).text()).toBe("news");
+    expect(calls).toHaveBeenCalledTimes(5);
+  });
   it("ends when the SDK stops it", async () => {
     const calls = server("dead", "news");
     const stop = new AbortController();
@@ -69,6 +94,13 @@ describe("the long request for news", () => {
     void fetchWithLivePolls("https://example.org/_matrix/client/v3/rooms/!a/messages?timeout=1");
     revivePolls();
     expect(calls).toHaveBeenCalledTimes(1);
+  });
+  it("wants to know at once what happened while Kite was away", async () => {
+    now.caughtUp = false;
+    const calls = server("news");
+    await fetchWithLivePolls(SYNC, { signal: new AbortController().signal });
+    now.caughtUp = true;
+    expect(String(calls.mock.calls[0]![0])).toContain("timeout=0");
   });
   it("never asks again after it was stopped, as that would throw away the keys in the last answer", async () => {
     const calls = server("dead", "news");

@@ -430,7 +430,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     <div className="timeline-wrap">
       <div className="timeline" ref={scroller} onScroll={onScroll} role="log" aria-label="Messages" tabIndex={-1}>
         <div className="timeline-fill"><div className="timeline-inner" ref={inner}>
-          {api.loadingOlder && <div className="timeline-spinner"><Spinner size={22} /></div>}
+          {api.loadingOlder && !api.loading && <div className="timeline-spinner"><Spinner size={22} /></div>}
           {api.loading && <div className="timeline-spinner"><Spinner /></div>}
           {!api.loading && !days.length && !uploads.length && <EmptyChat saved={base.isSaved} thread={!!threadId} />}
           {days.map((d) => (

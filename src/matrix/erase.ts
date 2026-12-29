@@ -1,3 +1,4 @@
+import { forgetRounds } from "./rounds";
 import { createClient } from "matrix-js-sdk";
 import { openDrafts } from "@/drafts";
 import { setAlone, stayOpen, useLocked, type Codes } from "@/lock";
@@ -67,6 +68,7 @@ async function sweep({ gone, keep, codes, orphans = [] }: Order, busy: string[] 
     const kept = keep && (SHARED.includes(key) || key.endsWith(`.${keep.userId}`) || key.includes(`.${keep.userId}.`));
     if (!kept && key !== ORDER) localStorage.removeItem(key);
   }
+  forgetRounds();
   sessionStorage.clear();
   const safe = [...busy, ...(keep ? [...databasesOf(keep), "kite-threads", "kite-history", "kite-speech"] : [])];
   // Also its message keys from an earlier sign-in, which may still have to move over.

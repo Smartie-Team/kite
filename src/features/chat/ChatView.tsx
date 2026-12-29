@@ -3,7 +3,7 @@ import { canMove } from "@/matrix/move";
 import { MoveDialog } from "../compose/MoveDialog";
 import { EventStatus, EventType, RelationType, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useClient, useClientStore } from "@/matrix/client";
+import { useClient, useClientStore, type Connection } from "@/matrix/client";
 import { startCall } from "@/matrix/calls";
 import { useRing } from "@/matrix/ring";
 import { isMessageLike, memberName, plainBody, summarize, truncate } from "@/matrix/events";
@@ -181,13 +181,18 @@ function JoinedChat({ room, chat, threadId, onBack, embedded }: { room: Room; ch
 
 /* ---------- headers ---------- */
 
+/** What the header says instead while this may not be the newest there is. Who was typing back then doesn't matter any more. */
+const BEHIND: Partial<Record<Connection, string>> = { offline: "waiting for network…", connecting: "connecting…", updating: "updating…" };
+
 function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; onBack?: () => void; onSearch: () => void }) {
   const client = useClient();
   const layout = useLayout();
   const connection = useClientStore((s) => s.connection);
   const ui = useUi.getState();
-  const status = connection === "offline" ? "waiting for network…" : connection === "connecting" ? "connecting…" : chatStatus(chat, room, client);
-  const active = chat.typing.length > 0 || status === "online";
+  const behind = BEHIND[connection];
+  const typing = !behind && chat.typing.length > 0;
+  const status = behind ?? chatStatus(chat, room, client);
+  const active = typing || status === "online";
   const isDm = chat.kind === "dm";
   const inCall = useGroupCallMembers(room).length > 0;
   const callable = chat.kind === "dm" || chat.kind === "group";
@@ -213,7 +218,7 @@ function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; 
         <Avatar id={chat.peerId ?? room.roomId} name={chat.name} mxc={chat.avatarMxc} size={42} kind={chat.kind === "saved" ? "saved" : undefined} />
         <span>
           <b><span className="chat-name">{chat.name}</span>{chat.encrypted && <Icon name="lock" size={13} />}{chat.muted && <Icon name="mute" size={14} />}</b>
-          {status && <small data-active={active || undefined}>{chat.typing.length > 0 && <i className="typing-dots"><i /><i /><i /></i>}{status}</small>}
+          {status && <small data-active={active || undefined}>{typing && <i className="typing-dots"><i /><i /><i /></i>}{status}</small>}
         </span>
       </button>
       <div className="page-actions">
@@ -243,6 +248,7 @@ function ThreadHeader({ room, threadId, onBack }: { room: Room; threadId: string
   const thread = room.getThread(threadId);
   const n = thread ? replyCount(thread) : 0;
   const { name, done } = useThreadMarks(room, root);
+  const behind = BEHIND[useClientStore((s) => s.connection)];
   const title = name || (root && truncate(summarize(root, room), 60)) || "Thread";
   const about = [done && `Done by ${done.by === room.myUserId ? "you" : memberName(room, done.by)}`, room.name, n > 0 && plural(n, "reply", "replies")].filter(Boolean).join(" · ");
   const menu = (e: React.MouseEvent) => {
@@ -258,7 +264,7 @@ function ThreadHeader({ room, threadId, onBack }: { room: Room; threadId: string
   return (
     <header className="chat-header" data-tauri-drag-region>
       {onBack && <IconButton icon="back" label="Back" size={28} onClick={onBack} />}
-      <button type="button" className="chat-peer" aria-label="Show in chat" onClick={() => useUi.getState().openRoom(room.roomId, threadId)}><span><b><span className="chat-name" dir="auto">{title}</span></b><small>{about}</small></span></button>
+      <button type="button" className="chat-peer" aria-label="Show in chat" onClick={() => useUi.getState().openRoom(room.roomId, threadId)}><span><b><span className="chat-name" dir="auto">{title}</span></b><small>{behind ?? about}</small></span></button>
       {isQuiet(threadLevel(room.client, threadId)) && <Icon name="mute" size={16} className="muted-icon" />}
       {root && n > 0 && <div className="page-actions">
         {canMarkDone(room) && <IconButton icon="ok" label={done ? "Open again" : "Mark as done"} aria-pressed={!!done} className="done-btn" onClick={() => toggleDone(room, root)} />}

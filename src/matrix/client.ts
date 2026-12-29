@@ -12,31 +12,46 @@ import {
   type MatrixClient,
 } from "matrix-js-sdk";
 import { create } from "zustand";
-import { forgetHistory } from "./offline";
+import { forgetHistory, hearNews } from "./offline";
 import { onlyUnsent } from "./unsent";
 import { forgetThreads } from "./threadStore";
 import { cryptoCallbacks } from "./crypto";
 import { fetchWithLivePolls, revivePolls, whenInDoubt } from "./poll";
-import { secondTry, watchHealth } from "./recover";
+import { saveAside, secondTry, watchHealth } from "./recover";
+import { caughtUp, keep, note, onBeat, shownFor, stageNow } from "./rounds";
 import { activeAccount, base64ToBytes, cryptoPrefix, forgetAccount, listAccounts, loadSecrets, moveLeft, pendingStorage, storeName, takeSecretsBundle, updateAccount, updateTokens, type Account, type Left } from "./session";
 
-/** When Kite last came to the front, and when the server last said what's new. */
-let shownAt = Date.now();
-let heardAt = 0;
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (shownAt = Date.now()));
-/** Whether the server has answered since Kite came to the front. */
-export const caughtUp = () => heardAt >= shownAt;
+/** Whether the server has said what's new since Kite came to the front, and it's all on screen. */
+export { caughtUp };
 const PATIENCE_MS = 15_000;
 /**
  * Whether what's on screen can be taken as the newest there is. Right after coming back it can't: a receipt for the last
  * message that's here would make some servers forget everything that came after it. Without a network there's nothing to wait for.
  */
-export const upToDate = () => caughtUp() || useClientStore.getState().connection === "offline" || Date.now() - shownAt > PATIENCE_MS;
+export const upToDate = () => caughtUp() || useClientStore.getState().connection === "offline" || shownFor() > PATIENCE_MS;
 
 /** Runs something once that's so, whatever is on screen by then. */
 export function onceUpToDate(f: () => void): void {
   if (upToDate()) f();
   else setTimeout(() => onceUpToDate(f), 500);
+}
+
+/** Without news for this long after coming back, or for this long on one answer, it says so. Shorter would only flicker. */
+const QUIET_MS = 1500;
+const BUSY_MS = 5000;
+/**
+ * What the titles say. The SDK calls itself "syncing" until something fails, so an answer that never gets done looks the same as
+ * having no news. Only rounds that end count as being up to date.
+ */
+function connectionNow(sync: SyncState | null, inDoubt: boolean): Connection | null {
+  if (sync === SyncState.Reconnecting || sync === SyncState.Error) return "offline";
+  if (sync === SyncState.Catchup) return "updating";
+  if (sync !== SyncState.Syncing && sync !== SyncState.Prepared) return "connecting";
+  if (inDoubt) return "updating";
+  const { stage, for: ms } = stageNow();
+  if (stage !== "asking" && ms > BUSY_MS) return "updating";
+  if (caughtUp()) return "online";
+  return shownFor() > QUIET_MS ? "updating" : useClientStore.getState().connection === "connecting" ? "online" : null;
 }
 
 export type Phase = "loading" | "signedOut" | "locked" | "starting" | "ready" | "error";
@@ -116,6 +131,7 @@ export async function startSession(known: Account, opts: { takeOver?: boolean } 
     workerFactory: () => new Worker(new URL("./store.worker.ts", import.meta.url), { type: "module" }),
   });
   secondTry(store);
+  saveAside(store);
   const unsent = store.getPendingEvents.bind(store);
   store.getPendingEvents = async (roomId) => onlyUnsent(await unsent(roomId));
   const client = createClient({
@@ -138,6 +154,7 @@ export async function startSession(known: Account, opts: { takeOver?: boolean } 
 
   running = client;
   await store.startup();
+  hearNews(client);
   if (lost) return;
   await client.initRustCrypto({ cryptoDatabasePrefix: cryptoPrefix(account), storageKey: base64ToBytes(secrets.storageKey) });
   if (lost) return client.stopClient();
@@ -148,18 +165,22 @@ export async function startSession(known: Account, opts: { takeOver?: boolean } 
 
   const stopWatching = watchHealth(client, store);
   // The SDK only finds out about a dead connection after minutes. Until the server answers, the list isn't up to date.
-  whenInDoubt(() => useClientStore.getState().connection === "online" && useClientStore.setState({ connection: "updating" }));
-  client.on(ClientEvent.Sync, (state) => state === SyncState.Stopped && stopWatching());
+  let sync: SyncState | null = null;
+  let inDoubt = false;
+  const show = () => {
+    const connection = connectionNow(sync, inDoubt);
+    if (connection && useClientStore.getState().connection !== connection) useClientStore.setState({ connection });
+  };
+  whenInDoubt(() => ((inDoubt = true), show()));
+  const offBeat = onBeat(show);
+  client.on(ClientEvent.SyncUnexpectedError, (e) => (note(`skipped: ${e.name}`, 0), keep()));
+  client.on(ClientEvent.Sync, (state) => state === SyncState.Stopped && (stopWatching(), offBeat()));
   // With a sign-in page, a renewal that went wrong looks just like a device that was removed. Then the keys stay.
   client.on(HttpApiEvent.SessionLoggedOut, (e) => void onServerLogout(account, client, e.data?.soft_logout === true || !!account.oauthClientId));
-  client.on(ClientEvent.Sync, (state, _, data) => {
-    if (state === SyncState.Syncing && !data?.fromCache) heardAt = Date.now();
-    const connection: Connection =
-      state === SyncState.Syncing || state === SyncState.Prepared ? "online"
-      : state === SyncState.Catchup ? "updating"
-      : state === SyncState.Reconnecting || state === SyncState.Error ? "offline"
-      : "connecting";
-    if (useClientStore.getState().connection !== connection) useClientStore.setState({ connection });
+  client.on(ClientEvent.Sync, (state) => {
+    sync = state;
+    inDoubt = false;
+    show();
     if (state === SyncState.Prepared && useClientStore.getState().phase === "starting") {
       useClientStore.setState({ phase: "ready", client });
     }

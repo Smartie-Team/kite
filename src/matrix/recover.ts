@@ -9,7 +9,8 @@ import { useCall } from "./calls";
 import { useGroupCall } from "./groupCall";
 import { useUploads } from "./messages";
 import { toast } from "@/ui/store";
-import { haltPolls, revivePolls, woke, workingFor } from "./poll";
+import { haltPolls, revivePolls } from "./poll";
+import { cameToFront, keep, leftOver, note, onBeat, stageNow } from "./rounds";
 
 /**
  * Brings Kite back when it stopped receiving and can't go on by itself.
@@ -56,26 +57,42 @@ export function keepUnsent(client: MatrixClient): void {
   }
 }
 
+const atMost = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => undefined), new Promise((r) => setTimeout(r, ms))]);
+
 export async function restart(client: MatrixClient, why: string): Promise<void> {
   if (restarting) return;
   restarting = true;
   console.warn(`Starting again: ${why}`);
+  note(`restart: ${why}`, 0);
   haltPolls();
   const since = Date.now() - Number(sessionStorage.getItem(LAST) ?? 0);
   if (since < PAUSE_MS) await new Promise((r) => setTimeout(r, PAUSE_MS - since));
-  while ([...busy].some((f) => f())) await new Promise((r) => setTimeout(r, 1000));
+  for (let s = 0; [...busy].some((f) => f()); s++) {
+    // A call or an upload ends by itself. This waits for a person, who can't know that nothing new arrives meanwhile.
+    if (s % 60 === 5 && useUploads.getState().uploads.some((u) => u.error)) toast("Kite has to start again to get new messages. Send or delete the recording that didn't go out first.");
+    await new Promise((r) => setTimeout(r, 1000));
+  }
   // Not under someone's finger.
   for (let i = 0; i < 40 && Date.now() - touched < CALM_MS; i++) await new Promise((r) => setTimeout(r, 250));
-  keepUnsent(client);
-  sessionStorage.setItem(LAST, String(Date.now()));
-  localStorage.setItem(WHY, JSON.stringify({ at: Date.now(), why } satisfies Restarted));
-  await beforeRestart();
-  await sealedWritten();
+  // Nothing arrives any more, so whatever goes wrong here must not keep the page from starting again.
+  try {
+    keepUnsent(client);
+    sessionStorage.setItem(LAST, String(Date.now()));
+    localStorage.setItem(WHY, JSON.stringify({ at: Date.now(), why } satisfies Restarted));
+    keep();
+  } catch (e) {
+    console.error("Could not write everything down before starting again", e);
+  }
+  await atMost(beforeRestart(), 3000);
+  await atMost(sealedWritten(), 10_000);
   stayOpenFor(activeAccount()?.userId);
   location.reload();
 }
 
-/** The SDK deletes everything it stored when a single read or write fails. One that fell into the gap is simply done again. */
+/**
+ * The SDK deletes everything it stored when a single read or write fails. One that fell into the gap is simply done again. Saving
+ * is different: a save that fails leaves the last one as it was, and the next one has everything in it, so nothing is lost.
+ */
 export function secondTry(store: IndexedDBStore): void {
   const it = store as unknown as { _backend: Record<string, (...args: unknown[]) => Promise<unknown>> };
   it._backend = new Proxy(it._backend, {
@@ -86,6 +103,7 @@ export function secondTry(store: IndexedDBStore): void {
         try {
           return await f.apply(backend, args);
         } catch (e) {
+          if (name === "syncToDatabase") return void note("save failed", 0);
           if (!isClosed(e)) throw e;
           await new Promise((r) => setTimeout(r, 500));
           return f.apply(backend, args);
@@ -109,11 +127,26 @@ export async function answers(read: () => Promise<unknown>, isDead: (e: unknown)
 }
 
 /**
- * Dealing with an answer takes seconds. Longer than this means that something waits for what never comes. Time spent waiting
- * for the network doesn't count: poll.ts looks after that, and a new page wouldn't reach the server any sooner.
+ * Saving everything can take long, and may never end when the device closes the database meanwhile. News don't have to wait for it:
+ * what isn't saved comes from the server again after a start.
  */
-const STUCK_MS = 90_000;
-const TICK_MS = 5000;
+export function saveAside(store: IndexedDBStore): void {
+  const save = store.save.bind(store);
+  store.save = (force) => (void save(force).catch((e: unknown) => console.warn("Could not save the chats", e)), Promise.resolve());
+}
+
+/**
+ * Dealing with an answer takes seconds. Longer than this means that something waits for what never comes. Time spent waiting
+ * for the network doesn't count: poll.ts looks after that, and a new page wouldn't reach the server any sooner. Neither does time
+ * asleep, but what came before it does: whoever looks at Kite for a minute at a time would never get there otherwise.
+ */
+const STUCK_MS = 45_000;
+/** An answer that was here before Kite went to sleep, and still isn't done this long after it's back, was cut off on the way. */
+const CUT_OFF_MS = 10_000;
+/** When starting again didn't help a moment ago, this really is that slow. */
+const AGAIN_MS = 5 * 60_000;
+/** A timer that's this late means that the page was frozen. */
+const FROZEN_MS = 20_000;
 /** Working on an answer for longer than this is worth a look at the databases. */
 const SLOW_MS = 10_000;
 
@@ -126,11 +159,14 @@ export function watchHealth(client: MatrixClient, store: IndexedDBStore): () => 
   // The keys are in a database of their own. Without it, new keys would be thrown away one answer after another.
   const crypto = client.getCrypto() as unknown as { processSyncChanges(c: unknown): Promise<unknown> };
   const process = crypto.processSyncChanges.bind(crypto);
+  let full = false;
   crypto.processSyncChanges = async (changes) => {
     await databasesOpen();
     for (;;) {
       try {
-        return await process(changes);
+        const done = await process(changes);
+        full = false;
+        return done;
       } catch (e) {
         if (isClosed(e)) {
           void restart(client, "the database with the keys closed");
@@ -140,6 +176,7 @@ export function watchHealth(client: MatrixClient, store: IndexedDBStore): () => 
         if (!isFull(e) || !client.clientRunning) throw e;
         console.error("No room for new message keys", e);
         toast("Your device is out of storage, so new messages can't come in. Free up some space.");
+        full = true;
         await new Promise((r) => setTimeout(r, FULL_MS));
       }
     }
@@ -158,16 +195,17 @@ export function watchHealth(client: MatrixClient, store: IndexedDBStore): () => 
   let stopped = false;
   const offReturn = onReturn(() => void look());
 
-  woke();
-  let tick = Date.now();
-  const timer = setInterval(() => {
-    const now = Date.now();
-    const slept = now - tick > TICK_MS * 4;
-    tick = now;
-    // The device was asleep or the page frozen, so the silence means nothing, but the connection may be dead.
-    if (slept) return woke(), revivePolls();
-    if (workingFor() > SLOW_MS) void look();
-    if (workingFor() > STUCK_MS) void restart(client, "an answer never got done");
-  }, TICK_MS);
-  return () => ((stopped = true), offReturn(), clearInterval(timer));
+  let last = Date.now();
+  const offBeat = onBeat(() => {
+    const slept = Date.now() - last > FROZEN_MS;
+    last = Date.now();
+    // The connection may have died meanwhile.
+    if (slept) return cameToFront(), revivePolls();
+    const now = stageNow();
+    if (now.stage !== "working" || full) return;
+    if (now.for > SLOW_MS && now.for % SLOW_MS < 1000) void look();
+    const patient = Date.now() - (lastRestart()?.at ?? 0) < AGAIN_MS ? 2 : 1;
+    if (now.for > STUCK_MS * patient || leftOver() > CUT_OFF_MS * patient) void restart(client, "an answer never got done");
+  });
+  return () => ((stopped = true), offReturn(), offBeat());
 }

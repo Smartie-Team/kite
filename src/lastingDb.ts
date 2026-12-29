@@ -57,6 +57,19 @@ export async function databasesOpen(): Promise<void> {
 /** An error that comes from a connection the device has closed. */
 export const isClosed = (e: unknown): boolean => /IDBDatabase|database connection|Indexed ?D(ata)?B(ase)? server/i.test(String(e));
 
+/**
+ * The SDK only listens for "complete" and "error". When the device ends a save after its last write went through, there's only an
+ * "abort", and the SDK would wait forever, with every later save waiting for this one.
+ */
+export function abortsAreErrors(): void {
+  const { transaction } = IDBDatabase.prototype;
+  IDBDatabase.prototype.transaction = function (...args) {
+    const txn = transaction.apply(this, args);
+    txn.addEventListener("abort", (e) => txn.onerror?.(e));
+    return txn;
+  };
+}
+
 /** Call it before anything opens a database, in the page as well as in workers. */
 export function keepDatabasesOpen(): void {
   open = IDBFactory.prototype.open;

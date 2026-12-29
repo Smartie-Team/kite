@@ -112,7 +112,7 @@ export function AskCode({ button, extra, onAnswer }: { button?: string; extra?: 
 
 const KINDS: [string, Kind][] = [["6 digits", "six"], ["4 digits", "four"], ["Letters and digits", "text"]];
 /** Asks twice for a new passcode. `text` says what this one does. */
-export function NewCode({ slot, text, onDone }: { slot: Slot; text?: ReactNode; onDone: () => void }) {
+export function NewCode({ slot, account, text, onDone }: { slot: Slot; /** Which one it opens. */ account?: ReactNode; text?: ReactNode; onDone: () => void }) {
   const current = useLock((s) => s.kind);
   const others = useCodes(({ codes }) => !!codes && (Object.keys(codes.own).length > 0 || !!codes.wipe || !!codes.only));
   const [kind, setKind] = useState<Kind>(current === "old" ? "six" : current);
@@ -130,6 +130,7 @@ export function NewCode({ slot, text, onDone }: { slot: Slot; text?: ReactNode; 
   };
   return (
     <div className="code-page">
+      {account}
       <h3>{first === null ? "Choose a passcode" : "Enter it again"}</h3>
       {text && first === null && <p>{text}</p>}
       {others && !keepsOthers(kind) && <p>Your other passcodes go, because all of them have to look the same.</p>}

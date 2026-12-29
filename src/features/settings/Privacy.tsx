@@ -64,7 +64,8 @@ export function NewPasscode() {
   const choosing = usePages((s) => s.choosing);
   // Locked meanwhile, so it starts from the front.
   useEffect(() => void (choosing || openSettings("passcode")), [choosing]);
-  return choosing && <NewCode key={JSON.stringify(choosing.slot)} slot={choosing.slot} text={choosing.text} onDone={advance} />;
+  const account = listAccounts().find((a) => a.userId === choosing?.opens);
+  return choosing && <NewCode key={JSON.stringify(choosing.slot)} slot={choosing.slot} account={account && <span className="code-account"><Avatar id={account.userId} name={nameOf(account)} size={34} /><span><b dir="auto">{nameOf(account)}</b><small>{account.userId}</small></span></span>} text={choosing.text} onDone={advance} />;
 }
 export function Passcode() {
   const on = useLock((s) => s.on);
@@ -109,7 +110,7 @@ function PasscodeSettings() {
           })} />
           {lock.biometrics && several && <PickRow title={`${face} opens`} value={opened} onPick={(at) => openMenu([
             ...(hasOwn() ? [] : [{ label: "Last used account", checked: !lock.opens, onSelect: () => useLock.setState({ opens: null }) }]),
-            ...accounts.map((a) => ({ label: nameOf(a), checked: opened === nameOf(a), onSelect: () => useLock.setState({ opens: a.userId }) })),
+            ...accounts.map((a) => ({ label: a.userId, checked: opened !== "Last used account" && a.userId === faceAccount(), onSelect: () => useLock.setState({ opens: a.userId }) })),
           ], at)} />}
         </Section>
       )}
@@ -125,7 +126,7 @@ function PasscodeSettings() {
       <Section title="For emergencies" footer="These work wherever Kite asks for a passcode. Afterwards Kite looks as if it had just been installed, or as if there had only ever been the one account. They wait like any other after too many wrong attempts. Without a network the servers don't hear of it, so remove the device from another one. Calls stay in the Phone app's list.">
         <PickRow icon="trash" title="Delete everything" value={codes?.wipe ? "On" : "Off"} onPick={(at) => (codes?.wipe ? manage({ for: "wipe" }, true, () => chooseWipe(), "Turn off")(at) : chooseWipe())} />
         {(several || codes?.only) && <PickRow icon="user" title="Keep only one account" subtitle={codes?.only && !keeps ? `${codes.only.userId} isn't on this device, so this deletes everything` : undefined} value={codes?.only ? nameOf(keeps) : "Off"} onPick={(at) => openMenu([
-          ...accounts.map((a) => ({ label: nameOf(a), checked: codes?.only?.userId === a.userId, onSelect: () => chooseOnly(a) })),
+          ...accounts.map((a) => ({ label: a.userId, checked: codes?.only?.userId === a.userId, onSelect: () => chooseOnly(a) })),
           ...(codes?.only ? [{ label: "Turn off", icon: "close" as const, danger: true, onSelect: () => attempt(() => dropCode({ for: "only", userId: codes.only!.userId })) }] : []),
         ], at)} />}
       </Section>

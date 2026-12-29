@@ -135,6 +135,7 @@ function OtherAccount() {
     <div className="code-page">
       <Avatar id={account.userId} name={account.displayName ?? account.userId} size={64} />
       <h3>Passcode for {account.displayName ?? account.userId}</h3>
+      <p>{account.userId}</p>
       <AskCode key={account.userId} onAnswer={async (a) => ((a.is === "own" ? a.userId : "main") === groupOf(account.userId) ? openAccount(account.userId) : "This passcode is for another account")} />
     </div>
   );

@@ -29,7 +29,11 @@ Matrix apps wait for news with one long request, `/sync`. Two things break that 
 
 It's worse than that. The keys to new messages arrive in the answer to `/sync`, and the next `/sync` tells the server to forget them. An app that can't store keys but keeps asking loses them forever. So [`recover.ts`](../src/matrix/recover.ts) stops asking first. Then it waits for a call or recording to end, puts unsent text back into the draft and reloads the page. You end up in the same chat, and a message sent while the process was dead shows up about 0.3 seconds later.
 
-A watchdog covers what we haven't thought of: if Kite is still working on one answer from the server after 90 seconds, it starts again. A silent network is no reason to. An earlier version counted that too, and restarted under people's fingers when only their VPN was reconnecting. Now, when any other request gets through while a check hangs, Kite asks again at once.
+**Kite believed it was up to date.** The SDK calls itself "syncing" until something fails. If it gets an answer and then waits for a database that never replies, nothing fails: no news arrive, and the title says "online". We fixed several causes of this one by one, and it kept coming back, because nothing looked at whether news got all the way through. Now [`rounds.ts`](../src/matrix/rounds.ts) does. One round is the question, the answer, and the SDK being done with it. Kite only calls itself up to date after a full round since it came to the front. Until then the list, the chat and the thread say "updating…".
+
+The watchdog goes by the same rounds. It starts Kite again when one answer takes more than 45 seconds, or 10 seconds after coming back if the answer was already there before the phone froze the app. It counts the time Kite was awake. It used to start from zero after every sleep, so someone who looked for a minute at a time could wait for hours. A silent network is no reason to start again: an earlier version did that whenever a VPN reconnected. When any other request gets through while a check hangs, Kite asks again at once.
+
+Saving the chats no longer holds up the news. The SDK waited for it, and if iOS cut off a save, it waited forever. Settings > About has a log of the last rounds that you can copy into a report. It has times in it and nothing about chats or people.
 
 A closed database doesn't always say so. So each time you come back, Kite reads a little from both, and starts again if one of them fails or stays silent for eight seconds. It also has to start again when a database closes in the middle of storing new keys, because nobody knows what was stored. A restart waits until you haven't touched the screen for a second and a half, ten seconds at most, and About shows when the last one was and why. On the iPhone a picture of the screen covers the restart, and the same chat or thread opens again.
 
@@ -133,11 +137,13 @@ In threads the place and the number come from your read receipt and not from the
 
 A line of text marks the place, as in Telegram, and stays while the chat is open. Messages you haven't seen also have a blue line at the edge, as in Zulip. It fades over two seconds once a message has been on the screen, so you can see how far you got. The code is in [`Timeline.tsx`](../src/features/chat/Timeline.tsx) and [`timelineModel.ts`](../src/features/chat/timelineModel.ts).
 
-## Reading without a network
+## Messages kept on the device
 
-The SDK keeps about the last 50 events of each chat on the device. [`offline.ts`](../src/matrix/offline.ts) keeps up to 300: everything you've loaded, and at least 120 for the twelve chats at the top of the list. They're stored as the server sent them, so encrypted messages stay encrypted. What someone deletes goes from there too, and signing out removes all of it.
+The SDK keeps about the last 50 events of each chat on the device. [`offline.ts`](../src/matrix/offline.ts) keeps up to 600: everything you've loaded, and at least 120 for the twelve chats at the top of the list. They're stored as the server sent them, so encrypted messages stay encrypted. What someone deletes goes from there too, and signing out removes all of it.
 
-When the server can't be reached, older messages come from this copy. The SDK continues from there with a marker instead of the server's own bookmark. Once the network is back, Kite asks the server for the place next to the last message shown and goes on without a hole. If you were away so long that the server left a gap, the copy starts again from the newer side, since two parts with something missing in between would look like one conversation.
+Older messages come from this copy first. That matters most in chats where people talk in threads. The server sends every reply along with the messages of the chat itself, so a page of 40 can hold nothing to show, and Kite used to ask for one page after another while the chat stayed empty. Beyond the copy it now asks for 100 at a time.
+
+Without a network the copy is all there is. The SDK continues from there with a marker instead of the server's own bookmark. Once the network is back, Kite asks the server for the place next to the last message shown and goes on without a hole. If you were away so long that the server left a gap, the copy starts again from the newer side, since two parts with something missing in between would look like one conversation.
 
 ## Messages that are on their way
 

@@ -51,9 +51,9 @@ describe("Kite starts again", () => {
   it("when it got an answer and never gets done with it", async () => {
     answers = ["{}"];
     await poll.fetchWithLivePolls(SYNC);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(40_000);
     expect(p.reload).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(p.reload).toHaveBeenCalled();
   });
   it("never because of an answer the last account didn't get done with", async () => {
@@ -76,5 +76,64 @@ describe("Kite starts again", () => {
     upload("photo", "Load failed");
     await vi.advanceTimersByTimeAsync(15_000);
     expect(p.reload).toHaveBeenCalled();
+  });
+  /** The page doesn't run for a while: the clock goes on, the timers don't. */
+  const freeze = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  it("also when someone only ever looks for a moment, and the device sleeps in between", async () => {
+    answers = ["{}"];
+    await poll.fetchWithLivePolls(SYNC);
+    for (let i = 0; i < 4 && !p.reload.mock.calls.length; i++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      freeze(TEN_MINUTES);
+    }
+    expect(p.reload).toHaveBeenCalled();
+  });
+  it("soon, when the device went to sleep in the middle of an answer", async () => {
+    answers = ["{}"];
+    await poll.fetchWithLivePolls(SYNC);
+    await vi.advanceTimersByTimeAsync(3000);
+    freeze(TEN_MINUTES);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(p.reload).toHaveBeenCalled();
+  });
+  it("not because the device slept while Kite was up to date", async () => {
+    answers = ["{}", "dead", "{}", "{}", "dead", "{}"];
+    for (let i = 0; i < 2; i++) {
+      await poll.fetchWithLivePolls(SYNC);
+      void poll.fetchWithLivePolls(SYNC).catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(5000);
+      freeze(TEN_MINUTES);
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+    expect(p.reload).not.toHaveBeenCalled();
+  });
+  it("even if the iPhone app or the drafts never say that they're ready", async () => {
+    p.reload.mockImplementation(() => new Promise(() => undefined));
+    const { restart, lastRestart } = await import("@/matrix/recover");
+    const left = vi.fn();
+    void restart(client as unknown as MatrixClient, "a test").then(left, left);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(lastRestart()?.why).toBe("a test");
+    expect(left).toHaveBeenCalled();
+    p.reload.mockImplementation(async () => undefined);
+  });
+});
+
+describe("saving", () => {
+  it("doesn't hold up the news, even if it never ends", async () => {
+    const { saveAside } = await import("@/matrix/recover");
+    const it = { save: vi.fn(() => new Promise<void>(() => undefined)) };
+    saveAside(it as unknown as IndexedDBStore);
+    const done = vi.fn();
+    void it.save().then(done);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalled();
+  });
+  it("may fail without the SDK deleting what was saved before", async () => {
+    const { secondTry } = await import("@/matrix/recover");
+    const it = { _backend: { syncToDatabase: async () => { throw new Error("aborted"); }, getSavedSync: async () => { throw new Error("broken"); } } };
+    secondTry(it as unknown as IndexedDBStore);
+    await expect(it._backend.syncToDatabase()).resolves.toBeUndefined();
+    await expect(it._backend.getSavedSync()).rejects.toThrow("broken");
   });
 });

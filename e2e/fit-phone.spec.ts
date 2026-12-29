@@ -31,7 +31,8 @@ const faults = (page: Page) => page.evaluate(() => {
     for (let e: Element | null = t; e; e = e.parentElement) layers.unshift(getComputedStyle(e).backgroundColor);
     const [a, b] = [light([...layers, getComputedStyle(t).color]), light(layers)].sort((x, y) => y - x) as [number, number];
     if ((a + 0.05) / (b + 0.05) < 4.45) out.push(`hard to read, ${((a + 0.05) / (b + 0.05)).toFixed(2)}: ${t.textContent}`);
-    if (t.scrollWidth > t.clientWidth + 1) out.push(`cut off: ${t.textContent}`);
+    // A long name may end in dots where the whole address is right below it.
+    if (t.scrollWidth > t.clientWidth + 1 && !t.closest(".code-account")) out.push(`cut off: ${t.textContent}`);
     if (parseFloat(getComputedStyle(t).fontSize) < 11) out.push(`tiny: ${t.textContent}`);
   }
   return out;
@@ -46,10 +47,16 @@ for (const [phone, width, height, top, bottom] of [["an iPhone 17", 402, 874, 62
     if (two) await page.emulateMedia({ colorScheme: "dark" });
     // Playwright's iPhone has neither a notch nor a bar at the bottom.
     await page.addInitScript(([t, b]) => addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: `:root { --sat: ${t}px !important; --sab: ${b}px !important; }` }))), [top, bottom]);
+    let keys: number | undefined;
     const fits = async (name: string) => {
       await page.waitForTimeout(600);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fit-${width}-${name.replace(/\W+/g, "-")}.png` });
       expect.soft(await faults(page), name).toEqual([]);
+      // A finger finds the keys where they were on the page before.
+      const one = page.locator(".settings-page").last().locator(".keypad").getByRole("button", { name: "1", exact: true });
+      if (!(await one.count())) return;
+      const y = Math.round((await one.boundingBox())!.y);
+      expect.soft(y, `keys on ${name}`).toBe(keys ??= y);
     };
     const enter = async (code: string) => {
       for (const again of [false, true]) {
@@ -92,6 +99,7 @@ for (const [phone, width, height, top, bottom] of [["an iPhone 17", 402, 874, 62
     await fits("main passcode");
     await enter("111111");
     await expect(page.getByText("Another passcode")).toBeVisible();
+    await fits("another passcode");
     await enter("222222");
     await expect(page.getByText("What should Face ID open?")).toBeVisible();
     await fits("face");

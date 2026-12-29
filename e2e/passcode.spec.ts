@@ -94,7 +94,7 @@ test("one passcode deletes everything, also where Kite asks for another reason",
   const left = await stored(page);
   expect(left).not.toContain(first);
   expect(left).not.toContain(second);
-  expect(left).not.toMatch(/kite\.(session|codes|lock|tries|sealKey|erasing|drafts)|kite-(media|threads|history|crypto)/);
+  expect(left).not.toMatch(/kite\.(rounds|restarted|session|codes|lock|tries|sealKey|erasing|drafts)|kite-(media|threads|history|crypto)/);
   expect([await devices(page, first), await devices(page, second)]).toEqual([0, 0]);
   await page.reload();
   await expect(page.getByRole("button", { name: "Create an account" })).toBeVisible({ timeout: 15_000 });
@@ -154,7 +154,7 @@ test("without the account it keeps, that passcode still deletes the rest", async
   await page.waitForTimeout(1500);
   const left = await stored(page);
   expect(left).not.toContain(first);
-  expect(left).not.toMatch(/kite\.(session|codes|lock|tries|sealKey|erasing|drafts)|kite-(media|threads|history|crypto)/);
+  expect(left).not.toMatch(/kite\.(rounds|restarted|session|codes|lock|tries|sealKey|erasing|drafts)|kite-(media|threads|history|crypto)/);
   expect([await devices(page, first), await devices(page, second)]).toEqual([0, 0]);
 });
 

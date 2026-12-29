@@ -14,6 +14,7 @@ import { create } from "zustand";
 import { KEYS } from "@/config";
 import { isQuiet, threadLevel } from "./threadNotify";
 import { getClient, pokeSync } from "./client";
+import { caughtUp } from "./rounds";
 import { isCallEvent, isMessageLike, memberName, sendState, serviceText, summarize, type SendState } from "./events";
 import { heldMentions, heldThreads, heldUnread, hold, release } from "./held";
 import { atOnce, forgetHopes, withHopes } from "./hopes";
@@ -583,10 +584,24 @@ function once(key: string, run: () => Promise<string>): Promise<string> {
   return p;
 }
 
+const NEWS_MS = 20_000;
+/**
+ * That a chat isn't here doesn't mean that there is none: right after a start, or after a while away, this device may not have heard
+ * of it yet. Making one then would leave someone with two of the same.
+ */
+async function surelyNone(find: () => string | null): Promise<string | null> {
+  for (let ms = 0; ; ms += 100) {
+    const id = find();
+    if (id || caughtUp()) return id;
+    if (ms >= NEWS_MS) throw new Error("Kite isn't up to date yet. Try again once it is.");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
 export const openOrCreateDm = (userId: string) => once(`dm ${userId}`, () => findOrMakeDm(userId));
 async function findOrMakeDm(userId: string): Promise<string> {
   const client = getClient();
-  const existing = findDm(client, userId);
+  const existing = await surelyNone(() => findDm(client, userId));
   if (existing) return existing;
   const { room_id } = await client.createRoom({
     is_direct: true,
@@ -602,7 +617,7 @@ async function findOrMakeDm(userId: string): Promise<string> {
 export const openSavedMessages = () => once("saved", findOrMakeSaved);
 async function findOrMakeSaved(): Promise<string> {
   const client = getClient();
-  const existing = savedMessagesRoomId(client);
+  const existing = await surelyNone(() => savedMessagesRoomId(client));
   if (existing) return existing;
   const { room_id } = await client.createRoom({
     name: "Saved Messages",

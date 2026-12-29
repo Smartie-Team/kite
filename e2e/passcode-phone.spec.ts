@@ -92,12 +92,13 @@ test("with two accounts, Kite asks how they should open, one step after the othe
   const shot = async (name: string) => { if (process.env.SHOTS) await page.waitForTimeout(600), await page.screenshot({ path: `${process.env.SHOTS}/guide-${name}.png` }); };
   await shot("1");
   await page.getByRole("button", { name: "One for each account" }).click();
-  await expect(page.locator(".code-page")).toContainText(`This one opens ${second}`);
+  // The whole address: the same name can be on several servers.
+  await expect(page.locator(".code-account")).toContainText(`@${second}:localhost`);
   await shot("2");
   await tap(page, "111111");
   await expect(page.getByText("Enter it again")).toBeVisible();
   await tap(page, "111111");
-  await expect(page.locator(".code-page")).toContainText(`This one opens ${first}`, { timeout: 10_000 });
+  await expect(page.locator(".code-account")).toContainText(`@${first}:localhost`, { timeout: 10_000 });
   // The same one again would leave open which account is meant.
   await tap(page, "111111");
   await expect(page.getByText("already uses this passcode")).toBeVisible();
@@ -108,9 +109,9 @@ test("with two accounts, Kite asks how they should open, one step after the othe
   await shot("3");
   await page.locator(".way", { hasText: `@${first}:` }).click();
   const how = page.locator(".code-how");
-  await expect(how).toContainText(`Opens ${second}.`);
-  await expect(how).toContainText(`Opens ${first} from the lock screen`);
-  await expect(how).toContainText(`Always opens ${first}`);
+  await expect(how).toContainText(`Opens @${second}:localhost.`);
+  await expect(how).toContainText(`Opens @${first}:localhost from the lock screen`);
+  await expect(how).toContainText(`Always opens @${first}:localhost`);
   await shot("4");
   await page.getByRole("button", { name: "Done" }).click();
   await page.locator(".row", { hasText: "How it works" }).click();

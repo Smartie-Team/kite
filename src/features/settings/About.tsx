@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { APP_NAME, SOURCE_URL } from "@/config";
 import { lastRestart } from "@/matrix/recover";
-import { openExternal } from "@/platform";
+import { roundLog } from "@/matrix/rounds";
+import { copyText, openExternal } from "@/platform";
 import { useAsync } from "@/ui/hooks";
 import { Row, Section } from "@/ui/kit";
+import { toast } from "@/ui/store";
 import { fullTime } from "@/ui/time";
 import { openSettings } from "./Settings";
 
@@ -24,6 +26,7 @@ export function About() {
         <Row title="Version" value={__APP_VERSION__} />
         <Row title="Built" value={fullTime(__BUILT_AT__)} />
         {restarted && <Row title="Last restarted by itself" subtitle={restarted.why} value={fullTime(restarted.at)} />}
+        <Row title="Copy connection log" subtitle="When Kite asked for news and how long it took. No names, no messages." onClick={() => void copyText(roundLog()).then(() => toast("Copied"))} />
         {SOURCE_URL && <Row accent title="Source code" onClick={() => void openExternal(SOURCE_URL)} />}
         <Row title="Licence" chevron onClick={() => void openExternal("https://www.gnu.org/licenses/gpl-3.0.html")} />
       </Section>

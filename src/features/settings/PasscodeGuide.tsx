@@ -77,14 +77,14 @@ export function PasscodeHow() {
   const accounts = listAccounts();
   const own = accounts.filter((a) => codes.own[a.userId]);
   const several = accounts.length > 1;
-  const shared = accounts.filter((a) => !codes.own[a.userId]).map(nameOf);
-  const faced = nameOf(accounts.find((a) => a.userId === faceAccount()));
+  const shared = accounts.filter((a) => !codes.own[a.userId]).map((a) => a.userId);
+  const faced = faceAccount();
   return (
     <div className="code-how">
       <h2>How it works</h2>
       <ul>
         <Fact icon="lock" title={several ? "Main passcode" : "Your passcode"}>{!several ? "Opens Kite." : shared.length > 1 ? `Opens ${list(shared)}, whichever you used last. In Kite you switch between them without a passcode.` : shared.length ? `Opens ${shared[0]}.` : "Opens the account that's on the screen when Kite locks."} You also need it to change {several ? "your passcodes" : "these settings"}.</Fact>
-        {own.map((a) => <Fact key={a.userId} icon={<Avatar id={a.userId} name={nameOf(a)} size={40} />} title={`Passcode for ${nameOf(a)}`}>Opens {nameOf(a)} from the lock screen. In Kite, switching to this account asks for it too.</Fact>)}
+        {own.map((a) => <Fact key={a.userId} icon={<Avatar id={a.userId} name={nameOf(a)} size={40} />} title={`Passcode for ${nameOf(a)}`}>Opens {a.userId} from the lock screen. In Kite, switching to this account asks for it too.</Fact>)}
         {bio !== "none" && <Fact icon={bio === "face" ? "face" : "finger"} title={face}>{!withFace ? "Off, so only a passcode opens Kite." : opens || own.length ? `Always opens ${faced}.` : several ? "Opens the account you used last." : "Opens Kite."} It never deletes anything.</Fact>}
         <Fact icon="trash" title="A passcode that deletes everything">
           If someone makes you unlock Kite, enter this one instead. {several ? "All accounts, messages and keys are" : "Your account, messages and keys are"} gone from this device at once. Your chats stay on the server, and your recovery key opens the encrypted ones again.
@@ -93,7 +93,7 @@ export function PasscodeHow() {
         {several && (
           <Fact icon="user" title="A passcode that keeps one account">
             Opens one account that you choose, and deletes the others from this device.
-            {codes.only ? <em>You've set one.</em> : <button type="button" className="link" onClick={(e) => openMenu(accounts.map((a) => ({ label: nameOf(a), onSelect: () => chooseOnly(a, ["how"]) })), anchorOf(e))}>Set one</button>}
+            {codes.only ? <em>You've set one.</em> : <button type="button" className="link" onClick={(e) => openMenu(accounts.map((a) => ({ label: a.userId, onSelect: () => chooseOnly(a, ["how"]) })), anchorOf(e))}>Set one</button>}
           </Fact>
         )}
       </ul>
