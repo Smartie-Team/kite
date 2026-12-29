@@ -5,7 +5,7 @@ import { landsAtStart } from "./endScroll";
 import { arrive, tailOf, type Tail } from "./flight";
 import { Direction, EventType, Method, ReceiptType, type IContextResponse, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
-import { getClient, upToDate } from "@/matrix/client";
+import { getClient, onceUpToDate } from "@/matrix/client";
 import { isMessageLike, memberName } from "@/matrix/events";
 import { isReadByOthers, localUnread, threadPlace, threadUnread, useChat } from "@/matrix/rooms";
 import { lastThreaded, ownReceipt, readIndex, sawStrays, settleStrays } from "@/matrix/strays";
@@ -314,7 +314,6 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const before = readTo ? api.events.findIndex((e) => e.getId() === readTo.id) : -1;
     if (now > before && (before >= 0 || api.events[now]!.getTs() > (readTo?.ts ?? 0))) setReadTo({ id, ts: api.events[now]!.getTs() });
     if (id === lastSent.current) return;
-    if (!upToDate()) return void (clearTimeout(timer.current), (timer.current = setTimeout(markSeen, 500)));
     let ev = room.findEventById(id) ?? null;
     if (!ev || ev.isSending()) return;
     const thread = threadId ? room.getThread(threadId) : null;
@@ -322,7 +321,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       sawStrays(room, thread, ev);
       ev = lastThreaded(thread, ev);
     }
-    const settle = () => settleStrays(client, room, localUnread(room, me)).catch(() => undefined);
+    const settle = () => onceUpToDate(() => void settleStrays(client, room, localUnread(room, me)).catch(() => undefined));
     if (!ev) return void settle();
     id = ev.getId()!;
     if (id === lastSent.current) return void settle();
@@ -341,7 +340,8 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const type = getSettings().sendReadReceipts ? ReceiptType.Read : ReceiptType.ReadPrivate;
     void sendReceipt(client, room, ev, type).then(settle, () => (lastSent.current = null));
     if (!threadId) {
-      void client.setRoomReadMarkers(room.roomId, id).catch(() => undefined);
+      const marker = id;
+      onceUpToDate(() => void client.setRoomReadMarkers(room.roomId, marker).catch(() => undefined));
       if (room.getAccountData(EventType.MarkedUnread)?.getContent().unread) void client.setRoomAccountData(room.roomId, EventType.MarkedUnread, { unread: false }).catch(() => undefined);
     }
   });

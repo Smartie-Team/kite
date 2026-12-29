@@ -38,6 +38,17 @@ export function haltPolls(): void {
 }
 const never = new Promise<never>(() => undefined);
 
+/**
+ * What someone sends comes back as news at once. If it doesn't, the request that waits for news is dead, although others
+ * get through. That happens when the network changes while the app is open.
+ */
+const ECHO_MS = 3000;
+let answeredAt = 0;
+/** `at` is when it was sent, because the news can be quicker than the answer. */
+function sentSomething(at: number): void {
+  setTimeout(() => answeredAt < at && working === null && revivePolls(), ECHO_MS);
+}
+
 /** How long past its own deadline an answer may take before the request counts as dead. */
 const LATE_MS = 12_000;
 /** A check has nothing to wait for. A server that really is slow gets more time with each one. */
@@ -50,8 +61,10 @@ export const fetchWithLivePolls: typeof fetch = async (input, init) => {
   // Also for the first one after signing in, or an answer the last account never finished would count against it.
   if (sync) working = null;
   if (!sync || !url.searchParams.has("since")) {
+    const at = Date.now();
     const res = await fetch(input, init);
     reached();
+    if (res.ok && /\/send\/[^/]+\/[^/]+$/.test(url.pathname)) sentSomething(at);
     return res;
   }
   for (let checks = 0; ; checks++) {
@@ -73,7 +86,7 @@ export const fetchWithLivePolls: typeof fetch = async (input, init) => {
       // The rest of the answer can get stuck as well, so it's read here.
       const body = await res.arrayBuffer();
       if (halted) return never;
-      if (res.ok) working = Date.now();
+      if (res.ok) working = answeredAt = Date.now();
       return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
     } catch (e) {
       if (!revived || init?.signal?.aborted) throw e;

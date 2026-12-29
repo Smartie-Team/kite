@@ -3,6 +3,8 @@ import { ClientEvent, NotificationCountType, ReceiptType, SyncState, type Matrix
 import { beforeEach, expect, it, vi } from "vitest";
 
 const left = vi.hoisted(() => ({ n: 0 }));
+const news = vi.hoisted(() => ({ here: true }));
+vi.mock("@/matrix/client", () => ({ upToDate: () => news.here }));
 vi.mock("@/matrix/rooms", () => ({ unreadAfter: () => left.n }));
 import { receiptsKey, sendReceipt, watchReceipts } from "@/matrix/receipts";
 import { answers } from "@/matrix/recover";
@@ -23,6 +25,7 @@ beforeEach(() => {
   localStorage.clear();
   counts = { [NotificationCountType.Total]: 5, [NotificationCountType.Highlight]: 1 };
   left.n = 0;
+  news.here = true;
 });
 
 it("takes the number away at once, before the server has answered", () => {
@@ -43,6 +46,20 @@ it("sends it later when there was no network, and only the newest of each thread
   (client as unknown as EventEmitter).emit(ClientEvent.Sync, SyncState.Syncing, null, {});
   await vi.waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
   expect(client.http.authedRequest.mock.calls).toEqual([["POST", "/rooms/!r/receipt/m.read.private/%24two", undefined, { thread_id: "$root" }]]);
+  stop();
+});
+it("waits for the news before it tells the server, but shows it as read at once", async () => {
+  news.here = false;
+  const send = vi.fn(async () => ({}));
+  const client = make(send);
+  const echo = vi.fn();
+  await sendReceipt(client, Object.assign(Object.create(room), { addLocalEchoReceipt: echo }) as Room, ev("$early"), ReceiptType.Read);
+  expect(Object.values(counts)).toEqual([0, 0]);
+  expect(echo).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+  const stop = watchReceipts(client);
+  (client as unknown as EventEmitter).emit(ClientEvent.Sync, SyncState.Syncing, null, {});
+  await vi.waitFor(() => expect(client.http.authedRequest).toHaveBeenCalledOnce());
   stop();
 });
 it("gives up on what the server refuses", async () => {

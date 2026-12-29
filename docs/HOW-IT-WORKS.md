@@ -23,7 +23,7 @@ This page is about the parts that took some finding out. If you're building a we
 
 Matrix apps wait for news with one long request, `/sync`. Two things break that on a phone.
 
-**The connection dies quietly.** When a phone goes from Wi-Fi to mobile data, or a VPN reconnects, the old connection never answers and never fails. The SDK waits almost two minutes. [`poll.ts`](../src/matrix/poll.ts) sits between the SDK and `fetch`. When the network changes, the app returns to the screen or an answer is 12 seconds late, it drops the request and asks again with `timeout=0`. The server has to answer that at once, so silence now means something. It repeats after 15, 30 and 60 seconds. The SDK notices nothing. In the iPhone app, Swift watches the network and tells the page.
+**The connection dies quietly.** When a phone goes from Wi-Fi to mobile data, or a VPN reconnects, the old connection never answers and never fails. The SDK waits almost two minutes. [`poll.ts`](../src/matrix/poll.ts) sits between the SDK and `fetch`. When the network changes, the app returns to the screen an answer is 12 seconds late, or a message it has just sent doesn't come back within three, it drops the request and asks again with `timeout=0`. The server has to answer that at once, so silence now means something. It repeats after 15, 30 and 60 seconds. The SDK notices nothing. In the iPhone app, Swift watches the network and tells the page.
 
 **The databases close.** iOS ends WebKit's network process when memory runs short. All IndexedDB connections go with it, and the SDK holds on to the dead ones. The app looks fine and gets nothing it can read. A new connection opens within a millisecond, so [`lastingDb.ts`](../src/lastingDb.ts) opens one and passes everything on to it. The SDK never learns that anything happened.
 
@@ -125,7 +125,7 @@ A chat with unread messages opens at the first of them. That's easy while the la
 
 Then Kite asks the server for the messages around your read receipt and starts there. If the receipt is on a reply in a thread, it takes the last message of the chat before it. The rest loads as you scroll down, and nothing counts as read before you've seen it. If the server doesn't answer within six seconds, the chat opens at its end.
 
-The same rule holds when you come back to a chat or thread you had left open. If you were at the end, it opens at the first message that came while you were away, and the rest stays unread until you scroll to it. Until the server has answered, Kite sends no receipt, because Tuwunel forgets the whole count of a thread with any receipt, also one on an old reply.
+The same rule holds when you come back to a chat or thread you had left open. If you were at the end, it opens at the first message that came while you were away, and the rest stays unread until you scroll to it. What you see meanwhile counts as read on this device at once, but Kite sends the receipt only after the server has answered, because Tuwunel forgets the whole count of a thread with any receipt, also one on an old reply.
 
 In threads the place and the number come from your read receipt and not from the server's count. If the receipt is on a reply this device doesn't have, Kite loads the thread back to it first.
 
@@ -163,6 +163,7 @@ matrix-js-sdk does the hard work. In a few places Kite steps in, always in a fil
 | --- | --- |
 | [`sdkFixes.ts`](../src/matrix/sdkFixes.ts) | After a gap in the sync, everyone could end up with no rights. In a chat you've just made or joined, the SDK could send the first message unencrypted, because it hadn't heard yet that the chat is encrypted. Kite asks the server first, and sends nothing until it has an answer. And a server could attach an edit to an encrypted message, which would show the server's words as the author's |
 | [`looseRelations.ts`](../src/matrix/looseRelations.ts) | A reaction to a message that isn't loaded couldn't be taken back |
+| [`sdkFixes.ts`](../src/matrix/sdkFixes.ts) | For a reaction to a message that isn't on the device, the SDK asked the server for that message and took in no other news until it came, for up to a minute each |
 | [`strays.ts`](../src/matrix/strays.ts) | Replies to threaded messages that don't name the thread left a chat unread forever |
 | [`held.ts`](../src/matrix/held.ts) | Tuwunel stops counting unread replies in all threads of a chat when you write in the chat. Kite keeps them unread until there's a receipt or your own reply |
 | [`hiddenSends.ts`](../src/matrix/hiddenSends.ts) | One failed reaction blocked everything sent after it |

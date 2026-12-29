@@ -51,6 +51,25 @@ EventTimelineSet.prototype.handleRemoteEcho = function (this: EventTimelineSet, 
   handleRemoteEcho.call(this, event, oldId, newId);
 };
 
+/**
+ * For a reaction to a message that isn't here, or an edit of it, the SDK asked the server for that message and dealt with
+ * no other news until it came. On a connection that had died that took up to a minute for each, in which Kite looked as if
+ * nothing was new. What belongs to a message is kept until the message is loaded, so there's nothing to wait for.
+ */
+const addLiveEvents = Room.prototype.addLiveEvents;
+Room.prototype.addLiveEvents = async function (this: Room, events: MatrixEvent[], options: Parameters<typeof addLiveEvents>[1]) {
+  if (options.fromCache) return addLiveEvents.call(this, events, options);
+  const roots = new Set(events.map((e) => e.threadRootId).filter((id) => id !== undefined));
+  const loose = new Set(events.filter((e) => {
+    if (!e.isRelation()) return false;
+    const { shouldLiveInRoom, shouldLiveInThread } = this.eventShouldLiveIn(e, events, roots);
+    return !shouldLiveInRoom && !shouldLiveInThread;
+  }));
+  await addLiveEvents.call(this, events.filter((e) => !loose.has(e)), options);
+  // As if they came from what's stored: then it doesn't ask.
+  if (loose.size) await addLiveEvents.call(this, [...loose], { ...options, fromCache: true });
+};
+
 /** Without a room's creation or its power levels nobody seems to be allowed anything. Asks the server for what's missing. */
 const asked = new WeakSet<Room>();
 export async function mendStates(client: MatrixClient): Promise<void> {

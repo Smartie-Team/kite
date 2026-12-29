@@ -31,6 +31,12 @@ const PATIENCE_MS = 15_000;
  */
 export const upToDate = () => caughtUp() || useClientStore.getState().connection === "offline" || Date.now() - shownAt > PATIENCE_MS;
 
+/** Runs something once that's so, whatever is on screen by then. */
+export function onceUpToDate(f: () => void): void {
+  if (upToDate()) f();
+  else setTimeout(() => onceUpToDate(f), 500);
+}
+
 export type Phase = "loading" | "signedOut" | "locked" | "starting" | "ready" | "error";
 export type Connection = "connecting" | "updating" | "online" | "offline";
 

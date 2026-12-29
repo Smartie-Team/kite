@@ -1,9 +1,11 @@
 /**
  * Tells the server what has been read. The count on this device goes down at once: the server repeats it only in its next
  * answer, and after a while in the background that one can be long in coming. A receipt that didn't get through is written
- * down and goes out later, also after a restart.
+ * down and goes out later, also after a restart. So does one from before the server has said what's new, because some servers
+ * take everything in a thread as read with any receipt, also what this device hasn't heard of.
  */
 import { ClientEvent, Method, NotificationCountType, SyncState, type MatrixClient, type MatrixEvent, type ReceiptType, type Room } from "matrix-js-sdk";
+import { upToDate } from "./client";
 import { unreadAfter } from "./rooms";
 
 interface Waiting { roomId: string; threadId: string; eventId: string; type: ReceiptType }
@@ -30,6 +32,10 @@ export async function sendReceipt(client: MatrixClient, room: Room, ev: MatrixEv
   const w: Waiting = { roomId: room.roomId, threadId, eventId: ev.getId()!, type };
   write(key, [...read(key).filter((x) => !same(x, w)), w]);
   const done = () => write(key, read(key).filter((x) => !(same(x, w) && x.eventId === w.eventId)));
+  if (!upToDate()) {
+    room.addLocalEchoReceipt(client.getSafeUserId(), ev, type);
+    return lower(room, threadId);
+  }
   const sent = client.sendReadReceipt(ev, type);
   lower(room, threadId);
   await sent.then(done, (e: unknown) => {
