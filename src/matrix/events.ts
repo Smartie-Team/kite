@@ -2,6 +2,9 @@
 import { wordsToText, type Word } from "@/speech/protocol";
 import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MsgType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { KEYS } from "@/config";
+import type { People } from "./format";
+import { galleryName, isGallery } from "./gallery";
+import { parseMatrixLink } from "./links";
 import { markType } from "./threadRules";
 
 export const GROUP_CALL_NOTIFY = EventType.RTCNotification;
@@ -42,11 +45,19 @@ export function memberName(room: Room, userId: string | undefined | null): strin
   return room.getMember(userId)?.rawDisplayName || userId.slice(1).split(":")[0] || userId;
 }
 
+/** For drawing mentions: who the message is for, and what people here are called. */
+export function peopleIn(room: Room, content: Record<string, any>): People {
+  const m = content["m.mentions"] as { user_ids?: unknown; room?: unknown } | undefined;
+  const ids = Array.isArray(m?.user_ids) ? m.user_ids.filter((id): id is string => typeof id === "string").slice(0, 50) : [];
+  return { nameOf: (id) => memberName(room, id), mentioned: ids, everyone: m?.room === true };
+}
+
 export function fileNameOf(content: Record<string, any>): string {
   return [content.filename, content.body].find((v) => typeof v === "string") ?? "File";
 }
 /** Media captions share `body` with the file name; only a distinct `filename` makes it a caption. */
 export function captionOf(content: Record<string, any>): string | undefined {
+  if (isGallery(content)) return typeof content.body === "string" && content.body.trim() ? content.body : undefined;
   return content.filename && typeof content.body === "string" && content.body && content.filename !== content.body ? content.body : undefined;
 }
 
@@ -70,7 +81,7 @@ export const isRoundVideo = (content: Record<string, unknown>) => content[KEYS.r
 
 const USER_ID = /(?<![\w/])@[\w.=/+-]+:[a-z\d][a-z\d.-]*[a-z\d](?::\d+)?/gi;
 /** People by the names others know them by. Some apps write out the whole address. */
-const withNames = (text: string, room: Room) => text.replace(USER_ID, (id) => memberName(room, id));
+const withNames = (text: string, room: Room) => text.replace(USER_ID, (id) => `@${memberName(room, id)}`);
 /** One-line summary for the chat list, replies, pins and notifications. */
 export function summarize(ev: MatrixEvent, room: Room): string {
   if (ev.isRedacted()) return "Deleted message";
@@ -82,8 +93,9 @@ export function summarize(ev: MatrixEvent, room: Room): string {
   const c = ev.getContent();
   if (ev.getType() === EventType.Sticker) return `${c.body || ""} Sticker`.trim();
   if (ev.getType() === EventType.RoomMessage) {
-    const words = captionOf(c);
-    const caption = words && withNames(words, room);
+    // A caption can have mentions and bold words like any text.
+    const caption = captionOf(c) && withNames(plainBody(c), room);
+    if (isGallery(c)) return caption ? `🖼 ${caption}` : galleryName(c);
     switch (c.msgtype) {
       case MsgType.Image:
         return caption ? `🖼 ${caption}` : (c.info as { mimetype?: string })?.mimetype === "image/gif" ? "GIF" : "🖼 Photo";
@@ -130,6 +142,8 @@ function htmlToText(html: string): string {
     if (tag === "BR") return "\n";
     if (tag === "IMG") return n.getAttribute("alt") ?? "";
     const inner = [...n.childNodes].map(walk).join("");
+    // Apps write a mention with or without the sign. People see it with, like in the message itself.
+    if (tag === "A" && !inner.startsWith("@") && parseMatrixLink(n.getAttribute("href") ?? "")?.type === "user") return `@${inner}`;
     if (n.hasAttribute("data-mx-spoiler")) return cover(inner);
     if (tag === "LI") return `• ${inner.trim()}\n`;
     return /^(P|DIV|UL|OL|PRE|BLOCKQUOTE|H[1-6]|TR)$/.test(tag) ? `${inner.trim()}\n` : inner;

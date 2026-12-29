@@ -54,7 +54,10 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         CAPPluginMethod(name: "callStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callUpdate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callEnd", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "callsForget", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "callsForget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "answers", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "answered", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeShared", returnType: CAPPluginReturnPromise)
     ]
     private var authSession: ASWebAuthenticationSession?
     private var location: CLLocationManager?
@@ -127,6 +130,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     /// Copies of what was picked, sent or shared. In the caches only loose files are Kite's, the folders belong to WebKit.
     @objc func forgetFiles(_ call: CAPPluginCall) {
         let files = FileManager.default
+        Shared.forget()
         for url in (try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] { try? files.removeItem(at: url) }
         if let caches = files.urls(for: .cachesDirectory, in: .userDomainMask).first {
             for url in (try? files.contentsOfDirectory(at: caches, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
@@ -414,6 +418,22 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         }
     }
 
+    // MARK: From outside
+
+    @objc func answers(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["answers": Answers.shared.all]) }
+    }
+
+    @objc func answered(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else { return call.reject("Missing id") }
+        DispatchQueue.main.async {
+            Answers.shared.remove(id)
+            call.resolve()
+        }
+    }
+
+    @objc func takeShared(_ call: CAPPluginCall) { call.resolve(Shared.take()) }
+
     // MARK: Calls
 
     private lazy var calls = CallCentre { [weak self] id, action in
@@ -519,6 +539,20 @@ class KiteViewController: CAPBridgeViewController {
     private(set) var keyboard: KeyboardFollower?
     let photos = PhotoLibrary()
 
+    /// Loaded before there is a window, because iOS started Kite to send a reply. The window gets the same one: two pages
+    /// would write into the same database.
+    private static var early: KiteViewController?
+    static func openEarly() {
+        guard early == nil else { return }
+        let screen = KiteViewController()
+        early = screen
+        screen.loadViewIfNeeded()
+    }
+    static func takeEarly() -> KiteViewController? {
+        defer { early = nil }
+        return early
+    }
+
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
         let configuration = super.webViewConfiguration(for: instanceConfiguration)
         configuration.setURLSchemeHandler(photos, forURLScheme: PhotoLibrary.scheme)
@@ -549,6 +583,7 @@ class KiteViewController: CAPBridgeViewController {
         webView?.allowsBackForwardNavigationGestures = false
         webView?.scrollView.bounces = false
         background = webView.map(Background.init)
+        if let router = bridge?.notificationRouter { Answers.shared.attach(router) }
         keyboard = webView.map(KeyboardFollower.init)
         keyboard?.moved = { [weak self] by in self?.bridge?.triggerWindowJSEvent(eventName: "keyboardPull", data: "{ 'by': \(by) }") }
         // A web view is white until its page draws. Show the chosen theme's colour instead.

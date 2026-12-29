@@ -15,11 +15,13 @@ import {
 import { makeLocationContent } from "matrix-js-sdk/lib/content-helpers";
 import { create } from "zustand";
 import { KEYS } from "@/config";
+import { getSettings } from "@/settings";
 import { rememberScheduled, scheduledText } from "@/drafts";
 import { wordsToText, type Word } from "@/speech/protocol";
 import { getClient } from "./client";
 import { stripReplyFallback } from "./events";
 import { formatMessage, type CustomEmoji, type Mention } from "./format";
+import { GALLERY, isGallery } from "./gallery";
 import { encryptAttachment } from "./media";
 import { mustEncrypt } from "./sdkFixes";
 
@@ -96,10 +98,15 @@ export async function editMessage(ev: MatrixEvent, text: string, mentions: Menti
     const { "m.relates_to": _r, format: _f, formatted_body: _h, ...rest } = old;
     const filename = (old.filename as string | undefined) ?? (old.body as string);
     next = { ...rest, filename, body: f.body || filename, ...(f.body ? html : {}) };
+  } else if (isGallery(old)) {
+    const { "m.relates_to": _r, format: _f, formatted_body: _h, ...rest } = old;
+    next = { ...rest, body: f.body, ...html };
   } else next = { msgtype: old.msgtype, body: f.body, ...html };
   next["m.mentions"] = { ...(f.userIds.length ? { user_ids: f.userIds } : {}), ...(f.room ? { room: true } : {}) };
   await send({ roomId: ev.getRoomId()!, threadId: ev.threadRootId === ev.getId() ? null : ev.threadRootId }, EventType.RoomMessage, {
     ...next,
+    // The files of a gallery are in the new content already, and twice might be more than fits into an event.
+    ...(isGallery(old) ? { itemtypes: [] } : {}),
     body: `* ${next.body}`,
     ...(next.formatted_body ? { formatted_body: `* ${next.formatted_body}` } : {}),
     "m.mentions": {}, // Edits shouldn't notify people again.
@@ -255,6 +262,8 @@ export interface PendingUpload {
   error: string | null;
   abort: AbortController;
   startedAt: number;
+  /** The same for photos that go out as one message. */
+  batch?: string;
 }
 export const useUploads = create<{ uploads: PendingUpload[] }>(() => ({ uploads: [] }));
 const patchUpload = (id: string, patch: Partial<PendingUpload>) =>
@@ -263,27 +272,110 @@ const dropUpload = (id: string) => useUploads.setState((s) => ({ uploads: s.uplo
 
 const jobs = new Map<string, () => Promise<void>>();
 
+/** An event holds 64 KB, which is about 60 photos in an encrypted chat. This leaves room for a long caption. */
+const MOST_IN_ONE = 30;
+/** Photos and videos next to each other go out as one message. */
+export function together(attachments: Attachment[]): Attachment[][] {
+  const out: Attachment[][] = [];
+  const visual = (a: Attachment) => a.as === "photo" || a.as === "video";
+  for (const a of attachments) {
+    const last = out.at(-1);
+    if (last && visual(a) && visual(last[0]!) && last.length < MOST_IN_ONE) last.push(a);
+    else out.push([a]);
+  }
+  return out;
+}
+
 export async function sendAttachments(attachments: Attachment[], caption: string, o: ComposeOptions): Promise<void> {
-  const items = attachments.map((attachment, i) => {
-    const u: PendingUpload = {
+  const messages = getSettings().albums ? together(attachments) : attachments.map((a) => [a]);
+  const items = messages.flatMap((files, i) => {
+    const batch = files.length > 1 ? crypto.randomUUID() : undefined;
+    // A moment apart, so the server keeps the order of scheduled ones too.
+    const mine = { ...o, ...(o.sendAt ? { sendAt: o.sendAt + i * 300 } : {}), ...(i ? { replyTo: null } : {}) };
+    const ups = files.map((attachment): PendingUpload => ({
       id: attachment.id,
       roomId: o.roomId,
       threadId: o.threadId ?? null,
       attachment,
-      caption: i === attachments.length - 1 ? caption : "",
+      caption: i === messages.length - 1 ? caption : "",
       progress: 0,
       error: null,
       abort: new AbortController(),
       startedAt: Date.now(),
-    };
-    // A moment apart, so the server keeps the order of scheduled ones too.
-    const mine = { ...o, ...(o.sendAt ? { sendAt: o.sendAt + i * 300 } : {}), ...(i ? { replyTo: null } : {}) };
-    jobs.set(u.id, () => runUpload(u, mine));
-    return u;
+      batch,
+    }));
+    const job = batch ? galleryJob(batch, ups[0]!.caption, mine) : () => runUpload(ups[0]!, mine);
+    for (const u of ups) jobs.set(u.id, job);
+    return ups;
   });
   useUploads.setState((s) => ({ uploads: [...s.uploads, ...items] }));
-  // One at a time keeps the order the user chose.
-  for (const u of items) await jobs.get(u.id)?.();
+  // One at a time keeps the order the user chose. All photos of a gallery have the same job.
+  for (const job of new Set(items.map((u) => jobs.get(u.id)))) await job?.();
+}
+
+/** Uploads the photos of one message, then sends it. Run again, it goes on where it stopped. */
+function galleryJob(batch: string, caption: string, o: ComposeOptions): () => Promise<void> {
+  const ready = new Map<string, Content>();
+  let running = false;
+  const left = () => useUploads.getState().uploads.filter((u) => u.batch === batch);
+  return async () => {
+    if (running) return;
+    running = true;
+    let u: PendingUpload | undefined;
+    try {
+      while ((u = left().find((x) => !ready.has(x.id)))) {
+        const { id, abort } = u;
+        try {
+          const a = await fetched(u);
+          if (!abort.signal.aborted) ready.set(id, await uploadMedia(a, o, abort, (progress) => patchUpload(id, { progress })));
+          patchUpload(id, { progress: 1 });
+        } catch (e) {
+          // Taken out by hand. The others still go.
+          if (!abort.signal.aborted) throw e;
+        }
+      }
+      const all = left();
+      u = all.at(-1);
+      if (!u) return;
+      const files = all.map((x) => ready.get(x.id)!);
+      const content = files.length === 1 ? captioned(files[0]!, caption, o) : galleryOf(files, caption, o);
+      if (o.sendAt) await scheduleContent(content, o, o.sendAt);
+      const sent = o.sendAt ? null : send(o, EventType.RoomMessage, content);
+      for (const x of all) finish(x);
+      u = undefined;
+      await sent;
+    } catch (e) {
+      if (u) patchUpload(u.id, { error: uploadError(e) });
+    } finally {
+      running = false;
+    }
+  };
+}
+/** The way Element X writes it (MSC4274). */
+function galleryOf(files: Content[], caption: string, o: ComposeOptions): Content {
+  const f = formatMessage(caption, o.mentions, o.emoji);
+  return {
+    msgtype: GALLERY,
+    body: f.body,
+    ...(f.html ? { format: "org.matrix.custom.html", formatted_body: f.html } : {}),
+    itemtypes: files.map(({ msgtype, ...rest }) => ({ itemtype: msgtype, ...rest })),
+    ...mentionsOf(o, f.userIds, f.room),
+    ...relation(o),
+  };
+}
+/** The SDK's own copy of the message takes over from here. */
+function finish(u: PendingUpload): void {
+  jobs.delete(u.id);
+  dropUpload(u.id);
+  if (u.attachment.previewUrl) setTimeout(() => URL.revokeObjectURL(u.attachment.previewUrl!), 60_000);
+}
+/** The file itself, which may have to be read from the photo library first. */
+async function fetched(u: PendingUpload): Promise<Attachment> {
+  const { load, ...rest } = u.attachment;
+  if (!load) return u.attachment;
+  const attachment = { ...rest, file: await load() };
+  if (!u.abort.signal.aborted) patchUpload(u.id, { attachment });
+  return (u.attachment = attachment);
 }
 
 export function retryUpload(id: string): void {
@@ -291,27 +383,26 @@ export function retryUpload(id: string): void {
   void jobs.get(id)?.();
 }
 export function cancelUpload(id: string): void {
-  useUploads.getState().uploads.find((u) => u.id === id)?.abort.abort();
+  const u = useUploads.getState().uploads.find((x) => x.id === id);
+  const job = jobs.get(id);
+  u?.abort.abort();
   jobs.delete(id);
   dropUpload(id);
+  // It may have been the one that kept the others waiting.
+  if (u?.batch && u.error) void job?.();
 }
 
 async function runUpload(u: PendingUpload, o: ComposeOptions): Promise<void> {
   try {
-    if (u.attachment.load) {
-      const { load, ...rest } = u.attachment;
-      u.attachment = { ...rest, file: await load() };
-      if (u.abort.signal.aborted) return;
-      patchUpload(u.id, { attachment: u.attachment });
-    }
-    const content = await buildMediaContent(u.attachment, u.caption, o, u.abort, (p) => patchUpload(u.id, { progress: p }));
+    const a = await fetched(u);
     if (u.abort.signal.aborted) return;
+    const media = await uploadMedia(a, o, u.abort, (p) => patchUpload(u.id, { progress: p }));
+    if (u.abort.signal.aborted) return;
+    const content = captioned(media, u.caption, o, a.as === "voice" ? a.words : undefined);
     // Scheduling leaves no message behind that could show an error, so the upload stays until the server has agreed.
     if (o.sendAt) await scheduleContent(content, o, o.sendAt);
     const sent = o.sendAt ? null : send(o, EventType.RoomMessage, content);
-    jobs.delete(u.id);
-    dropUpload(u.id); // The SDK's own local echo takes over from here.
-    if (u.attachment.previewUrl) setTimeout(() => URL.revokeObjectURL(u.attachment.previewUrl!), 60_000);
+    finish(u);
     await sent;
   } catch (e) {
     if (u.abort.signal.aborted) return;
@@ -336,7 +427,21 @@ export function timedWords(words: Word[] | undefined, text: string): Content {
   return JSON.stringify(compact).length < 20_000 ? { [KEYS.transcript]: { words_ms: compact } } : {};
 }
 
-async function buildMediaContent(a: Attachment, caption: string, o: ComposeOptions, abort: AbortController, onProgress: (p: number) => void): Promise<Content> {
+/** A file that is uploaded already, with the words that go along and what it answers to. */
+function captioned(media: Content, caption: string, o: ComposeOptions, words?: Word[]): Content {
+  const f = formatMessage(caption, o.mentions, o.emoji);
+  return {
+    ...media,
+    body: f.body || media.body,
+    ...(f.html ? { format: "org.matrix.custom.html", formatted_body: f.html } : {}),
+    ...timedWords(words, f.body),
+    ...mentionsOf(o, f.userIds, f.room),
+    ...relation(o),
+  };
+}
+
+/** Uploads a file and describes it the way a message does: what it is, its name and size, and where it lies. */
+async function uploadMedia(a: Attachment, o: ComposeOptions, abort: AbortController, onProgress: (p: number) => void): Promise<Content> {
   const client = getClient();
   const room = client.getRoom(o.roomId);
   const encrypted = !room || (await mustEncrypt(client, room));
@@ -352,7 +457,7 @@ async function buildMediaContent(a: Attachment, caption: string, o: ComposeOptio
     msgtype = MsgType.Image;
     const p = await preparePhoto(a.file);
     blob = p.blob;
-    if (blob !== a.file) name = name.replace(/\.\w+$/, "") + ".jpg";
+    if (blob.type !== a.file.type) name = name.replace(/\.\w+$/, "") + ".jpg";
     Object.assign(info, { w: p.w, h: p.h, "xyz.amorgan.blurhash": p.blurhash });
     thumb = p.thumb;
   } else if (a.as === "video" || a.as === "round") {
@@ -385,25 +490,20 @@ async function buildMediaContent(a: Attachment, caption: string, o: ComposeOptio
   }
   const media = await upload(blob, name, onProgress);
 
-  const f = formatMessage(caption, o.mentions, o.emoji);
   return {
     msgtype,
-    body: f.body || name,
+    body: name,
     filename: name,
-    ...(f.html ? { format: "org.matrix.custom.html", formatted_body: f.html } : {}),
     info,
     ...media,
     ...(a.as === "voice"
       ? {
           "org.matrix.msc3245.voice": {},
           "org.matrix.msc1767.audio": { duration: Math.round(info.duration ?? 0), waveform: (a.waveform ?? []).map((v) => Math.round(v * 1024)) },
-          ...timedWords(a.words, f.body),
         }
       : {}),
     ...(a.as === "round" ? { [KEYS.roundVideo]: true } : {}),
     ...(a.spoiler ? { "page.codeberg.everypizza.msc4193.spoiler": true } : {}),
-    ...mentionsOf(o, f.userIds, f.room),
-    ...relation(o),
   };
 }
 

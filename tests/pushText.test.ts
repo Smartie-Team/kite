@@ -26,6 +26,7 @@ const machine = { exportRoomKeys: vi.fn(async (want: (s: object) => boolean) => 
 const message = (room: string, session: string, o: { failed?: boolean; age?: number } = {}) => ({
   isEncrypted: () => true, isDecryptionFailure: () => !!o.failed, getRoomId: () => room, getWireContent: () => ({ session_id: session }), getTs: () => Date.now() - (o.age ?? 0),
 });
+let writable = true;
 let client: EventEmitter;
 beforeEach(() => {
   kept.clear();
@@ -34,7 +35,7 @@ beforeEach(() => {
   setSettings({ ...DEFAULTS });
   useLock.setState({ on: false });
   useChats.setState({ chats: new Map([["!a", { roomId: "!a", name: "Ida", kind: "dm", peerId: "@ida:hs" } as unknown as Chat]]) });
-  client = Object.assign(new EventEmitter(), { getUserId: () => "@me:hs", getSafeUserId: () => "@me:hs", getRoom: () => ({ hasEncryptionStateEvent: () => true }), getRooms: () => [], getCrypto: () => ({ olmMachine: machine }) });
+  client = Object.assign(new EventEmitter(), { getUserId: () => "@me:hs", getSafeUserId: () => "@me:hs", getRoom: () => ({ hasEncryptionStateEvent: () => true, maySendMessage: () => writable }), getRooms: () => [], getCrypto: () => ({ olmMachine: machine }) });
 });
 const read = (k: string) => JSON.parse(kept.get(k) ?? "null") as Record<string, unknown> | null;
 
@@ -44,7 +45,13 @@ it("leaves the names and the keys of current messages for the notification exten
   client.emit(MatrixEventEvent.Decrypted, message("!b", "s1", { age: 30 * 86_400_000 })); // Scrolled back.
   client.emit(MatrixEventEvent.Decrypted, message("!a", "s2", { failed: true }));
   await savePushText();
-  expect(read("kite.push")).toMatchObject({ userId: "@me:hs", baseUrl: "https://hs", preview: true, chats: { "!a": { name: "Ida", direct: true, encrypted: true } } });
+  expect(read("kite.push")).toMatchObject({ userId: "@me:hs", baseUrl: "https://hs", preview: true, answers: true, chats: { "!a": { name: "Ida", direct: true, encrypted: true } } });
+  expect((read("kite.push")!.chats as Record<string, object>)["!a"]).not.toHaveProperty("readOnly");
+  writable = false;
+  client.emit(MatrixEventEvent.Decrypted, message("!a", "s1"));
+  await savePushText();
+  expect(read("kite.push")).toMatchObject({ chats: { "!a": { readOnly: true } } });
+  writable = true;
   expect(read("kite.keys.!a")).toEqual({ s1: "K1" });
   expect(read("kite.keys.!b")).toBeNull();
   client.emit(MatrixEventEvent.Decrypted, message("!a", "s1"));
@@ -61,7 +68,7 @@ it("hides the words with a passcode or with previews off, and signing out leaves
   client.emit(MatrixEventEvent.Decrypted, message("!a", "s1"));
   useLock.setState({ on: true });
   await savePushText();
-  expect(read("kite.push")!.preview).toBe(false);
+  expect(read("kite.push")).toMatchObject({ preview: false, answers: false });
   useLock.setState({ on: false });
   setSettings({ notifyPreview: false });
   await savePushText();

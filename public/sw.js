@@ -52,6 +52,10 @@ async function trim() {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const data = e.notification.data ?? {};
+  if (e.action === "read") {
+    e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => list[0]?.postMessage({ type: "read", about: data })));
+    return;
+  }
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
     const open = list[0];
     if (!open) return self.clients.openWindow("./");

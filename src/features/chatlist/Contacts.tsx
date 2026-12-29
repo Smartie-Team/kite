@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useClient } from "@/matrix/client";
-import { userLink, useChats } from "@/matrix/rooms";
+import { userLink } from "@/matrix/links";
+import { useChats } from "@/matrix/rooms";
 import { shareText } from "@/platform";
 import { callSummary, isCallEvent } from "@/matrix/events";
 import { startCall } from "@/matrix/calls";

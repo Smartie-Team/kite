@@ -41,6 +41,11 @@ interface KiteNative {
   fieldHeight(o: { height: number }): Promise<void>;
   webAuth(o: { url: string; scheme: string }): Promise<{ url: string }>;
   callsForget(): Promise<void>;
+  /** What was done on notifications and isn't carried out yet. */
+  answers(): Promise<{ answers: Answer[] }>;
+  answered(o: { id: string }): Promise<void>;
+  /** What another app has shared to Kite, once. */
+  takeShared(): Promise<{ files?: { path: string; name: string; type: string }[]; text?: string }>;
   callStart(o: { id: string; name: string; video: boolean; incoming: boolean }): Promise<{ shown: boolean }>;
   callUpdate(o: { id: string; answered?: boolean; connected?: boolean; muted?: boolean; video?: boolean }): Promise<void>;
   callEnd(o: { id: string; reason: "local" | "remote" | "failed" | "unanswered" | "elsewhere" }): Promise<void>;
@@ -312,6 +317,8 @@ export async function setBadge(count: number): Promise<void> {
 export type NotificationPermissionState = "granted" | "denied" | "default";
 /** What a notification is about. The thread is only there if it was known when the notification was made. */
 export interface Notified { roomId: string; eventId?: string; threadId?: string; /** The ringing call it was about. */ callId?: string }
+/** A reply typed into a notification, or its "Mark as read". `account` is the push tag, for notifications that came as a push. */
+export interface Answer { id: string; kind: "reply" | "read"; text?: string; /** When it was given. */ at: number; about: Notified; account?: string }
 const shownHere = new Map<string, Notification>();
 let asking: Promise<NotificationPermissionState> | null = null;
 export const notifications = {
@@ -336,7 +343,8 @@ export const notifications = {
     }
     return "Notification" in window ? Notification.requestPermission() : "denied";
   },
-  async show(o: { title: string; body: string; icon?: string; roomId: string; threadId?: string; sound?: boolean; onClick: () => void }): Promise<void> {
+  async show(o: { title: string; body: string; icon?: string; roomId: string; eventId?: string; threadId?: string; sound?: boolean; /** What can be done on it without opening Kite. A reply includes marking as read. */ answer?: Answer["kind"]; onClick: () => void }): Promise<void> {
+    const about: Notified = { roomId: o.roomId, eventId: o.eventId, threadId: o.threadId };
     let allowed = await this.permission();
     // Versions before this one never asked on a Mac, so nobody was told that it's needed.
     if (platform === "mac" && allowed === "default") allowed = await (asking ??= this.request().finally(() => (asking = null)));
@@ -345,18 +353,18 @@ export const notifications = {
       const { LocalNotifications } = await import("@capacitor/local-notifications");
       await LocalNotifications.schedule({
         notifications: [
-          { id: Date.now() % 2_000_000_000, title: o.title, body: o.body, threadIdentifier: o.roomId, ...(o.sound ? { sound: "default" } : {}), extra: { roomId: o.roomId, threadId: o.threadId } },
+          { id: Date.now() % 2_000_000_000, title: o.title, body: o.body, threadIdentifier: o.roomId, ...(o.sound ? { sound: "default" } : {}), ...(o.answer ? { actionTypeId: o.answer } : {}), extra: about },
         ],
       });
       return;
     }
     if (platform === "mac") {
-      await tauriInvoke("notify_show", { title: o.title, body: o.body, room: o.roomId, about: JSON.stringify({ roomId: o.roomId, threadId: o.threadId } satisfies Notified) });
+      await tauriInvoke("notify_show", { title: o.title, body: o.body, room: o.roomId, about: JSON.stringify(about), answer: o.answer ?? "" });
       return;
     }
     // Installed web apps on phones can only notify through the service worker.
     const worker = await navigator.serviceWorker?.getRegistration();
-    if (worker?.active) return worker.showNotification(o.title, { body: o.body, icon: o.icon, tag: o.roomId, silent: true, data: { roomId: o.roomId, threadId: o.threadId } });
+    if (worker?.active) return worker.showNotification(o.title, { body: o.body, icon: o.icon, tag: o.roomId, silent: true, data: about, ...(o.answer ? { actions: [{ action: "read", title: "Mark as read" }] } : {}) } as NotificationOptions);
     const n = new Notification(o.title, { body: o.body, icon: o.icon, tag: o.roomId, silent: true });
     n.onclick = () => {
       window.focus();
@@ -388,6 +396,40 @@ export const notifications = {
   },
 };
 
+/** Browsers can only mark as read, and only while a page is open. */
+const given: Answer[] = [];
+/** What people did on notifications. The apps keep each one until `done`, so nothing is lost when the page starts again. */
+export const answers = {
+  async waiting(): Promise<Answer[]> {
+    if (platform === "ios") return (await KiteNative.answers()).answers;
+    if (platform === "mac") return (await tauriInvoke<string[]>("notify_answers")).map((a) => JSON.parse(a) as Omit<Answer, "about"> & { about: string }).map((a) => ({ ...a, about: JSON.parse(a.about) as Notified }));
+    return [...given];
+  },
+  async done(id: string): Promise<void> {
+    if (platform === "ios") return KiteNative.answered({ id });
+    if (platform === "mac") return tauriInvoke("notify_answered", { id });
+    given.splice(given.findIndex((a) => a.id === id) >>> 0, 1);
+  },
+  /** The iPhone app calls the page by itself, see background.ts. */
+  async onNew(cb: () => void): Promise<void> {
+    if (platform === "mac") return void (await (await import("@tauri-apps/api/event")).listen("answered", cb));
+    if (platform === "web") navigator.serviceWorker?.addEventListener("message", (e: MessageEvent<{ type?: string; about?: Notified }>) => {
+      if (e.data.type !== "read" || !e.data.about) return;
+      given.push({ id: crypto.randomUUID(), kind: "read", at: Date.now(), about: e.data.about });
+      cb();
+    });
+  },
+};
+
+export interface Shared { files: File[]; text: string }
+const fileAt = async (f: { path: string; name: string; type: string }) => new File([await (await fetch(Capacitor.convertFileSrc(f.path))).blob()], f.name, { type: f.type });
+/** What someone chose to share to Kite in another app. Only the iPhone app offers itself there. */
+export async function takeShared(): Promise<Shared | null> {
+  if (platform !== "ios") return null;
+  const { files = [], text = "" } = await KiteNative.takeShared();
+  return files.length || text ? { files: await Promise.all(files.map(fileAt)), text } : null;
+}
+
 /** Opens a chat when the user taps a notification or a deep link in the native shells. */
 export async function onNativeOpen(handlers: { room(about: Notified, account?: string): void; url(url: string): void }): Promise<void> {
   if (platform === "ios") {
@@ -398,7 +440,7 @@ export async function onNativeOpen(handlers: { room(about: Notified, account?: s
     ]);
     await LocalNotifications.addListener("localNotificationActionPerformed", (e) => {
       const about = e.notification.extra as Partial<Notified> | undefined;
-      if (about?.roomId) handlers.room({ roomId: about.roomId, threadId: about.threadId });
+      if (about?.roomId) handlers.room({ roomId: about.roomId, eventId: about.eventId, threadId: about.threadId });
     });
     await PushNotifications.addListener("pushNotificationActionPerformed", (e) => {
       const data = e.notification.data as { room_id?: string; event_id?: string; thread_id?: string; kite_account?: string; kite_call?: string } | undefined;
@@ -473,7 +515,7 @@ export async function pickFiles(source: FileSource, o: { multiple?: boolean; vid
   const heard = await KiteNative.addListener("filesChosen", () => (timer = setTimeout(() => o.onWait?.(), 700)));
   try {
     const { files } = await KiteNative.pickFiles({ source, multiple: !!o.multiple, video: !!o.video });
-    return await Promise.all(files.map(async (f) => new File([await (await fetch(Capacitor.convertFileSrc(f.path))).blob()], f.name, { type: f.type })));
+    return await Promise.all(files.map(fileAt));
   } finally {
     clearTimeout(timer);
     void heard.remove();

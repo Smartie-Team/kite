@@ -3,6 +3,7 @@ import { useState } from "react";
 import { getClient } from "@/matrix/client";
 import { isInlineMedia as inlineMedia } from "./content";
 import { fileNameOf, isCallEvent, memberName, plainBody, truncate } from "@/matrix/events";
+import { piecesOf } from "@/matrix/gallery";
 import { downloadBlob, sourceOf } from "@/matrix/media";
 import { deleteMessages, pinnedIds, setPinnedMessage, toggleReaction } from "@/matrix/messages";
 import { canMove } from "@/matrix/move";
@@ -51,7 +52,8 @@ export function openMessageMenu(ev: MatrixEvent, ctx: MessageContext, at: { x: n
   }
   const failed = ev.isDecryptionFailure();
   const isText = ev.getType() === EventType.RoomMessage;
-  const media = isText && !!sourceOf(c);
+  const files = album.flatMap(piecesOf).filter((e) => !!sourceOf(e.getContent()));
+  const media = isText && files.length > 0;
   const canSend = room.maySendMessage();
   const canPin = state.maySendStateEvent(EventType.RoomPinnedEvents, me);
   const pinned = pinnedIds(room).includes(id);
@@ -71,8 +73,8 @@ export function openMessageMenu(ev: MatrixEvent, ctx: MessageContext, at: { x: n
   add(isText && !failed && (selected || plainBody(c)), { label: selected ? "Copy selected text" : "Copy text", icon: "copy", onSelect: () => attempt(() => copyText(selected || plainBody(c)), "Copied") });
   add(media && c.msgtype === "m.image" && album.length === 1, { label: "Copy picture", icon: "copy", onSelect: () => attempt(() => copyImage(downloadBlob(sourceOf(c)!, { mimetype: c.info?.mimetype })), "Picture copied") });
   add(!failed, { label: "Copy link", icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, id)), "Link copied") });
-  add(media, { label: album.length > 1 ? "Save all" : "Save", icon: "download", onSelect: () => attempt(async () => {
-    for (const e of album) {
+  add(media, { label: files.length > 1 ? "Save all" : "Save", icon: "download", onSelect: () => attempt(async () => {
+    for (const e of files) {
       const ec = e.getContent();
       await saveFile(await downloadBlob(sourceOf(ec)!, { mimetype: ec.info?.mimetype }), fileNameOf(ec));
     }

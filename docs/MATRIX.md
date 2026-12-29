@@ -28,6 +28,12 @@ Each word has its text, its start and its end in milliseconds. A fourth value, `
 
 **In other apps** it's a voice message. The text shows if the app supports captions.
 
+### Several photos in one message
+
+Not Kite's own: this is the gallery from [MSC4274](https://github.com/matrix-org/matrix-spec-proposals/pull/4274), written the way Element X writes it, as `dm.filament.gallery`. Kite also reads the later name, `m.gallery`. Up to 30 photos and videos go into one message, so reactions, replies and threads are about all of them.
+
+**In other apps** without galleries only the caption shows, and nothing says that there are photos. Versions of Kite before 0.4 are among them. "Several photos as one message" in Settings > Data and storage turns it off, and then every photo is a message of its own. Kite still shows photos that came one right after the other as an album.
+
 ### Forwarded and moved messages
 
 ```json

@@ -30,6 +30,10 @@
 		F11ECE112F00000100C1E001 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11ECE122F00000100C1E001 /* PhotoLibrary.swift */; };
 		CB0B4FEF1C068DF78C288484 /* KeyboardFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61AB74127497C9B41D86873 /* KeyboardFollower.swift */; };
 		4071F0502F00000100C1E001 /* KiteModel in Frameworks */ = {isa = PBXBuildFile; productRef = 4071F0512F00000100C1E001 /* KiteModel */; };
+		A05E0A012F00000100C1E001 /* Answers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A05E0A022F00000100C1E001 /* Answers.swift */; };
+		5A4ED0012F00000100C1E001 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4ED0022F00000100C1E001 /* Shared.swift */; };
+		5A4ED0102F00000100C1E001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4ED0202F00000100C1E001 /* ShareViewController.swift */; };
+		5A4ED0132F00000100C1E001 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A4ED0232F00000100C1E001 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -39,6 +43,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 4071F0012F00000100C1E001;
 			remoteInfo = Notify;
+		};
+		5A4ED0302F00000100C1E001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A4ED0032F00000100C1E001;
+			remoteInfo = Share;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -50,6 +61,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				4071F0132F00000100C1E001 /* Notify.appex in Embed Foundation Extensions */,
+				5A4ED0132F00000100C1E001 /* Share.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -83,6 +95,12 @@
 		F11ECE022F00000100C1E001 /* FilePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePicker.swift; sourceTree = "<group>"; };
 		F11ECE122F00000100C1E001 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
 		C61AB74127497C9B41D86873 /* KeyboardFollower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardFollower.swift; sourceTree = "<group>"; };
+		A05E0A022F00000100C1E001 /* Answers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Answers.swift; sourceTree = "<group>"; };
+		5A4ED0022F00000100C1E001 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
+		5A4ED0202F00000100C1E001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		5A4ED0232F00000100C1E001 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A4ED0242F00000100C1E001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5A4ED0252F00000100C1E001 /* Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,6 +121,7 @@
 			children = (
 				504EC3061FED79650016851F /* App */,
 				4071F0022F00000100C1E001 /* Notify */,
+				5A4ED0042F00000100C1E001 /* Share */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -112,6 +131,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				4071F0232F00000100C1E001 /* Notify.appex */,
+				5A4ED0232F00000100C1E001 /* Share.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -126,6 +146,8 @@
 				A1C1E0022F00000100C1E001 /* KitePlugin.swift */,
 				C411CE022F00000100C1E001 /* CallCentre.swift */,
 				BAC6D0022F00000100C1E001 /* Background.swift */,
+				A05E0A022F00000100C1E001 /* Answers.swift */,
+				5A4ED0022F00000100C1E001 /* Shared.swift */,
 				F11ECE022F00000100C1E001 /* FilePicker.swift */,
 				F11ECE122F00000100C1E001 /* PhotoLibrary.swift */,
 				C61AB74127497C9B41D86873 /* KeyboardFollower.swift */,
@@ -154,6 +176,16 @@
 			path = Notify;
 			sourceTree = "<group>";
 		};
+		5A4ED0042F00000100C1E001 /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				5A4ED0202F00000100C1E001 /* ShareViewController.swift */,
+				5A4ED0242F00000100C1E001 /* Info.plist */,
+				5A4ED0252F00000100C1E001 /* Share.entitlements */,
+			);
+			path = Share;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -170,6 +202,7 @@
 			);
 			dependencies = (
 				4071F0322F00000100C1E001 /* PBXTargetDependency */,
+				5A4ED0322F00000100C1E001 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -193,6 +226,21 @@
 			name = Notify;
 			productName = Notify;
 			productReference = 4071F0232F00000100C1E001 /* Notify.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		5A4ED0032F00000100C1E001 /* Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A4ED0402F00000100C1E001 /* Build configuration list for PBXNativeTarget "Share" */;
+			buildPhases = (
+				5A4ED0332F00000100C1E001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Share;
+			productName = Share;
+			productReference = 5A4ED0232F00000100C1E001 /* Share.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -230,6 +278,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				4071F0012F00000100C1E001 /* Notify */,
+				5A4ED0032F00000100C1E001 /* Share */,
 			);
 		};
 /* End PBXProject section */
@@ -260,6 +309,8 @@
 				A1C1E0012F00000100C1E001 /* KitePlugin.swift in Sources */,
 				C411CE012F00000100C1E001 /* CallCentre.swift in Sources */,
 				BAC6D0012F00000100C1E001 /* Background.swift in Sources */,
+				A05E0A012F00000100C1E001 /* Answers.swift in Sources */,
+				5A4ED0012F00000100C1E001 /* Shared.swift in Sources */,
 				F11ECE012F00000100C1E001 /* FilePicker.swift in Sources */,
 				F11ECE112F00000100C1E001 /* PhotoLibrary.swift in Sources */,
 				CB0B4FEF1C068DF78C288484 /* KeyboardFollower.swift in Sources */,
@@ -279,6 +330,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A4ED0332F00000100C1E001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A4ED0102F00000100C1E001 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -286,6 +345,11 @@
 			isa = PBXTargetDependency;
 			target = 4071F0012F00000100C1E001 /* Notify */;
 			targetProxy = 4071F0302F00000100C1E001 /* PBXContainerItemProxy */;
+		};
+		5A4ED0322F00000100C1E001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A4ED0032F00000100C1E001 /* Share */;
+			targetProxy = 5A4ED0302F00000100C1E001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -421,7 +485,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.4;
+				MARKETING_VERSION = 0.4.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix;
@@ -444,7 +508,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.4;
+				MARKETING_VERSION = 0.4.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -468,7 +532,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.3.4;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Notify;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -491,8 +555,54 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.3.4;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Notify;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5A4ED0412F00000100C1E001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Share/Share.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Share/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.4.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5A4ED0422F00000100C1E001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Share/Share.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Share/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.4.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -526,6 +636,15 @@
 			buildConfigurations = (
 				4071F0412F00000100C1E001 /* Debug */,
 				4071F0422F00000100C1E001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A4ED0402F00000100C1E001 /* Build configuration list for PBXNativeTarget "Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A4ED0412F00000100C1E001 /* Debug */,
+				5A4ED0422F00000100C1E001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -30,6 +30,7 @@ const SHARED: Partial<Record<keyof Settings, (v: unknown) => boolean>> = {
   linkPreviews: flag,
   linkPreviewsEncrypted: flag,
   loadMaps: flag,
+  albums: flag,
   voiceSend: oneOf("both", "voice", "text"),
 };
 type Key = keyof Settings;

@@ -56,6 +56,25 @@ When the message is a call ([`IncomingCall.swift`](../ios/App/Notify/IncomingCal
 - It notes which thread the message is in, so a tap opens that thread. Without it, the app asks the server when you tap.
 - When anything goes wrong, "New message" stays. That happens when the server can't be reached or the sender changed keys while Kite was closed.
 
+## Answering on a notification
+
+"Reply" and "Mark as read" work without opening Kite. The hard part is that only the web page can encrypt, and iOS may have thrown it away, or may stop it halfway.
+
+So the app keeps every answer in the Keychain until the page says it's done ([`Answers.swift`](../ios/App/App/Answers.swift), [`answers.ts`](../src/matrix/answers.ts)). It asks iOS for time, starts the page if there is none, and calls into it until the answer is gone or about 25 seconds are over. If a reply is still there, a notification says that it waits. The next time Kite opens, it goes out.
+
+- **Never twice.** A reply always has the same transaction id, so the server takes it once, however often the page tries.
+- **Never late.** A reply that is older than ten minutes becomes a draft in its chat.
+- **Up to there, no further.** "Mark as read" stops at the message the notification was about.
+- **Not with a passcode.** Then notifications have no buttons, because whoever picks up the phone mustn't write in your name.
+
+The Mac app keeps the answers itself, as its page is always there. Browsers only offer "Mark as read".
+
+## Sharing from other iPhone apps
+
+Kite's part in the share sheet ([`ios/App/Share`](../ios/App/Share)) is small on purpose. It can't read the chats or the keys, which belong to the page. It copies what was shared into a folder that both can read, turns HEIC photos into JPEG, and opens Kite. There you pick the chats and add a caption.
+
+The files can't be read while the phone is locked. Kite takes them once and deletes the folder. What nobody took within an hour is never shown, and goes the next time.
+
 ## Speech to text
 
 [tinyasr](https://github.com/dkaraush/tinyasr), Telegram's recogniser, runs as WebAssembly in a worker. It's the same on all three platforms and needs a model of 30 to 40 MB per group of languages. It works while you speak, and on voice messages you receive.

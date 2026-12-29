@@ -2,6 +2,7 @@ import type { MatrixEvent, Room } from "matrix-js-sdk";
 import { useEffect, useRef, useState } from "react";
 import { findLinks } from "@/matrix/format";
 import { isMessageLike, isVoice, isRoundVideo, memberName, rawBody } from "@/matrix/events";
+import { piecesOf, wholeOf } from "@/matrix/gallery";
 import { useHistory } from "@/matrix/history";
 import { sourceOf, thumbOf, useMedia } from "@/matrix/media";
 import { openExternal } from "@/platform";
@@ -24,7 +25,7 @@ const TABS = [
 
 export function SharedMedia({ room }: { room: Room }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>(TABS[0]);
-  const { events, read, loading, done, loadMore } = useHistory(room, (e) => isMessageLike(e) && tab.test(e), [tab.id], 30);
+  const { events, read, loading, done, loadMore } = useHistory(room, (e) => isMessageLike(e) && piecesOf(e).some(tab.test), [tab.id], 30);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!end.current || done) return;
@@ -32,7 +33,7 @@ export function SharedMedia({ room }: { room: Room }) {
     o.observe(end.current);
     return () => o.disconnect();
   }, [events.length, done, loading]);
-  const show = (e: MatrixEvent) => useUi.getState().openRoom(room.roomId, e.getId()!);
+  const show = (e: MatrixEvent) => useUi.getState().openRoom(room.roomId, wholeOf(e).getId()!);
   const menu = (e: MatrixEvent) => (ev: React.MouseEvent) => {
     ev.preventDefault();
     openMenu([{ label: "Show in chat", icon: "chat", onSelect: () => show(e) }, { label: "Forward", icon: "forward", onSelect: () => useUi.setState({ forwarding: [e] }) }], { x: ev.clientX, y: ev.clientY });
@@ -41,7 +42,8 @@ export function SharedMedia({ room }: { room: Room }) {
   const page = (id: string) => {
     const t = TABS.find((x) => x.id === id)!;
     // The page next to this one shows what's known already. More is read once it's open.
-    const list = t === tab ? events : read.filter((e) => !e.isRedacted() && isMessageLike(e) && t.test(e));
+    // The newest comes first, and so does the last photo of an album.
+    const list = (t === tab ? events : read.filter((e) => !e.isRedacted() && isMessageLike(e))).flatMap((e) => piecesOf(e).filter(t.test).reverse());
     if (id === "media") return <div className="media-grid">{list.map((e) => <Thumb key={e.getId()} ev={e} onMenu={menu(e)} onOpen={() => useUi.setState({ viewer: { roomId: room.roomId, eventId: e.getId()!, events: [...list].reverse() } })} />)}</div>;
     return (
       <div className="shared-list">

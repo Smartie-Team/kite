@@ -5,12 +5,20 @@
 
 @interface KiteNotifyDelegate : NSObject <UNUserNotificationCenterDelegate>
 @property(nonatomic) void (*opened)(const char *);
+@property(nonatomic) void (*answered)(const char *, const char *, const char *);
 @end
 
 @implementation KiteNotifyDelegate
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center didReceiveNotificationResponse:(UNNotificationResponse *)response withCompletionHandler:(void (^)(void))done {
     NSString *about = response.notification.request.content.userInfo[@"about"];
-    if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier] && [about isKindOfClass:NSString.class]) self.opened(about.UTF8String);
+    NSString *action = response.actionIdentifier;
+    if ([about isKindOfClass:NSString.class]) {
+        if ([action isEqualToString:UNNotificationDefaultActionIdentifier]) self.opened(about.UTF8String);
+        else if ([@[@"reply", @"read"] containsObject:action]) {
+            NSString *text = [response isKindOfClass:UNTextInputNotificationResponse.class] ? ((UNTextInputNotificationResponse *)response).userText : @"";
+            self.answered(action.UTF8String, text.UTF8String, about.UTF8String);
+        }
+    }
     done();
 }
 // Kite only sends one when nobody is looking, although it may still be the app in front.
@@ -24,11 +32,17 @@ static UNUserNotificationCenter *center(void) {
     return [NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"app"] ? UNUserNotificationCenter.currentNotificationCenter : nil;
 }
 
-void kite_notify_start(void (*opened)(const char *)) {
+void kite_notify_start(void (*opened)(const char *), void (*answered)(const char *, const char *, const char *)) {
     static KiteNotifyDelegate *delegate; // The center doesn't keep it.
     delegate = [KiteNotifyDelegate new];
     delegate.opened = opened;
+    delegate.answered = answered;
     center().delegate = delegate;
+    UNNotificationAction *read = [UNNotificationAction actionWithIdentifier:@"read" title:@"Mark as Read" options:UNNotificationActionOptionNone];
+    UNNotificationAction *reply = [UNTextInputNotificationAction actionWithIdentifier:@"reply" title:@"Reply" options:UNNotificationActionOptionNone textInputButtonTitle:@"Send" textInputPlaceholder:@"Message"];
+    [center() setNotificationCategories:[NSSet setWithObjects:
+        [UNNotificationCategory categoryWithIdentifier:@"reply" actions:@[reply, read] intentIdentifiers:@[] options:UNNotificationCategoryOptionNone],
+        [UNNotificationCategory categoryWithIdentifier:@"read" actions:@[read] intentIdentifiers:@[] options:UNNotificationCategoryOptionNone], nil]];
 }
 
 int kite_notify_permission(bool ask) {
@@ -48,12 +62,13 @@ int kite_notify_permission(bool ask) {
     return status == UNAuthorizationStatusNotDetermined ? 0 : status == UNAuthorizationStatusDenied ? 2 : 1;
 }
 
-void kite_notify_show(const char *title, const char *body, const char *room, const char *about) {
+void kite_notify_show(const char *title, const char *body, const char *room, const char *about, const char *answer) {
     UNMutableNotificationContent *content = [UNMutableNotificationContent new];
     content.title = @(title);
     content.body = @(body);
     content.threadIdentifier = @(room);
     content.userInfo = @{ @"about": @(about) };
+    content.categoryIdentifier = @(answer);
     [center() addNotificationRequest:[UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil] withCompletionHandler:^(NSError *error) {
         if (error) NSLog(@"Couldn't show a notification: %@", error);
     }];

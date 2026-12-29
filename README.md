@@ -14,7 +14,7 @@
 
 Matrix gives you your own server, open standards and end-to-end encryption. Kite adds an app that's a pleasure to use, with ideas from two others: chats that feel as quick and light as Telegram's, and Zulip's way of keeping many conversations in order. You swipe to reply, hold the mic to talk and pull the keyboard down with a finger, and it all talks to an ordinary Matrix homeserver.
 
-Kite is young, at version 0.1. Its author uses it with a [Tuwunel](https://github.com/matrix-construct/tuwunel) server, and most tests run against Synapse. See [what's missing](#not-built-yet) before you rely on it.
+Kite is young. Its author uses it with a [Tuwunel](https://github.com/matrix-construct/tuwunel) server, and most tests run against Synapse. See [what's missing](#not-built-yet) before you rely on it.
 
 Kite has its own name and artwork and isn't connected to Telegram or Zulip.
 
@@ -30,6 +30,7 @@ Most of Kite is what you'd expect from a messenger. These parts aren't.
 - **AI that stays on the device.** Speech recognition runs on all three platforms. On iPhone and Mac a small language model suggests names for threads. Nothing you say or write leaves the device for either.
 - **Moving messages.** Take messages, and the replies in their threads, to another chat or thread. Matrix can't do that, so Kite sends copies that say who wrote them and deletes the originals.
 - **Push that tells nobody anything.** Apple and the push server only get an event id. The iPhone fetches the message, decrypts it and fills in the words.
+- **Answers without opening it.** Reply to a notification on the iPhone or the Mac, or mark the message as read there. A reply that can't go out is kept and never sent twice.
 - **It comes back by itself.** iOS sometimes closes a web app's databases behind its back. Kite opens them again while you go on reading. If that fails, it saves what you were typing and starts again in the same chat, in about a third of a second.
 
 [How it works](docs/HOW-IT-WORKS.md) explains the engineering, and [What Kite adds to Matrix](docs/MATRIX.md) lists every custom field with what other apps make of it.
@@ -39,7 +40,7 @@ Most of Kite is what you'd expect from a messenger. These parts aren't.
 ## Everything else
 
 - **Messages.** Replies, edits, reactions, forwards, pins, formatting, spoilers, mentions, polls, drafts that follow you to your other devices, scheduled messages, search and read receipts.
-- **Media.** Photos, albums, an editor to cut, turn and draw on a photo, video, files, voice messages, round video messages, stickers, custom emoji, saved GIFs, and fixed or live location.
+- **Media.** Photos, albums as one message like in Element X, sharing from other iPhone apps, an editor to cut, turn and draw on a photo, video, files, voice messages, round video messages, stickers, custom emoji, saved GIFs, and fixed or live location.
 - **Chats.** Direct chats, groups, channels, spaces shown as folder tabs, your own folders, both in the order you drag them into, archive, pinning, notifications for all messages, only mentions or nothing, Saved Messages, and a preview that doesn't mark anything as read.
 - **Group admin.** Roles, permissions, bans, invite links and auto-delete.
 - **Calls.** One-to-one voice and video, group calls and screen sharing. With LiveKit on the homeserver, direct calls ring the way Element's do. Otherwise they go from device to device.
@@ -76,6 +77,7 @@ Before you give Kite to anyone else:
 - **Names and addresses** are in `src/config.ts`. Replace the homepage and the app ID. The app ID also appears in the iOS and Tauri projects.
 - **The source.** If you change Kite, set `VITE_SOURCE_URL` to your repository. The About page then links to it, as the licence asks.
 - **Sign-in.** `URL_SCHEME` must be the homepage's host in reverse, or Tuwunel refuses to sign the apps in. Change `VITE_HOMEPAGE`, `URL_SCHEME`, `Info.plist` and `tauri.conf.json` together. A test checks this.
+- **Sharing on the iPhone** needs an app group, `group.` followed by the app ID. It's in `App.entitlements` and `Share.entitlements`, and Xcode registers it with your team.
 - **iPhone push** needs your own [Sygnal](https://github.com/matrix-org/sygnal) server with an APNs key. [deploy/push](deploy/push/README.md) has the setup. Without it, the iPhone app only notifies while it's running.
 - **iPhone calls** use CallKit, which simulators don't have. Test them on a real iPhone. Apple doesn't allow CallKit in the App Store in mainland China.
 - **Group calls** need a homeserver with LiveKit. `dev/docker-compose.yml` shows a working setup.
@@ -99,7 +101,7 @@ Stories, bots with mini apps and payments aren't planned.
 | `src/ui` | Shared controls and motion |
 | `src/speech`, `src/suggest` | Speech to text, and names for threads |
 | `src/platform` | The only place that knows whether it's the web, an iPhone or a Mac |
-| `ios`, `src-tauri` | Native shells, with Capacitor and Tauri |
+| `ios`, `src-tauri` | Native shells, with Capacitor and Tauri. `ios/App/Notify` fills in notifications, `ios/App/Share` is Kite in the share sheet |
 | `native/model` | The language model, shared by both shells |
 | `native/mac` | Notifications on the Mac |
 | `e2e`, `tests` | Tests in real browsers, and unit tests |

@@ -8,6 +8,7 @@ import { KEYS } from "@/config";
 import { useClient } from "@/matrix/client";
 import { onDevicesChanged, useCryptoStore } from "@/matrix/crypto";
 import { callSummary, captionOf, isBeaconStart, isCallEvent, isEdited, isPollStart, isRoundVideo, memberName, replyTargetId, sendState, spokenWords, summarize, truncate, type SendState } from "@/matrix/events";
+import { isGallery, piecesOf } from "@/matrix/gallery";
 import { sourceOf, thumbOf, useMedia } from "@/matrix/media";
 import { toggleReaction } from "@/matrix/messages";
 import { useThreadMarks } from "@/matrix/threadMarks";
@@ -155,8 +156,9 @@ function Shield({ ev }: { ev: MatrixEvent }) {
 const Warning = ({ text }: { text: string }) => <button type="button" className="shield" title={text} aria-label={text} onClick={(e) => (e.stopPropagation(), toast(text))}><Icon name="shield" size={14} /></button>;
 
 export function QuoteBlock({ ev, room, onClick }: { ev: MatrixEvent | undefined; room: Room; onClick?: () => void }) {
-  const c = ev?.getContent();
-  const thumb = c && isInlineMedia(ev!) ? (thumbOf(c.info) ?? (c.msgtype === "m.image" ? sourceOf(c) : null)) : null;
+  const first = ev && piecesOf(ev)[0]!;
+  const f = first?.getContent();
+  const thumb = f && isInlineMedia(first!) ? (thumbOf(f.info) ?? (f.msgtype === "m.image" ? sourceOf(f) : null)) : null;
   const media = useMedia(thumb, { thumb: thumb?.mxc ? { w: 96, h: 96, crop: true } : undefined, mimetype: "image/jpeg" });
   return (
     <button type="button" className="quote" data-color={ev ? colorIndex(ev.getSender()!) : 0} onClick={(e) => (e.stopPropagation(), onClick?.())}>
@@ -334,20 +336,25 @@ function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageConte
     );
   }
 
-  const inlineMedia = isInlineMedia(ev);
+  // Photos come one by one or several in one message.
+  const pieces = album.flatMap(piecesOf);
+  const tiles = pieces.filter(isInlineMedia);
+  const inlineMedia = tiles.length > 0;
+  const gallery = isGallery(c);
   const caption = captionOf(album.at(-1)!.getContent());
   const location = c.msgtype === "m.location";
-  const mediaOnly = (inlineMedia && !caption) || location;
+  const mediaOnly = (inlineMedia && !caption && pieces.length === tiles.length) || location;
   let body;
   let text = false;
   if (ev.isDecryptionFailure() || type === EventType.RoomMessageEncrypted) body = <Undecryptable ev={ev} />;
   else if (isCallEvent(ev)) body = <CallBody ev={ev} room={room} />;
   else if (isPollStart(ev)) body = <PollBody ev={ev} room={room} />;
   else if (isBeaconStart(ev)) body = <BeaconBody ev={ev} room={room} />;
-  else if (inlineMedia) {
+  else if (inlineMedia || (gallery && pieces[0] !== ev)) {
     body = (
       <>
-        {album.length > 1 ? <Album events={album} onOpen={(e) => openViewer(room, e, ctx.threadId)} /> : <MediaTile ev={ev} onOpen={() => openViewer(room, ev, ctx.threadId)} />}
+        {tiles.length > 1 ? <Album events={tiles} onOpen={(e) => openViewer(room, e, ctx.threadId)} /> : tiles.map((e) => <MediaTile key={e.getId()} ev={e} onOpen={() => openViewer(room, e, ctx.threadId)} />)}
+        {gallery && pieces.length > tiles.length && <div className="gallery-files">{pieces.filter((e) => !tiles.includes(e)).map((e) => e.getContent().msgtype === "m.audio" ? <AudioBody key={e.getId()} ev={e} /> : <FileBody key={e.getId()} ev={e} />)}</div>}
         {caption && <div className="caption"><CaptionText ev={album.at(-1)!} /></div>}
       </>
     );
@@ -361,7 +368,7 @@ function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageConte
   const metaWidth = 14 + timeOf(ev.getTs()).length * 6.4 + (isEdited(ev) ? 38 : 0) + (own ? 20 : 0);
   const style: Record<string, string | number> = {
     "--meta-w": `${metaWidth}px`,
-    ...(inlineMedia && album.length === 1 ? { width: mediaBox(c.info).width, "--media-h": `${mediaBox(c.info).height}px` } : inlineMedia ? { width: 420 } : {}),
+    ...(tiles.length === 1 ? { width: mediaBox(tiles[0]!.getContent().info).width, "--media-h": `${mediaBox(tiles[0]!.getContent().info).height}px` } : inlineMedia ? { width: 420 } : {}),
   };
   const moved = movedFrom(c);
   const header = showName || forwarded || moved || reply;

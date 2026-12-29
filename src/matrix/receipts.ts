@@ -8,7 +8,7 @@ import { ClientEvent, Method, NotificationCountType, SyncState, type MatrixClien
 import { upToDate } from "./client";
 import { unreadAfter } from "./rooms";
 
-interface Waiting { roomId: string; threadId: string; eventId: string; type: ReceiptType }
+export interface Waiting { roomId: string; threadId: string; eventId: string; type: ReceiptType }
 export const receiptsKey = (userId: string) => `kite.receipts.${userId}`;
 const read = (key: string): Waiting[] => {
   try {
@@ -44,6 +44,15 @@ export async function sendReceipt(client: MatrixClient, room: Room, ev: MatrixEv
     throw e;
   });
 }
+/** For a message this device doesn't have, as when a notification was answered right after a start. */
+export async function sendReceiptFor(client: MatrixClient, w: Waiting): Promise<void> {
+  const key = receiptsKey(client.getSafeUserId());
+  write(key, [...read(key).filter((x) => !same(x, w)), w]);
+  if (await post(client, w)) write(key, read(key).filter((x) => !(same(x, w) && x.eventId === w.eventId)));
+}
+/** True once there is nothing left to do about it. */
+const post = (client: MatrixClient, w: Waiting) =>
+  client.http.authedRequest(Method.Post, `/rooms/${encodeURIComponent(w.roomId)}/receipt/${encodeURIComponent(w.type)}/${encodeURIComponent(w.eventId)}`, undefined, { thread_id: w.threadId }).then(() => true, refused);
 function lower(room: Room, threadId: string): void {
   const thread = threadId === "main" ? undefined : threadId;
   const left = unreadAfter(room, thread);
@@ -63,9 +72,7 @@ export function watchReceipts(client: MatrixClient): () => void {
     busy = true;
     try {
       for (const w of read(key)) {
-        const path = `/rooms/${encodeURIComponent(w.roomId)}/receipt/${encodeURIComponent(w.type)}/${encodeURIComponent(w.eventId)}`;
-        const ok = await client.http.authedRequest(Method.Post, path, undefined, { thread_id: w.threadId }).then(() => true, refused);
-        if (!ok) return;
+        if (!(await post(client, w))) return;
         write(key, read(key).filter((x) => !(same(x, w) && x.eventId === w.eventId)));
       }
     } finally {

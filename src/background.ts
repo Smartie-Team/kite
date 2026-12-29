@@ -2,6 +2,7 @@
  * What happens while nobody looks. iPhones freeze apps that were left and later throw them away, so Kite uses the time
  * it gets, stays small, and remembers where you were in case it has to start again. The native half: Background.swift.
  */
+import { carryOut } from "./matrix/answers";
 import { clearReadNotifications } from "./matrix/notify";
 import { savePushText } from "./matrix/pushText";
 import { ClientEvent, SyncState } from "matrix-js-sdk";
@@ -114,6 +115,12 @@ async function pushed(left?: number): Promise<void> {
   await catchUp();
   if (userId) await countArrived(userId, left);
 }
+/** Someone replied on a notification, or marked it as read there. iOS may have started Kite only for this. */
+async function answer(): Promise<void> {
+  const until = Date.now() + 20_000;
+  while (useClientStore.getState().phase !== "ready" && Date.now() < until) await wait(100);
+  await carryOut();
+}
 /** iOS allows about 30 seconds after the app is left. Until then messages keep coming, and what's being sent gets sent. */
 async function leave(): Promise<void> {
   savePlace();
@@ -126,4 +133,4 @@ async function leave(): Promise<void> {
     if (!freed && Date.now() > until - 15_000) freed = (free(), true);
   }
 }
-if (platform === "ios" || isTouch) Object.assign(window, { kiteBackground: { catchUp, leave, free, pushed, networkChanged } });
+if (platform === "ios" || isTouch) Object.assign(window, { kiteBackground: { catchUp, leave, free, pushed, networkChanged, answer } });

@@ -13,6 +13,8 @@ import { pushTag } from "./session";
  */
 const INFO = "kite.push";
 const KEYS = "kite.keys.";
+/** What was done on notifications and isn't carried out yet, see Answers.swift. */
+const ANSWERS = "kite.answers";
 /** Everyone in a chat writes with their own key, and gets a new one every hundred messages or every week. */
 const PER_ROOM = 60;
 
@@ -51,9 +53,9 @@ export function watchPushText(client: MatrixClient, baseUrl: string): () => void
 
   const writeInfo = async () => {
     const { notifyPreview, notifySound, badgeIncludeMuted } = useSettings.getState();
-    const chats = Object.fromEntries([...useChats.getState().chats.values()].filter((c) => c.kind !== "space").map((c) => [c.roomId, { name: c.name, direct: !!c.peerId, encrypted: !!client.getRoom(c.roomId)?.hasEncryptionStateEvent() }]));
+    const chats = Object.fromEntries([...useChats.getState().chats.values()].filter((c) => c.kind !== "space").map((c) => [c.roomId, { name: c.name, direct: !!c.peerId, encrypted: !!client.getRoom(c.roomId)?.hasEncryptionStateEvent(), ...(client.getRoom(c.roomId)?.maySendMessage() === false ? { readOnly: true } : {}) }]));
     // Closing Kite locks it, so with a passcode the words stay hidden.
-    const info = JSON.stringify({ userId: client.getUserId(), tag: pushTag(client.getSafeUserId()), baseUrl, preview: notifyPreview && !useLock.getState().on, sound: notifySound, uncounted: onlyKiteCounts(useChats.getState().chats.values(), badgeIncludeMuted), chats });
+    const info = JSON.stringify({ userId: client.getUserId(), tag: pushTag(client.getSafeUserId()), baseUrl, preview: notifyPreview && !useLock.getState().on, answers: !useLock.getState().on, sound: notifySound, uncounted: onlyKiteCounts(useChats.getState().chats.values(), badgeIncludeMuted), chats });
     if (info === lastInfo) return;
     await secureStore.set(INFO, info);
     lastInfo = info;
@@ -122,6 +124,7 @@ export async function forgetPushText(): Promise<void> {
   stopNow();
   await flushing;
   await secureStore.remove(INFO);
+  await secureStore.remove(ANSWERS);
   await secureStore.removeAll(KEYS);
   await systemCalls.forget();
 }

@@ -13,7 +13,8 @@ import {
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { MAP_STYLE_DARK, MAP_STYLE_LIGHT } from "@/config";
 import { useClient } from "@/matrix/client";
-import { captionOf, currentContent, fileNameOf, isRoundVideo, isVoice, memberName, spokenWords, stripReplyFallback } from "@/matrix/events";
+import { captionOf, currentContent, fileNameOf, isRoundVideo, isVoice, memberName, peopleIn, spokenWords, stripReplyFallback } from "@/matrix/events";
+import { piecesOf, wholeOf } from "@/matrix/gallery";
 import { firstUrl, jumboEmojiCount, renderBody } from "@/matrix/format";
 import { linkFacts, mayPreview } from "@/matrix/linkPreview";
 import { downloadBlob, sourceOf, thumbOf, useMedia, type MediaSource } from "@/matrix/media";
@@ -98,7 +99,7 @@ export const RichText = memo(function RichText({ html, className = "" }: { html:
 export function TextBody({ ev, room }: { ev: MatrixEvent; room: Room }) {
   const c = currentContent(ev);
   const edited = ev.replacingEventId();
-  const html = useMemo(() => renderBody(c, stripReplyFallback), [ev, edited, c.body]);
+  const html = useMemo(() => renderBody(c, stripReplyFallback, peopleIn(room, c)), [ev, edited, c.body]);
   const emote = c.msgtype === "m.emote";
   return <RichText html={emote ? `<em>${renderBody({ body: memberName(room, ev.getSender()) }, (s) => s)}</em> ${html}` : html} />;
 }
@@ -189,7 +190,9 @@ export function MediaTile({ ev, onOpen, fill }: { ev: MatrixEvent; onOpen: () =>
 /** An album is laid out in rows of up to three, like Telegram's photo mosaics. */
 export function albumRows<T>(all: T[]): T[][] {
   const n = all.length;
-  const pattern = n === 1 ? [1] : n === 2 ? [2] : n === 3 ? [1, 2] : n === 4 ? [2, 2] : n === 5 ? [2, 3] : n === 6 ? [3, 3] : n === 7 ? [2, 2, 3] : n === 8 ? [2, 3, 3] : n === 9 ? [3, 3, 3] : [2, 2, 3, 3];
+  // Rows of two come first, and no photo is left alone at the end.
+  const pairs = n === 1 || n === 3 ? 0 : n % 3 === 1 ? 2 : n % 3 === 2 ? 1 : 0;
+  const pattern = n === 1 ? [1] : n === 3 ? [1, 2] : [...Array<number>(pairs).fill(2), ...Array<number>((n - pairs * 2) / 3).fill(3)];
   let i = 0;
   return pattern.map((size) => all.slice(i, (i += size)));
 }
@@ -512,7 +515,7 @@ export function LocationBody({ ev }: { ev: MatrixEvent }) {
 
 /** Opens a photo with the others around it: those of the chat, or those of the thread with the album it's about. */
 export function openViewer(room: Room, ev: MatrixEvent, threadId: string | null): void {
-  const id = ev.getId()!;
+  const id = wholeOf(ev).getId()!;
   let events = room.getUnfilteredTimelineSet().getTimelineForEvent(id)?.getEvents() ?? [];
   if (threadId) {
     const set = room.getThread(threadId)?.timelineSet;
@@ -521,8 +524,8 @@ export function openViewer(room: Room, ev: MatrixEvent, threadId: string | null)
     const replies = (set?.getTimelineForEvent(id) ?? set?.getLiveTimeline())?.getEvents() ?? [];
     events = [...(about.length ? about : root ? [root] : []), ...replies.filter((e) => e.getId() !== threadId)];
   }
-  const media = events.filter((e) => !e.isRedacted() && ["m.image", "m.video"].includes(String(e.getContent().msgtype)) && !isRoundVideo(e.getContent()));
-  useUi.setState({ viewer: { roomId: room.roomId, eventId: id, events: media.some((e) => e.getId() === id) ? media : [ev] } });
+  const media = events.flatMap(piecesOf).filter((e) => !e.isRedacted() && ["m.image", "m.video"].includes(String(e.getContent().msgtype)) && !isRoundVideo(e.getContent()));
+  useUi.setState({ viewer: { roomId: room.roomId, eventId: ev.getId()!, events: media.some((e) => e.getId() === ev.getId()) ? media : [ev] } });
 }
 export const isInlineMedia = (ev: MatrixEvent) => {
   const c = ev.getContent();

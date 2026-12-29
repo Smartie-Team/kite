@@ -21,6 +21,7 @@ enum MessageText {
         default: return nil
         }
         switch content["msgtype"] as? String {
+        case "dm.filament.gallery", "m.gallery": return words(content).map { "🖼 \($0)" } ?? gallery(content)
         case "m.image": return caption.map { "🖼 \($0)" } ?? (info?["mimetype"] as? String == "image/gif" ? "GIF" : "🖼 Photo")
         case "m.video" where content["app.kite.round_video"] as? Bool == true: return "🎥 Video message"
         case "m.video": return caption.map { "📹 \($0)" } ?? "📹 Video"
@@ -37,6 +38,18 @@ enum MessageText {
     private static func text(of value: Any?) -> String? {
         guard let value = value as? [String: Any] else { return nil }
         return value["org.matrix.msc1767.text"] as? String ?? value["body"] as? String ?? (value["m.text"] as? [[String: Any]])?.first?["body"] as? String
+    }
+
+    /// The same as `galleryName` in src/matrix/gallery.ts.
+    private static func gallery(_ content: [String: Any]) -> String {
+        let known: Set = ["m.image", "m.video", "m.audio", "m.file"]
+        let kinds = ((content["itemtypes"] as? [Any]) ?? []).prefix(100).compactMap { ($0 as? [String: Any])?["itemtype"] as? String }.filter(known.contains)
+        let n = kinds.count, s = n == 1 ? "" : "s"
+        if n == 0 { return "🖼 Album" }
+        if kinds.allSatisfy({ $0 == "m.image" }) { return "🖼 \(n) photo\(s)" }
+        if kinds.allSatisfy({ $0 == "m.video" }) { return "📹 \(n) video\(s)" }
+        if kinds.allSatisfy({ $0 == "m.image" || $0 == "m.video" }) { return "🖼 \(n) photos and videos" }
+        return "📎 \(n) file\(s)"
     }
 
     private static func words(_ content: [String: Any]) -> String? {
@@ -56,6 +69,8 @@ enum MessageText {
         var s = replace(#"<mx-reply>.*?</mx-reply>"#, in: html) { _ in "" }
         s = replace(#"<span[^>]*data-mx-spoiler[^>]*>(.*?)</span>"#, in: s) { cover(replace("<[^>]*>", in: $0[1]) { _ in "" }) }
         s = replace(#"<img[^>]*?alt="([^"]*)"[^>]*>"#, in: s) { $0[1] }
+        // Mentions come with or without the sign, depending on the app. People see them with.
+        s = replace(##"<a\s[^>]*href="(?:https://matrix\.to/#/(?:@|%40)|matrix:u(?:ser)?/)[^"]*"[^>]*>(?!@)"##, in: s) { _ in "@" }
         s = replace(#"\s*<li[^>]*>\s*"#, in: s) { _ in "\n• " }
         s = replace(#"<br\s*/?>|</(p|div|ul|ol|pre|blockquote|h[1-6]|tr)>\s*"#, in: s) { _ in "\n" }
         s = replace("<[^>]*>", in: s) { _ in "" }

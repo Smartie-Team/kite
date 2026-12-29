@@ -1,5 +1,6 @@
 import { watchReceipts } from "./matrix/receipts";
 import { forgetPlace, restorePlace, watchPlace } from "./background";
+import { carryOut } from "./matrix/answers";
 import { completeBrowserLogin, authErrorMessage } from "./matrix/auth";
 import { answerFromPush, watchCalls } from "./matrix/calls";
 import { pokeSync, startSession, useClientStore } from "./matrix/client";
@@ -8,7 +9,8 @@ import { trimMediaCache } from "./matrix/media";
 import { watchNotifications, watchPresence } from "./matrix/notify";
 import { watchPushText } from "./matrix/pushText";
 import "./matrix/looseRelations";
-import { parseMatrixLink, watchChats } from "./matrix/rooms";
+import { parseMatrixLink } from "./matrix/links";
+import { watchChats } from "./matrix/rooms";
 import { watchArchive } from "./matrix/archive";
 import { keepHistory } from "@/matrix/offline";
 import { watchThreads } from "./matrix/threads";
@@ -19,7 +21,8 @@ import { watchUnsent } from "./matrix/unsent";
 import { activeAccount, listAccounts, setActiveAccount } from "./matrix/session";
 import { moveSavedGifs } from "./matrix/stickers";
 import { openLink, openNotified } from "./features/chat/navigate";
-import { forgetOldWatches, onMenuCommand, onNativeOpen, platform, type Notified } from "./platform";
+import { openShared } from "./features/compose/ForwardDialog";
+import { answers, forgetOldWatches, onMenuCommand, onNativeOpen, onReturn, platform, type Notified } from "./platform";
 import { openDrafts } from "./drafts";
 import { reload } from "./sealed";
 import { loadCodes, noteLast, stayOpenFor, useLocked, want } from "./lock";
@@ -94,11 +97,14 @@ function openPending(): void {
   openLink(url);
 }
 const openWhenReady = (url: string) => {
-  if (!parseMatrixLink(url)) return;
+  // The share sheet opens Kite with an address of its own, which says no more than that.
+  if (!parseMatrixLink(url)) return void openShared();
   pendingLink = url;
   openPending();
 };
-useLocked.subscribe(openPending);
+/** Both wait for an open account and an unlocked Kite, and look for themselves whether that's so. */
+const seeWhatCame = () => (void openShared(), void carryOut());
+useLocked.subscribe(() => (openPending(), seeWhatCame()));
 
 let cleanups: (() => void)[] = [];
 useClientStore.subscribe((s, prev) => {
@@ -115,6 +121,7 @@ useClientStore.subscribe((s, prev) => {
     if (about) open(about);
     else restorePlace();
     openPending();
+    seeWhatCame();
   }
   if (prev.phase === "ready" && s.phase !== "ready") {
     cleanups.forEach((f) => f());
@@ -132,6 +139,8 @@ export async function boot(): Promise<void> {
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && pokeSync());
   void onNativeOpen({ room: openFromPush, url: openWhenReady });
   void onMenuCommand(runCommand);
+  void answers.onNew(() => void carryOut());
+  onReturn(seeWhatCame);
   forgetOldWatches();
 
   if (platform === "web") {

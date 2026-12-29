@@ -8,6 +8,7 @@ async function withModel(page: Page, status: "absent" | "ready") {
     const asked: { prompts: string[]; grammar: string }[] = [];
     Object.assign(window, { asked, model });
     const answer = (cmd: string, args: any): unknown => {
+      if (cmd === "notify_answers") return [];
       if (cmd === "languages") return ["uk-UA", "en-US"];
       if (cmd === "secure_get") return localStorage.getItem(`t:${args.key}`);
       if (cmd === "secure_set") return void localStorage.setItem(`t:${args.key}`, args.value);

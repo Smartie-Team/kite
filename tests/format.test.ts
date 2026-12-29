@@ -26,6 +26,34 @@ describe("renderBody", () => {
   it("drops the reply fallback", () => expect(renderBody({ body: "x", format: "org.matrix.custom.html", formatted_body: "<mx-reply>old</mx-reply>new" }, (s) => s)).toBe("new"));
 });
 
+describe("mentions", () => {
+  const people = { nameOf: (id: string) => (id === "@ida:hs" ? "Ida" : id === "@ida2:hs" ? "Ida Berg" : "Bo & co"), mentioned: ["@ida:hs", "@ida2:hs"], everyone: false };
+  const draw = (content: object, p = people) => {
+    const el = document.createElement("div");
+    el.innerHTML = renderBody(content, (s) => s, p);
+    return { text: el.textContent, who: [...el.querySelectorAll<HTMLElement>(".mention")].map((m) => `${m.dataset.user ?? "all"} ${m.textContent}`) };
+  };
+  const html = (formatted_body: string) => ({ body: "x", format: "org.matrix.custom.html", formatted_body });
+  it.each([
+    ["Kite and Element on the web", html('hi <a href="https://matrix.to/#/%40ida%3Ahs">Ida</a>, ok')],
+    ["Element X", html('hi <a href="https://matrix.to/#/@ida:hs">@Ida</a>, ok')],
+    ["the whole address as a link", html('hi <a href="https://matrix.to/#/@ida:hs">@ida:hs</a>, ok')],
+    ["the whole address in plain text", { body: "hi @ida:hs, ok" }],
+    ["only words", { body: "hi @Ida, ok" }],
+  ])("looks the same from %s", (_from, content) => expect(draw(content)).toEqual({ text: "hi @Ida, ok", who: ["@ida:hs @Ida"] }));
+  it("takes the longer of two names", () => expect(draw({ body: "@Ida Berg and @Ida" }).who).toEqual(["@ida2:hs @Ida Berg", "@ida:hs @Ida"]));
+  it("leaves other words and code alone", () => {
+    expect(draw({ body: "me@Ida @Idaho" }).who).toEqual([]);
+    expect(draw(html("<code>@Ida</code>")).who).toEqual([]);
+    expect(draw({ body: "@Ida" }, { ...people, mentioned: [] }).who).toEqual([]);
+  });
+  it("marks a mention of everyone only if it is one", () => {
+    expect(draw({ body: "@room lunch" }).who).toEqual([]);
+    expect(draw({ body: "@room lunch" }, { ...people, everyone: true }).who).toEqual(["all @room"]);
+  });
+  it("shows names as text", () => expect(draw(html('<a href="https://matrix.to/#/@bo:hs">Bo</a>')).text).toBe("@Bo & co"));
+});
+
 describe("formatMessage", () => {
   it("sends plain text without HTML", () => expect(formatMessage("hello there").html).toBeUndefined());
   it("turns markdown into HTML", () => expect(formatMessage("**hi**").html).toContain("<strong>hi</strong>"));

@@ -46,6 +46,8 @@ export interface Settings {
   autoDownloadPhotos: boolean;
   autoDownloadVideos: boolean;
   autoplayGifs: boolean;
+  /** Send several photos as one message. */
+  albums: boolean;
   cacheLimitMb: number;
 
   /** Write out voice messages while recording them. */
@@ -91,6 +93,7 @@ export const DEFAULTS: Settings = {
   autoDownloadPhotos: true,
   autoDownloadVideos: false,
   autoplayGifs: true,
+  albums: true,
   cacheLimitMb: 1024,
   liveText: true,
   voiceSend: "both",

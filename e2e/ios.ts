@@ -20,7 +20,12 @@ export async function asIphone(page: Page, { access = "all", photos = 5000, came
   await page.addInitScript(({ access, photos, camera, face }) => {
     const asked: [string, Record<string, unknown>][] = [];
     const listeners: Record<string, ((data: unknown) => void)[]> = {};
-    const phone = { access, photos, camera, face };
+    const phone = {
+      access, photos, camera, face,
+      /** Done on notifications while the page may not have been there. */
+      answers: JSON.parse((location.protocol.startsWith("http") && localStorage.getItem("phone.answers")) || "[]") as { id: string }[],
+      shared: {} as object,
+    };
     const item = (i: number) => ({ id: `p-${i}/L0/001`, video: i % 5 === 4, seconds: 12, w: i % 2 ? 3000 : 4000, h: i % 2 ? 4000 : 3000 });
     const picture = (n: number) => {
       const c = Object.assign(document.createElement("canvas"), { width: 400, height: 300 });
@@ -48,6 +53,12 @@ export async function asIphone(page: Page, { access = "all", photos = 5000, came
       photoExport: ({ id }) => ({ path: picture(parseInt(id.slice(2), 10)), name: `IMG_${parseInt(id.slice(2), 10)}.jpg`, type: "image/jpeg" }),
       pickFiles: () => ({ files: [] }),
       cameraAccess: () => ({ allowed: phone.camera }),
+      answers: () => ({ answers: phone.answers }),
+      answered: ({ id }) => {
+        phone.answers = phone.answers.filter((a) => a.id !== id);
+        localStorage.setItem("phone.answers", JSON.stringify(phone.answers));
+      },
+      takeShared: () => [phone.shared, (phone.shared = {})][0],
     };
     const names = [...Object.keys(methods), "haptic", "sound", "ready", "appearance", "fieldHeight", "clearNotifications", "photoChooseMore", "systemSettings", "callStart", "callUpdate", "callEnd", "callsForget"];
     // The other plugins only have to be there.

@@ -3,6 +3,8 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useSt
 import { flushSync } from "react-dom";
 import { getClient, useClient } from "@/matrix/client";
 import { captionOf, memberName, plainBody, summarize, truncate } from "@/matrix/events";
+import { isGallery } from "@/matrix/gallery";
+import { parseMatrixLink } from "@/matrix/links";
 import type { CustomEmoji, Mention } from "@/matrix/format";
 import { useRoomTick } from "@/matrix/hub";
 import { canSchedule, editMessage, scheduleText, sendAttachments, sendSticker, sendText, type Attachment } from "@/matrix/messages";
@@ -104,9 +106,10 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
     if (editing) {
       beforeEdit.current ??= text;
       const c = editing.getContent();
-      const isMedia = !!c.url || !!c.file;
-      setText(isMedia ? (captionOf(c) ?? "") : plainEditable(c));
-      setMentions(mentionsIn(c, room));
+      const isMedia = !!c.url || !!c.file || isGallery(c);
+      const nameOf = (id: string) => memberName(room, id);
+      setText(isMedia && !captionOf(c) ? "" : plainEditable(c, nameOf));
+      setMentions(peopleInText(c).map((userId) => ({ userId, name: nameOf(userId) })));
       requestAnimationFrame(() => {
         input.current?.focus();
         input.current?.setSelectionRange(1e6, 1e6);
@@ -272,7 +275,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
     const value = text;
     if (editing) {
       const ev = editing;
-      const isMedia = !!ev.getContent().url || !!ev.getContent().file;
+      const isMedia = !!ev.getContent().url || !!ev.getContent().file || isGallery(ev.getContent());
       if (!value.trim() && !isMedia) return;
       clearContext();
       return attempt(() => editMessage(ev, value, mentions, customEmoji));
@@ -587,7 +590,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
 }
 
 /** Turns stored HTML back into the markdown the user typed, near enough to edit. */
-export function plainEditable(c: Record<string, any>): string {
+export function plainEditable(c: Record<string, any>, nameOf?: (userId: string) => string): string {
   if (typeof c.formatted_body !== "string") return plainBodyRaw(c);
   const tpl = document.createElement("template");
   tpl.innerHTML = c.formatted_body.replace(/<mx-reply>[\s\S]*?<\/mx-reply>/gi, "");
@@ -612,7 +615,8 @@ export function plainEditable(c: Record<string, any>): string {
       case "A": {
         const href = n.getAttribute("href") ?? "";
         const label = inner();
-        if (href.startsWith("https://matrix.to/#/@") || href.startsWith("https://matrix.to/#/%40")) return `@${label.replace(/^@/, "")}`;
+        const link = parseMatrixLink(href);
+        if (link?.type === "user") return `@${nameOf?.(link.userId) ?? label.replace(/^@/, "")}`;
         return href === label ? href : `[${label}](${href})`;
       }
       case "SPAN": return n.hasAttribute("data-mx-spoiler") ? `||${inner()}||` : inner();
@@ -623,7 +627,11 @@ export function plainEditable(c: Record<string, any>): string {
 }
 const plainBodyRaw = (c: Record<string, any>) => (typeof c.body === "string" ? c.body : plainBody(c));
 
-function mentionsIn(c: Record<string, any>, room: Room): Mention[] {
-  const ids = (c["m.mentions"]?.user_ids ?? []) as string[];
-  return ids.map((userId) => ({ userId, name: memberName(room, userId) }));
+/** Who a message mentions, by its list or by its links. */
+function peopleInText(c: Record<string, any>): string[] {
+  const listed = c["m.mentions"]?.user_ids as unknown;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = typeof c.formatted_body === "string" ? c.formatted_body : "";
+  const linked = [...tpl.content.querySelectorAll("a")].map((a) => parseMatrixLink(a.getAttribute("href") ?? "")).flatMap((l) => (l?.type === "user" ? [l.userId] : []));
+  return [...new Set([...(Array.isArray(listed) ? listed.filter((id): id is string => typeof id === "string") : []), ...linked])];
 }

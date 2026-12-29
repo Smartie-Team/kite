@@ -88,7 +88,7 @@ export function ChatList() {
     return { all, invites: [...chats.values()].filter((c) => c.kind === "space" && c.membership === "invite"), archived: all.filter((c) => c.archived) };
   }, [chats, order]);
   const strip = useRef<HTMLDivElement>(null);
-  const title = connection === "online" ? "Chats" : connection === "offline" ? "Waiting for network…" : connection === "updating" ? "Updating…" : "Connecting…";
+  const title = connection === "online" ? "Chats" : connection === "offline" ? "Waiting for network" : connection === "updating" ? "Updating" : "Connecting";
   const cancel = () => (setQuery(""), setSearching(false), input.current?.blur());
 
   return (
@@ -97,7 +97,7 @@ export function ChatList() {
         <header className="list-header" data-tauri-drag-region><IconButton icon="back" label="Back to chats" size={28} onClick={() => useUi.setState({ folderId: "all" })} /><h1>Archived chats</h1></header>
       ) : (
         <header className="list-header" data-tauri-drag-region data-searching={searching || undefined}>
-          <h1 aria-live="polite">{title}</h1>
+          <h1 aria-live="polite"><span key={title} className="list-title">{title}{connection !== "online" && <span className="list-dots" aria-hidden><i>.</i><i>.</i><i>.</i></span>}</span></h1>
           <IconButton icon="compose" label={`New message (${modKey}N)`} onClick={compose} />
           <div className="list-search">
             <SearchField inputRef={input} value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder="Search" onKeyDown={(e) => {

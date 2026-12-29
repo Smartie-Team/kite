@@ -34,6 +34,7 @@ test("a message with nonsense in it doesn't break the app", async ({ browser }) 
     [{ msgtype: "m.audio", body: "a.ogg", url: "mxc://localhost/x", info: {}, "org.matrix.msc3245.voice": {} }, ["info", "org.matrix.msc1767.audio", "filename", "url", "file"]],
     [{ msgtype: "m.image", body: "a.png", url: "mxc://localhost/x", info: { w: 10, h: 10 } }, ["info", "filename", "url", "file", "body"]],
     [{ msgtype: "m.file", body: "a.txt", url: "mxc://localhost/x" }, ["info", "filename"]],
+    [{ msgtype: "dm.filament.gallery", body: "Two", itemtypes: [{ itemtype: "m.image", body: "a.png", url: "mxc://localhost/x" }, { itemtype: "m.file", body: "a.txt" }] }, ["itemtypes", "body"]],
     [{ msgtype: "m.location", body: "Here", geo_uri: "geo:1,1" }, ["geo_uri", "org.matrix.msc3488.asset"]],
   ];
   for (const [base, names] of fields) for (const f of names) for (const v of odd) await say({ ...base, [f]: v });
@@ -41,6 +42,8 @@ test("a message with nonsense in it doesn't break the app", async ({ browser }) 
     await say({ ...text, "app.kite.forwarded_from": { name: v, user_id: v } });
     await say({ ...text, "app.kite.moved_from": { name: v, user_id: v, ts: v } });
     await say({ msgtype: "m.audio", body: "a.ogg", url: "mxc://localhost/x", "org.matrix.msc3245.voice": {}, "org.matrix.msc1767.audio": { waveform: v, duration: v } });
+    await say({ msgtype: "m.gallery", body: "One", itemtypes: [v, { itemtype: "m.image", body: v, info: v, url: v, file: v }] });
+    await say({ ...text, "m.mentions": { user_ids: v, room: v } });
     await say({ ...text, format: "org.matrix.custom.html", formatted_body: v });
     await say({ ...text, "m.new_content": v, "m.relates_to": { rel_type: "m.replace", event_id } });
     await say({ "m.relates_to": { rel_type: "m.annotation", event_id, key: v } }, "m.reaction");

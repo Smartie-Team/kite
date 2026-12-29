@@ -1,7 +1,7 @@
 /** Markdown in, safe HTML out. All HTML shown in the app goes through sanitizeHtml. */
 import DOMPurify from "dompurify";
 import { Marked, type TokenizerAndRendererExtension } from "marked";
-import { parseMatrixLink, userLink } from "./rooms";
+import { parseMatrixLink, userLink } from "./links";
 
 const spoiler: TokenizerAndRendererExtension = {
   name: "spoiler",
@@ -185,8 +185,51 @@ export function hidesAddress(text: string, href: string): boolean {
   return address(shown) !== real && address(`https://${shown}`) !== real && address(`http://${shown}`) !== real;
 }
 
+/** How to call people in a message, and who it's for. */
+export interface People {
+  nameOf: (userId: string) => string;
+  mentioned: string[];
+  everyone: boolean;
+}
+/**
+ * Apps write mentions in many ways: a link with the name, the name with the sign, the whole address, or only words
+ * next to a list of people. Here they all look the same, whoever sent them.
+ */
+function drawMentions(html: string, p: People): string {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  for (const a of tpl.content.querySelectorAll<HTMLElement>("a[data-user]")) a.textContent = `@${p.nameOf(a.dataset.user!)}`;
+  const known = new Map(p.mentioned.map((id) => [`@${p.nameOf(id)}`, id]));
+  const words = [...known.keys(), ...(p.everyone ? ["@room"] : [])].filter((w) => w.length > 1).sort((a, b) => b.length - a.length);
+  if (words.length) {
+    const re = new RegExp(`(?<![\\w/@])(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
+    const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest("a, code, pre")) nodes.push(walker.currentNode as Text);
+    for (const n of nodes) {
+      let at = 0;
+      const parts: Node[] = [];
+      for (const m of n.data.matchAll(re)) {
+        const id = known.get(m[0]);
+        const el = document.createElement(id ? "a" : "span");
+        el.className = "mention";
+        el.textContent = m[0];
+        if (id) for (const [k, v] of [["href", userLink(id)], ["data-user", id], ["rel", "noopener noreferrer"], ["target", "_blank"]] as const) el.setAttribute(k, v);
+        parts.push(document.createTextNode(n.data.slice(at, m.index)), el);
+        at = m.index + m[0].length;
+      }
+      if (at) n.replaceWith(...parts, document.createTextNode(n.data.slice(at)));
+    }
+  }
+  return tpl.innerHTML;
+}
+
 /** HTML ready for display, from a message's content. */
-export function renderBody(content: { body?: unknown; format?: unknown; formatted_body?: unknown }, stripReply: (s: string) => string): string {
+export function renderBody(content: { body?: unknown; format?: unknown; formatted_body?: unknown }, stripReply: (s: string) => string, people?: People): string {
+  const html = bodyHtml(content, stripReply);
+  return people ? drawMentions(html, people) : html;
+}
+function bodyHtml(content: { body?: unknown; format?: unknown; formatted_body?: unknown }, stripReply: (s: string) => string): string {
   if (content.format === "org.matrix.custom.html" && typeof content.formatted_body === "string") {
     const withoutReply = content.formatted_body.replace(/<mx-reply>[\s\S]*?<\/mx-reply>/gi, "");
     // Sanitize again after linkify: it writes attributes, and the hook adds link attributes.

@@ -1,7 +1,7 @@
 import { ClientEvent, MatrixEventEvent, RoomEvent, SyncState, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { APP_NAME } from "@/config";
 import { isAppFocused, notifications, onReturn, platform } from "@/platform";
-import { useLocked } from "@/lock";
+import { useLock, useLocked } from "@/lock";
 import { getSettings, useSettings } from "@/settings";
 import { playNotification } from "@/sounds";
 import { openNotified } from "@/features/chat/navigate";
@@ -56,9 +56,12 @@ export function watchNotifications(client: MatrixClient): () => void {
       title: preview ? (chat?.name ?? room.name) : APP_NAME,
       body: preview && chat?.kind === "group" ? `${sender}: ${text}` : text,
       roomId: room.roomId,
+      eventId: id,
       threadId,
+      // With a passcode, whoever picks up the device mustn't write in someone's name.
+      answer: useLock.getState().on ? undefined : room.maySendMessage() ? "reply" : "read",
       sound: settings.notifySound,
-      onClick: () => void openNotified({ roomId: room.roomId, threadId }),
+      onClick: () => void openNotified({ roomId: room.roomId, eventId: id, threadId }),
     });
     if (!catchingUp) return show();
     clearTimeout(missed.get(room.roomId));

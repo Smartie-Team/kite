@@ -13,14 +13,15 @@ vi.mock("@/platform", async (real) => ({
 vi.mock("@/sounds", () => ({ playNotification: p.ding }));
 import { badgeCount, clearReadNotifications, watchNotifications } from "@/matrix/notify";
 import { useChats, type Chat } from "@/matrix/rooms";
-import { useLocked } from "@/lock";
+import { useLock, useLocked } from "@/lock";
 import { DEFAULTS, setSettings } from "@/settings";
 import { useUi } from "@/ui/store";
 
 const chat = (o: Partial<Chat> = {}) => ({ roomId: "!r", name: "Garden", kind: "group", unread: 0, threadUnread: 0, loudThreads: 0, highlight: 0, markedUnread: false, muted: false, archived: false, ...o }) as Chat;
 const put = (...list: Chat[]) => useChats.setState({ chats: new Map(list.map((c) => [c.roomId, c])) });
 let unread = 0;
-const room = { roomId: "!r", name: "Garden", getMember: () => null, getUnreadNotificationCount: (_: NotificationCountType) => unread } as unknown as Room;
+let writable = true;
+const room = { roomId: "!r", name: "Garden", getMember: () => null, getUnreadNotificationCount: (_: NotificationCountType) => unread, maySendMessage: () => writable } as unknown as Room;
 let state = SyncState.Syncing;
 let quiet = false;
 let client: EventEmitter;
@@ -51,6 +52,16 @@ describe("a notification", () => {
   it("names the chat, the person and the message", () => {
     arrive("Soup is ready");
     expect(shown()).toMatchObject([{ title: "Garden", body: expect.stringMatching(/ida.*: Soup is ready/) }]);
+  });
+  it("can be answered, unless one may not write there or a passcode guards the app", () => {
+    arrive();
+    writable = false;
+    arrive();
+    writable = true;
+    useLock.setState({ on: true });
+    arrive();
+    useLock.setState({ on: false });
+    expect(shown().map((s) => (s as { answer?: string }).answer)).toEqual(["reply", "read", undefined]);
   });
   it("stays away for own messages, old ones, muted chats and the chat on screen", () => {
     arrive("mine", { sender: "@me:hs" });

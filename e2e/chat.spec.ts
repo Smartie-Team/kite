@@ -315,7 +315,7 @@ test("a group has mentions, scheduled messages and encrypted calls", { tag: "@mi
     await a.locator(".suggestions [role=option]", { hasText: bName }).first().click();
     await box.pressSequentially("ready?");
     await box.press("Enter");
-    await expect(message(b, "ready?")).toContainText(`Hi ${bName} ready?`, { timeout: 15_000 });
+    await expect(message(b, "ready?")).toContainText(`Hi @${bName} ready?`, { timeout: 15_000 });
     await b.keyboard.press("Escape");
     await expect(b.locator(".composer")).toHaveCount(0);
     await box.pressSequentially(`@${bName.slice(0, 6)}`);

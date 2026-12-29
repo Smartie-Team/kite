@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSound } from "@/audioSession";
 import { getClient } from "@/matrix/client";
 import { captionOf, fileNameOf, memberName } from "@/matrix/events";
+import { wholeOf } from "@/matrix/gallery";
 import { downloadBlob, sourceOf, thumbOf, useMedia } from "@/matrix/media";
 import { saveFile } from "@/platform";
 import { useEvent } from "@/ui/hooks";
@@ -51,22 +52,23 @@ function ViewerScreen() {
   }, []);
   if (!ev) return null;
   const c = ev.getContent();
-  const caption = captionOf(c);
+  const whole = wholeOf(ev);
+  const caption = captionOf(c) ?? captionOf(whole.getContent());
   const name = memberName(room, ev.getSender());
-  const canDelete = ev.getSender() === client.getUserId() || room.currentState.maySendRedactionForEvent(ev, client.getSafeUserId());
+  const canDelete = ev.getSender() === client.getUserId() || room.currentState.maySendRedactionForEvent(whole, client.getSafeUserId());
   const save = () => attempt(async () => saveFile(await downloadBlob(sourceOf(c)!, { mimetype: c.info?.mimetype }), fileNameOf(c)), "Saved");
   return (
     <div ref={root} className="viewer" role="dialog" aria-modal="true" aria-label="Media viewer" tabIndex={-1} data-chrome={chrome || undefined}>
       <Stage key={ev.getId()} ev={ev} onTap={() => setChrome((v) => !v)} onSwipe={go} />
       <header>
-        <button type="button" className="viewer-from" onClick={() => (close(), useUi.getState().openRoom(roomId, ev.getId()!))}>
+        <button type="button" className="viewer-from" onClick={() => (close(), useUi.getState().openRoom(roomId, whole.getId()!))}>
           <Avatar id={ev.getSender()!} name={name} mxc={room.getMember(ev.getSender()!)?.getMxcAvatarUrl()} size={38} />
           <span><b>{name}</b><small>{fullTime(ev.getTs())}</small></span>
         </button>
         {events.length > 1 && <span className="viewer-count">{index + 1} of {events.length}</span>}
         <IconButton icon="forward" label="Forward" onClick={() => (close(), useUi.setState({ forwarding: [ev] }))} />
         <IconButton icon="download" label="Save" onClick={save} />
-        {canDelete && <IconButton icon="trash" label="Delete" onClick={() => (close(), confirmDelete([ev]))} />}
+        {canDelete && <IconButton icon="trash" label="Delete" onClick={() => (close(), confirmDelete([whole]))} />}
         <IconButton icon="close" label="Close" onClick={close} />
       </header>
       {index > 0 && <button type="button" className="viewer-nav prev" aria-label="Previous" onClick={() => go(-1)}><Icon name="back" size={34} /></button>}

@@ -3,7 +3,8 @@ import type { Notified } from "@/platform";
 import { layoutNow } from "@/ui/hooks";
 import { hidesAddress } from "@/matrix/format";
 import type { Place } from "@/matrix/inbox";
-import { parseMatrixLink, useChats } from "@/matrix/rooms";
+import { parseMatrixLink } from "@/matrix/links";
+import { useChats } from "@/matrix/rooms";
 import { openExternal } from "@/platform";
 import { confirmDialog } from "@/ui/confirm";
 import { openModal, useUi } from "@/ui/store";
@@ -41,7 +42,7 @@ export function openChat(roomId: string, { eventId, space = getClient().getRoom(
 }
 
 /** The thread a message belongs to. A push may come before the message itself, so the server is asked, but not for long. */
-async function threadOf(roomId: string, eventId: string): Promise<string | null> {
+export async function threadOf(roomId: string, eventId: string): Promise<string | null> {
   const client = getClient();
   const known = client.getRoom(roomId)?.findEventById(eventId);
   if (known) return known.threadRootId && known.threadRootId !== eventId ? known.threadRootId : null;
@@ -53,7 +54,7 @@ async function threadOf(roomId: string, eventId: string): Promise<string | null>
   return Promise.race([asked.catch(() => null), late]);
 }
 /** Right after a start, chats that aren't stored on the device come with the first answer from the server. */
-function chatArrived(roomId: string): Promise<void> {
+export function chatArrived(roomId: string): Promise<void> {
   if (useChats.getState().chats.has(roomId)) return Promise.resolve();
   return new Promise((done) => {
     const stop = () => (off(), clearTimeout(timer), done());

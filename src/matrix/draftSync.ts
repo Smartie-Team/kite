@@ -52,6 +52,11 @@ export function onDraftFromElsewhere(f: (key: string, text: string) => void): ()
   listeners.add(f);
   return () => void listeners.delete(f);
 }
+/** Text that comes from somewhere else than the chat's own field. */
+export function putDraft(key: string, text: string): void {
+  setDraft(key, text);
+  listeners.forEach((f) => f(key, text));
+}
 let flush: () => void = () => undefined;
 /** Someone left a chat, so the text is worth sending now. */
 export const draftLeft = () => flush();

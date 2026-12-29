@@ -19,6 +19,7 @@ import { Icon } from "@/ui/Icon";
 import { Avatar, Button, ProgressRing, Spinner } from "@/ui/kit";
 import { openModal, toast, useUi } from "@/ui/store";
 import { compactCount, dayLabel, fileSize, plural } from "@/ui/time";
+import { albumRowHeight, albumRows } from "./content";
 import { DateJump } from "./DateJump";
 import { useMentions } from "./mentions";
 import { NextUnread } from "./NextUnread";
@@ -446,7 +447,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
               )}
             </section>
           ))}
-          {uploads.map((u) => <UploadRow key={u.id} upload={u} />)}
+          {uploads.map((u) => !u.batch ? <UploadRow key={u.id} upload={u} /> : uploads.find((x) => x.batch === u.batch) === u && <GalleryUploadRow key={u.batch} uploads={uploads.filter((x) => x.batch === u.batch)} />)}
         </div></div>
       </div>
       <div className="timeline-tools">
@@ -516,6 +517,32 @@ function GroupView({ group, ctx, readIds, unseen, selection, highlight, isGroup 
         })}
       </div>
     </div>
+  );
+}
+
+/** Photos on their way as one message. Each can still be taken out. */
+function GalleryUploadRow({ uploads }: { uploads: PendingUpload[] }) {
+  const { caption } = uploads[0]!;
+  const failed = uploads.find((u) => u.error);
+  return (
+    <div className="group own upload-row"><div className="group-items"><div className="message own" data-last>
+      <div className="bubble-wrap"><div className="bubble" data-media data-tail style={{ width: 420 }}>
+        <div className="album">
+          {albumRows(uploads).map((row, r) => (
+            <div key={r} className="album-row" style={{ height: albumRowHeight(row.length) }}>
+              {row.map(({ id, attachment: a, progress }) => (
+                <div key={id} className="media-tile" data-fill>
+                  {a.as === "photo" || !a.previewUrl?.startsWith("blob:") ? <img src={a.previewUrl} alt="" /> : <video src={a.previewUrl} muted playsInline />}
+                  <button type="button" className="media-overlay" aria-label="Cancel upload" onClick={() => cancelUpload(id)}><ProgressRing value={progress} /><Icon name="close" size={20} className="cancel" /></button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        {caption && <div className="caption">{caption}</div>}
+        {failed && <button type="button" className="retry" onClick={() => retryUpload(failed.id)}><Icon name="refresh" size={14} />{failed.error}. Tap to retry</button>}
+      </div></div>
+    </div></div></div>
   );
 }
 

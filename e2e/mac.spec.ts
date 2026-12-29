@@ -4,7 +4,8 @@ import { message, newPage, send, signUp, startChat, uniqueName } from "./helpers
 /** Stands in for the Mac app around the page. Keeps what it was asked to show, and can click on it. */
 async function asMac(page: Page) {
   await page.addInitScript(() => {
-    const shown: { title: string; body: string; room: string; about: string }[] = [];
+    const shown: { title: string; body: string; room: string; about: string; answer: string }[] = [];
+    const answers: { id: string }[] = [];
     const cleared: string[] = [];
     const callbacks = new Map<number, (e: unknown) => void>();
     const listeners: { event: string; handler: number }[] = [];
@@ -22,16 +23,24 @@ async function asMac(page: Page) {
       if (cmd === "notify_show") return void shown.push(args);
       if (cmd === "notify_clear") return void cleared.push(...args.rooms);
       if (cmd === "notify_clicked") return [clicked, (clicked = null)][0];
+      if (cmd === "notify_answers") return answers.map((a) => JSON.stringify(a));
+      if (cmd === "notify_answered") return void answers.splice(answers.findIndex((a) => a.id === args.id), 1);
       return null;
     };
+    const say = (event: string) => listeners.forEach((l) => l.event === event && callbacks.get(l.handler)?.({ event, id: 1, payload: null }));
     const click = (about: string) => {
       clicked = about;
-      for (const l of listeners) if (l.event === "notified") callbacks.get(l.handler)?.({ event: "notified", id: 1, payload: null });
+      say("notified");
+    };
+    /** Done on the notification itself. */
+    const act = (kind: string, text: string, about: string) => {
+      answers.push({ id: `a${answers.length}`, kind, text, at: Date.now(), about } as { id: string });
+      say("answered");
     };
     const look = { away: false };
     document.hasFocus = () => !look.away;
     Object.assign(window, {
-      mac: { shown, cleared, click, look },
+      mac: { shown, cleared, click, look, act, answers },
       __TAURI_INTERNALS__: { invoke: async (cmd: string, args: unknown) => answer(cmd, args), transformCallback: (cb: (e: unknown) => void) => (callbacks.set(++n, cb), n), unregisterCallback: () => undefined, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } }, convertFileSrc: (p: string) => p },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
     });
@@ -55,7 +64,7 @@ test("on a Mac, a click on a notification opens the thread its message is in", a
   await expect.poll(async () => (await shown()).map((s) => s.body), { timeout: 15_000 }).toEqual(["The blue one"]);
   const [first] = await shown();
   const about = JSON.parse(first!.about) as { roomId: string; threadId: string };
-  expect(about).toEqual({ roomId: first!.room, threadId: expect.stringMatching(/^\$/) as unknown });
+  expect(about).toEqual({ roomId: first!.room, eventId: expect.stringMatching(/^\$/) as unknown, threadId: expect.stringMatching(/^\$/) as unknown });
 
   const pane = a.locator(".info-pane");
   await expect(pane).toHaveCount(0);
@@ -109,4 +118,24 @@ test("a swipe to reply is over when the fingers have gone far enough, not when t
   expect(short).toMatchObject({ far: true, still: false });
   expect(short.last).toBeLessThan(600);
   await expect(reply).toHaveCount(0);
+});
+
+test("on a Mac, a notification can be answered without opening Kite", async ({ browser }) => {
+  const [a, b] = [await newPage(browser), await newPage(browser)];
+  await asMac(a);
+  const name = uniqueName("remy");
+  await signUp(a, uniqueName("rosa"));
+  await signUp(b, name);
+  await startChat(a, b, name);
+  await a.keyboard.press("Escape");
+  await a.evaluate(() => void ((window as any).mac.look.away = true));
+  await send(b, "Coffee?");
+  const shown = () => a.evaluate(() => (window as any).mac.shown as { body: string; about: string; answer: string }[]);
+  await expect.poll(async () => (await shown()).map((s) => [s.body, s.answer]), { timeout: 15_000 }).toEqual([["Coffee?", "reply"]]);
+  const [first] = await shown();
+  await a.evaluate((about) => (window as any).mac.act("reply", "On my way", about), first!.about);
+  await expect(message(b, "On my way")).toBeVisible({ timeout: 15_000 });
+  await expect(message(b, "Coffee?").locator(".checks")).toHaveAttribute("aria-label", /read/i, { timeout: 15_000 });
+  await expect.poll(() => a.evaluate(() => (window as any).mac.answers.length as number)).toBe(0);
+  expect(await b.locator(".message", { hasText: "On my way" }).count()).toBe(1);
 });

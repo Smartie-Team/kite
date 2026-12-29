@@ -83,6 +83,13 @@ final class Background {
         page.run("pushed", with: left, then: finish)
     }
 
+    static var hasPage: Bool { current?.webView != nil }
+    /// Lets the page carry out what was done on notifications, see Answers.swift.
+    static func answer(then finished: @escaping @MainActor () -> Void) {
+        guard let page = current else { return finished() }
+        page.run("answer", then: finished)
+    }
+
     /// Asks for time in a quarter of an hour. When it comes is up to iOS: more often for apps that are used a lot.
     private static func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: refresh)

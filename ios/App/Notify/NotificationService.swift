@@ -88,7 +88,10 @@ final class NotificationService: UNNotificationServiceExtension {
             content.body = kite.preview && group && chat != nil ? "\(name): \(words)" : words
             return await ringing(content, call, room: roomId, donate: kite.preview)
         }
-        guard kite.preview, let words = MessageText.of(type: type, content: inner, sender: name) else { return content }
+        // What can be done on it, see Answers.swift. Reactions and the like aren't messages to answer.
+        let words = MessageText.of(type: type, content: inner, sender: name)
+        if kite.answers, words != nil, type != "m.reaction", !type.contains("call"), !type.contains("rtc") { content.categoryIdentifier = chat?.readOnly == true ? "read" : "reply" }
+        guard kite.preview, let words else { return content }
         let emote = inner["msgtype"] as? String == "m.emote"
         content.body = String((group && chat != nil && !emote ? "\(name): \(words)" : words).prefix(500))
         return content
@@ -151,16 +154,17 @@ private struct Kite {
     let tag: String?
     let preview: Bool
     let sound: Bool
+    let answers: Bool
     let uncounted: Int
-    let chats: [String: (name: String, direct: Bool, encrypted: Bool)]
+    let chats: [String: (name: String, direct: Bool, encrypted: Bool, readOnly: Bool)]
 
     static func load() -> Kite? {
         guard let info = item("kite.push"), let user = info["userId"] as? String, let base = (info["baseUrl"] as? String).flatMap(URL.init(string:)),
               let token = item("kite.session.\(user)")?["accessToken"] as? String else { return nil }
         let chats = (info["chats"] as? [String: [String: Any]] ?? [:]).compactMapValues { c in
-            (c["name"] as? String).map { (name: $0, direct: c["direct"] as? Bool ?? false, encrypted: c["encrypted"] as? Bool ?? false) }
+            (c["name"] as? String).map { (name: $0, direct: c["direct"] as? Bool ?? false, encrypted: c["encrypted"] as? Bool ?? false, readOnly: c["readOnly"] as? Bool ?? false) }
         }
-        return Kite(user: user, base: base, token: token, tag: info["tag"] as? String, preview: info["preview"] as? Bool ?? false, sound: info["sound"] as? Bool ?? true, uncounted: info["uncounted"] as? Int ?? 0, chats: chats)
+        return Kite(user: user, base: base, token: token, tag: info["tag"] as? String, preview: info["preview"] as? Bool ?? false, sound: info["sound"] as? Bool ?? true, answers: info["answers"] as? Bool ?? false, uncounted: info["uncounted"] as? Int ?? 0, chats: chats)
     }
 
     static func key(for sessionId: String, in roomId: String) -> String? { item("kite.keys.\(roomId)")?[sessionId] as? String }

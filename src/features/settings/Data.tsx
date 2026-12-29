@@ -41,6 +41,9 @@ export function Data() {
         <ToggleRow title="Photos" checked={s.autoDownloadPhotos} onChange={(v) => setSettings({ autoDownloadPhotos: v })} />
         <ToggleRow title="Videos" checked={s.autoDownloadVideos} onChange={(v) => setSettings({ autoDownloadVideos: v })} />
       </Section>
+      <Section title="Sending" footer="People see the photos in Kite and Element X. Other apps may show nothing. Turned off, every photo is a message of its own.">
+        <ToggleRow title="Several photos as one message" checked={s.albums} onChange={(v) => setSettings({ albums: v })} />
+      </Section>
       <Section title="Playback"><ToggleRow title="Play GIFs automatically" checked={s.autoplayGifs} onChange={(v) => setSettings({ autoplayGifs: v })} /></Section>
     </>
   );
