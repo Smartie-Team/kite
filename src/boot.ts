@@ -20,6 +20,10 @@ import { activeAccount, listAccounts, setActiveAccount } from "./matrix/session"
 import { moveSavedGifs } from "./matrix/stickers";
 import { openLink, openNotified } from "./features/chat/navigate";
 import { forgetOldWatches, onMenuCommand, onNativeOpen, platform, type Notified } from "./platform";
+import { openDrafts } from "./drafts";
+import { reload } from "./sealed";
+import { loadCodes, noteLast, stayOpenFor, useLocked, want } from "./lock";
+import { finishErasing } from "./matrix/erase";
 import { getSettings } from "./settings";
 import { runCommand } from "./shortcuts";
 import { toast, useUi } from "./ui/store";
@@ -33,6 +37,7 @@ let pendingOpen: Notified | null = null;
 function openFromPush(about: Notified, tag?: string): void {
   forgetPlace();
   const account = tag ? listAccounts().find((a) => a.pushTag === tag) : undefined;
+  if (account) want(account.userId);
   if (account && account.userId !== activeAccount()?.userId) switchAccount(account.userId, about);
   else if (useClientStore.getState().phase === "ready") open(about);
   else pendingOpen = about;
@@ -44,20 +49,28 @@ function open(about: Notified): void {
 export const isAddingAccount = () => sessionStorage.getItem(ADDING) === "1";
 export function addAccount(): void {
   sessionStorage.setItem(ADDING, "1");
-  location.reload();
+  stayOpenFor(activeAccount()?.userId);
+  void reload();
 }
 export function stopAddingAccount(): void {
   sessionStorage.removeItem(ADDING);
   // Back from an account that has to sign in again, to one that doesn't.
   const other = listAccounts().find((a) => !a.ended);
-  if (activeAccount()?.ended && other) setActiveAccount(other.userId);
-  location.reload();
+  const next = activeAccount()?.ended && other ? other : activeAccount();
+  stayOpenFor(next?.userId);
+  if (next) setActiveAccount(next.userId);
+  void reload();
 }
-/** One client runs at a time; a reload guarantees nothing from the previous account lingers in memory. */
+/**
+ * One client runs at a time; a reload guarantees nothing from the previous account lingers in memory. An account with another
+ * passcode is locked when it opens.
+ */
 export function switchAccount(userId: string, about?: Notified): void {
+  noteLast();
+  stayOpenFor(userId);
   setActiveAccount(userId);
   if (about) sessionStorage.setItem(OPEN, JSON.stringify(about));
-  location.reload();
+  void reload();
 }
 
 export async function startActiveAccount(): Promise<void> {
@@ -72,13 +85,20 @@ export async function startActiveAccount(): Promise<void> {
   }
 }
 
-/** A chat link that arrived before the client was ready. */
+/** A chat link that arrived before the client was ready, or while Kite is locked: what it opens would lie above the lock screen. */
 let pendingLink: string | null = null;
+function openPending(): void {
+  if (!pendingLink || useClientStore.getState().phase !== "ready" || useLocked.getState().locked) return;
+  const url = pendingLink;
+  pendingLink = null;
+  openLink(url);
+}
 const openWhenReady = (url: string) => {
   if (!parseMatrixLink(url)) return;
-  if (useClientStore.getState().phase === "ready") openLink(url);
-  else pendingLink = url;
+  pendingLink = url;
+  openPending();
 };
+useLocked.subscribe(openPending);
 
 let cleanups: (() => void)[] = [];
 useClientStore.subscribe((s, prev) => {
@@ -94,8 +114,7 @@ useClientStore.subscribe((s, prev) => {
     pendingOpen = null;
     if (about) open(about);
     else restorePlace();
-    if (pendingLink) openLink(pendingLink);
-    pendingLink = null;
+    openPending();
   }
   if (prev.phase === "ready" && s.phase !== "ready") {
     cleanups.forEach((f) => f());
@@ -106,6 +125,9 @@ useClientStore.subscribe((s, prev) => {
 watchPlace();
 
 export async function boot(): Promise<void> {
+  if (await finishErasing()) return;
+  // Without its codes the lock screen stays, and says so when someone tries.
+  await Promise.all([openDrafts(), loadCodes().catch((e: unknown) => console.error("Could not read the passcode", e))]);
   addEventListener("online", pokeSync);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && pokeSync());
   void onNativeOpen({ room: openFromPush, url: openWhenReady });

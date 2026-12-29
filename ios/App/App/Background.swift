@@ -71,7 +71,7 @@ final class Background {
     }
 
     /// iOS gives about 30 seconds for this and grows stingy with apps that use more.
-    static func pushed(then finished: @escaping @MainActor () -> Void) {
+    static func pushed(left: Int?, then finished: @escaping @MainActor () -> Void) {
         guard let page = current else { return finished() }
         var answered = false
         let finish: @MainActor () -> Void = {
@@ -80,7 +80,7 @@ final class Background {
             finished()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 25) { finish() }
-        page.run("pushed", then: finish)
+        page.run("pushed", with: left, then: finish)
     }
 
     /// Asks for time in a quarter of an hour. When it comes is up to iOS: more often for apps that are used a lot.
@@ -111,8 +111,8 @@ final class Background {
     }
 
     /// WebKit keeps the page running for as long as a call into it hasn't returned.
-    private func run(_ what: String, then finished: @escaping @MainActor () -> Void) {
+    private func run(_ what: String, with value: Int? = nil, then finished: @escaping @MainActor () -> Void) {
         guard let webView else { return finished() }
-        webView.callAsyncJavaScript("await window.kiteBackground?.[what]?.()", arguments: ["what": what], in: nil, in: .page) { _ in finished() }
+        webView.callAsyncJavaScript("await window.kiteBackground?.[what]?.(value ?? undefined)", arguments: ["what": what, "value": value.map { $0 as Any } ?? NSNull()], in: nil, in: .page) { _ in finished() }
     }
 }

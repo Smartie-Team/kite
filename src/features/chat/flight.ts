@@ -38,12 +38,12 @@ export function arrive(inner: HTMLElement, before: Tail, now: Tail, scrolled = 0
   if (!before.el || !now.el || getSettings().reduceMotion || document.hidden) return void (flight && (ready = null));
   moving.get(inner)?.();
   fitEdges(inner.closest(".chat"));
-  const floor = floorOf(inner.parentElement!);
+  const floor = floorOf(inner.closest<HTMLElement>(".timeline")!);
   // The field gets shorter after sending, so the list may have come down as well.
   const shift = scrolled + fromEnd(before.el, inner) - before.y - (flight ? floor - flight.floor : 0);
   const message = now.el.querySelector<HTMLElement>(".message");
   const own = message?.classList.contains("own");
-  const flies = flight && own && message && message.offsetHeight < inner.parentElement!.clientHeight * 0.6;
+  const flies = flight && own && message && message.offsetHeight < inner.closest(".timeline")!.clientHeight * 0.6;
   if (flight && own) ready = null;
   const running: Animation[] = [];
   let ghost: HTMLElement | null = null;

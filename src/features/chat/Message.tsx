@@ -6,7 +6,7 @@ import { EventType, MatrixEventEvent, RelationType, type MatrixEvent, type Room 
 import { Component, memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { KEYS } from "@/config";
 import { useClient } from "@/matrix/client";
-import { useCryptoStore } from "@/matrix/crypto";
+import { onDevicesChanged, useCryptoStore } from "@/matrix/crypto";
 import { callSummary, captionOf, isBeaconStart, isCallEvent, isEdited, isPollStart, isRoundVideo, memberName, replyTargetId, sendState, spokenWords, summarize, truncate, type SendState } from "@/matrix/events";
 import { sourceOf, thumbOf, useMedia } from "@/matrix/media";
 import { toggleReaction } from "@/matrix/messages";
@@ -20,7 +20,7 @@ import { Avatar, CheckMark, colorIndex, ThreadBadge } from "@/ui/kit";
 import { freezeScroll, keepsSideways, sideways, speed, stretch, type Sample } from "@/ui/gestures";
 import { animate, carriedVelocity, Spring } from "@/ui/spring";
 import { useContextTrigger } from "@/ui/hooks";
-import { attempt, useUi } from "@/ui/store";
+import { attempt, toast, useUi } from "@/ui/store";
 import { fullTime, plural, timeOf } from "@/ui/time";
 import { Album, AudioBody, FileBody, isInlineMedia, jumboCount, LinkPreview, LocationBody, mediaBox, MediaTile, openViewer, PollBody, RoundVideo, StickerBody, TextBody } from "./content";
 import { openMessageMenu, showReactors } from "./actions";
@@ -99,11 +99,16 @@ function Meta({ ev, own, read, saved }: { ev: MatrixEvent; own: boolean; read: b
 }
 
 const SHIELD_TEXT: Partial<Record<EventShieldReason, string>> = {
-  [EventShieldReason.SENT_IN_CLEAR]: "Not encrypted",
+  [EventShieldReason.SENT_IN_CLEAR]: "This message wasn't encrypted",
+  [EventShieldReason.UNSIGNED_DEVICE]: "Sent from a device its owner hasn't verified",
+  [EventShieldReason.UNKNOWN_DEVICE]: "Sent from a device that has been removed",
   [EventShieldReason.VERIFICATION_VIOLATION]: "The sender's verified identity has changed",
   [EventShieldReason.MISMATCHED_SENDER_KEY]: "Encrypted by an unexpected device",
   [EventShieldReason.MISMATCHED_SENDER]: "The sender doesn't match the encrypting device",
 };
+/** Someone who has just signed in vouches for the new device within moments. Until then it's no reason to warn. */
+const SETTLING = [EventShieldReason.UNSIGNED_DEVICE, EventShieldReason.UNKNOWN_DEVICE];
+const SETTLE_MS = 2 * 60_000;
 /** Warns only when something is actually wrong; ordinary unverified senders aren't flagged. */
 function Shield({ ev }: { ev: MatrixEvent }) {
   const client = useClient();
@@ -116,22 +121,37 @@ function Shield({ ev }: { ev: MatrixEvent }) {
   useEffect(() => {
     if (!encrypted || sentHere) return;
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopWatching: (() => void) | undefined;
     // The words on the screen are those of the edit, so it counts too.
     const check = () => void Promise.all([ev, edit].filter((e) => e?.isEncrypted()).map((e) => client.getCrypto()?.getEncryptionInfoForEvent(e!)))
-      .then((all) => live && setInfo(all.find((i) => i?.shieldColour === EventShieldColour.RED) ?? null)).catch(() => undefined);
+      .then((all) => {
+        if (!live) return;
+        clearTimeout(timer);
+        const bad = all.find((i) => i?.shieldColour === EventShieldColour.RED) ?? null;
+        const early = bad?.shieldReason != null && SETTLING.includes(bad.shieldReason) ? Math.min(SETTLE_MS, ev.getTs() + SETTLE_MS - Date.now()) : 0;
+        if (early > 0) timer = setTimeout(check, early);
+        setInfo(early > 0 ? null : bad);
+        // The warning goes as soon as the device is verified.
+        if (bad) stopWatching ??= onDevicesChanged(client, ev.getSender()!, check);
+      }).catch(() => undefined);
     check();
     ev.on(MatrixEventEvent.Decrypted, check);
     return () => {
       live = false;
+      clearTimeout(timer);
+      stopWatching?.();
       ev.off(MatrixEventEvent.Decrypted, check);
     };
   }, [ev, edit, encrypted, sentHere]);
   if (ev.status) return null;
   const inRoom = client.getRoom(ev.getRoomId())?.hasEncryptionStateEvent();
-  if (inRoom && !encrypted && !ev.isState() && !ev.isSending()) return <span className="shield" title="Not encrypted"><Icon name="alert" size={13} /></span>;
+  if (inRoom && !encrypted && !ev.isState() && !ev.isSending()) return <Warning text={SHIELD_TEXT[EventShieldReason.SENT_IN_CLEAR]!} />;
   if (!info || info.shieldColour !== EventShieldColour.RED || info.shieldReason === null) return null;
-  return <span className="shield" title={SHIELD_TEXT[info.shieldReason] ?? "Couldn't confirm who sent this"}><Icon name="alert" size={13} /></span>;
+  return <Warning text={SHIELD_TEXT[info.shieldReason] ?? "Couldn't confirm who sent this"} />;
 }
+/** A finger can't hover, so a tap says what's wrong. */
+const Warning = ({ text }: { text: string }) => <button type="button" className="shield" title={text} aria-label={text} onClick={(e) => (e.stopPropagation(), toast(text))}><Icon name="shield" size={14} /></button>;
 
 export function QuoteBlock({ ev, room, onClick }: { ev: MatrixEvent | undefined; room: Room; onClick?: () => void }) {
   const c = ev?.getContent();
@@ -203,6 +223,7 @@ function Undecryptable({ ev }: { ev: MatrixEvent }) {
   const waiting = ev.isBeingDecrypted() || !ev.isDecryptionFailure();
   const text = waiting ? "Decrypting…"
     : status === "verify" ? "Verify this device to read this message"
+    : status === "history" ? "Enter your recovery key to read this message"
     : String(ev.decryptionFailureReason ?? "").includes("NOT_JOINED") ? "Sent before you joined"
     : "Waiting for the key to this message";
   return <span className="undecryptable"><Icon name="lock" size={16} />{text}</span>;

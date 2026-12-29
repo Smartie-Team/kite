@@ -34,7 +34,7 @@ export function Devices() {
     // Servers with OAuth sign-in only end sessions from their own page.
     if (oauth?.account_management_uri) return void openExternal(ids.length === 1 ? manageUrl("org.matrix.device_delete", ids[0]) : manageUrl("org.matrix.devices_list"));
     confirmDialog({
-      title: ids.length === 1 ? "Sign out this device?" : `Sign out ${ids.length} devices?`, text: "It loses access to your account and its copy of your messages.", confirm: "Sign out", danger: true,
+      title: ids.length === 1 ? "Sign out this device?" : `Sign out ${ids.length} devices?`, text: <>{status !== "ready" && <p><b>This device can't restore your older messages by itself yet.</b> If no other device has them, they're lost. Finish Settings, Encryption first.</p>}<p>{ids.length === 1 ? "It loses" : "They lose"} access to your account and {ids.length === 1 ? "its" : "their"} copy of your messages.</p></>, confirm: "Sign out", danger: true,
       onConfirm: async () => {
         await withPasswordAuth(client, "Confirm your password to sign out devices", (auth) => client.deleteMultipleDevices(ids, auth));
         reload();

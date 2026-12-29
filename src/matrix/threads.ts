@@ -135,6 +135,15 @@ function threadsOf(room: Room, listed: Map<string, Listed> | undefined): ThreadI
 }
 
 /** Threads of one chat, or of all chats, with the latest reply first. */
+/** What `useThreads` lists, for once. */
+export function threadsNow(): ThreadItem[] {
+  const client = getClient();
+  const { rooms, client: owner } = useListed.getState();
+  return [...useChats.getState().chats.values()].filter((c) => c.membership === "join" && c.kind !== "space").flatMap(({ roomId }) => {
+    const room = client.getRoom(roomId);
+    return room ? threadsOf(room, owner === client ? rooms.get(roomId)?.listed : undefined) : [];
+  }).sort((a, b) => b.ts - a.ts);
+}
 export function useThreads(only?: string) {
   const client = useClient();
   const tick = useGlobalTick();

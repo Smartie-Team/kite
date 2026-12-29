@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { inboxGroups, recentGroups, settle } from "@/matrix/inbox";
+import { inboxGroups, nextUnread, recentGroups, settle } from "@/matrix/inbox";
 import type { Chat } from "@/matrix/rooms";
 import type { ThreadItem } from "@/matrix/threads";
 
@@ -51,4 +51,15 @@ it("lists every open thread and what's unread, and keeps the rest behind Show mo
     ["done", [], ["$d"]],
   ]);
   expect(recentGroups(chats, all, (t) => ["$read", "$d", "$5"].includes(t.id)).flatMap((g) => g.threads.map((t) => t.id))).toEqual(["$read", "$5", "$d"]);
+});
+
+it("goes on reading in the same chat first, then down the inbox, and never to what's muted or on the screen", () => {
+  const chats = [chat("a", { unread: 1, ts: 9 }), chat("b", { ts: 5, threadUnread: 2 }), chat("quiet", { unread: 4, muted: true, ts: 99 }), chat("anna", { kind: "dm", unread: 1, ts: 1 })];
+  const inside = [{ ...thread("b", "$one", 1, 5), level: "chat" }, { ...thread("b", "$two", 1, 4), level: "chat" }, { ...thread("quiet", "$q", 1, 9), level: "chat" }] as ThreadItem[];
+  const after = (roomId: string, threadId: string | null = null, c = chats, t = inside) => { const n = nextUnread(c, t, { roomId, threadId }); return n && [n.roomId, n.threadId]; };
+  expect(after("a")).toEqual(["anna", null]);
+  expect(after("anna")).toEqual(["a", null]);
+  expect(after("b", "$one")).toEqual(["b", "$two"]);
+  expect(after("b")).toEqual(["b", "$one"]);
+  expect(after("a", null, [chats[0]!, chats[2]!], [inside[2]!])).toBeNull();
 });

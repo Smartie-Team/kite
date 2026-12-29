@@ -43,7 +43,7 @@ Most of Kite is what you'd expect from a messenger. These parts aren't.
 - **Chats.** Direct chats, groups, channels, spaces shown as folder tabs, your own folders, both in the order you drag them into, archive, pinning, mute, Saved Messages, and a preview that doesn't mark anything as read.
 - **Group admin.** Roles, permissions, bans, invite links and auto-delete.
 - **Calls.** One-to-one voice and video, group calls and screen sharing. With LiveKit on the homeserver, direct calls ring the way Element's do. Otherwise they go from device to device.
-- **Security.** End-to-end encryption, emoji and QR verification, recovery key, key export and import, device list and passcode lock.
+- **Security.** End-to-end encryption, emoji and QR verification, recovery key, key export and import, and a device list. The passcode lock has 6 digits, 4 digits or letters. Each account can have its own passcode. Another one can delete everything on the device, or everything but one account.
 - **Accounts.** Several at once. Sign in with a password, in the browser or with a QR code from a device you already use.
 - **Screens.** A phone shows one screen at a time, also on its side. A tablet or an unfolded iPhone Duo shows the list next to the chat. The Duo is tested only at its screen sizes, not on a real one.
 

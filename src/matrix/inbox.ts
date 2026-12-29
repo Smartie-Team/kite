@@ -35,6 +35,17 @@ export function inboxGroups(chats: Iterable<Chat>, threads: readonly ThreadItem[
   return groups.sort((a, b) => rank(a) - rank(b) || newest(b) - newest(a));
 }
 
+export interface Place { roomId: string; threadId: string | null }
+export interface NextPlace extends Place { chat: Chat; thread?: ThreadItem; count: number }
+/** Where reading goes on after `here`: first the rest of the same chat, then down the inbox. What's muted doesn't come up. */
+export function nextUnread(chats: Iterable<Chat>, threads: readonly ThreadItem[], here: Place): NextPlace | null {
+  const all = inboxGroups(chats, threads).filter((g) => rank(g) < 2).flatMap<NextPlace>(({ chat, main, threads: inside }) => [
+    ...(main && !chat.muted ? [{ roomId: chat.roomId, threadId: null, chat, count: chat.unread }] : []),
+    ...inside.filter((t) => t.unread > 0 && (t.level === "chat" ? !chat.muted : !isQuiet(t.level))).map((t) => ({ roomId: chat.roomId, threadId: t.id, chat, thread: t, count: t.unread })),
+  ]).filter((p) => p.roomId !== here.roomId || p.threadId !== here.threadId);
+  return all.find((p) => p.roomId === here.roomId) ?? all[0] ?? null;
+}
+
 /** Keeps what was there in its place. New things go to the top, never in between. */
 export function settle<T>(now: readonly T[], before: readonly string[], key: (x: T) => string): T[] {
   const place = new Map(before.map((k, i) => [k, i]));

@@ -13,7 +13,8 @@ vi.mock("@/platform", async (real) => ({
 vi.mock("@/sounds", () => ({ playNotification: p.ding }));
 import { badgeCount, clearReadNotifications, watchNotifications } from "@/matrix/notify";
 import { useChats, type Chat } from "@/matrix/rooms";
-import { DEFAULTS, setSettings, useLocked } from "@/settings";
+import { useLocked } from "@/lock";
+import { DEFAULTS, setSettings } from "@/settings";
 import { useUi } from "@/ui/store";
 
 const chat = (o: Partial<Chat> = {}) => ({ roomId: "!r", name: "Garden", kind: "group", unread: 0, threadUnread: 0, loudThreads: 0, highlight: 0, markedUnread: false, muted: false, archived: false, ...o }) as Chat;
@@ -132,7 +133,7 @@ describe("the number on the app icon", () => {
 it("takes back notifications of chats that were read elsewhere while the app slept", () => {
   state = SyncState.Syncing;
   put(chat(), chat({ roomId: "!s", unread: 2 }), chat({ roomId: "!t", threadUnread: 1 }));
-  const fake = Object.assign(new EventEmitter(), { getUserId: () => "@me:hs", getSyncState: () => state });
+  const fake = Object.assign(new EventEmitter(), { getUserId: () => "@me:hs", getSafeUserId: () => "@me:hs", getSyncState: () => state });
   const off = watchNotifications(fake as unknown as MatrixClient);
   p.clear.mockClear();
   clearReadNotifications();

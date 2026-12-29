@@ -12,7 +12,8 @@ import { lastThreaded, ownReceipt, readIndex, sawStrays, settleStrays } from "@/
 import { isQuiet, threadLevel } from "@/matrix/threadNotify";
 import { cancelUpload, retryUpload, useUploads, type PendingUpload } from "@/matrix/messages";
 import { isAppFocused, lookingSince } from "@/platform";
-import { getSettings, useLocked } from "@/settings";
+import { useLocked } from "@/lock";
+import { getSettings, useSettings } from "@/settings";
 import { useEvent } from "@/ui/hooks";
 import { Icon } from "@/ui/Icon";
 import { Avatar, Button, ProgressRing, Spinner } from "@/ui/kit";
@@ -20,6 +21,7 @@ import { openModal, toast, useUi } from "@/ui/store";
 import { compactCount, dayLabel, fileSize, plural } from "@/ui/time";
 import { DateJump } from "./DateJump";
 import { useMentions } from "./mentions";
+import { NextUnread } from "./NextUnread";
 import { MessageRow, messageSignature, type MessageContext } from "./Message";
 import { useDays, useTimeline, type Group, type ReadPlace } from "./timelineModel";
 
@@ -298,6 +300,8 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
 
   /* ----- scrolling: load more, read receipts, the down button ----- */
 
+  const pullForNext = useSettings((s) => s.pullForNext);
+
   const lastSent = useRef<string | null>(null);
   const markSeen = useEvent(() => {
     const s = scroller.current;
@@ -401,7 +405,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   return (
     <div className="timeline-wrap">
       <div className="timeline" ref={scroller} onScroll={onScroll} role="log" aria-label="Messages" tabIndex={-1}>
-        <div className="timeline-inner" ref={inner}>
+        <div className="timeline-fill"><div className="timeline-inner" ref={inner}>
           {api.loadingOlder && <div className="timeline-spinner"><Spinner size={22} /></div>}
           {api.loading && <div className="timeline-spinner"><Spinner /></div>}
           {!api.loading && !days.length && !uploads.length && <EmptyChat saved={base.isSaved} thread={!!threadId} />}
@@ -416,9 +420,10 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
             </section>
           ))}
           {uploads.map((u) => <UploadRow key={u.id} upload={u} />)}
-        </div>
+        </div></div>
       </div>
       <div className="timeline-tools">
+      {!peek && pullForNext && <NextUnread scroller={scroller} here={{ roomId: room.roomId, threadId }} atEnd={() => api.live && !api.loading} seen={markSeen} />}
       {newInThreads > 0 && (
         <button type="button" className="to-bottom to-thread" data-raised={away || undefined} aria-label={`${plural(newInThreads, "unread reply", "unread replies")} in threads`} onClick={openUnreadThread}>
           <Icon name="threads" size={22} /><span className="badge">{compactCount(newInThreads)}</span>

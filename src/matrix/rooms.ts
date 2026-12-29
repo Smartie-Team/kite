@@ -427,12 +427,14 @@ export function isReadByOthers(room: Room, ev: MatrixEvent): boolean {
 }
 
 export function sortChats(chats: Map<string, Chat>): string[] {
+  // Servers don't say when an invitation came. Without a time it would end up below every chat, where nobody looks.
+  const time = (c: Chat) => c.ts || (c.membership === "invite" ? Number.MAX_SAFE_INTEGER : 0);
   return [...chats.values()]
     .filter((c) => c.kind !== "space")
     .sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (a.pinned && a.pinOrder !== b.pinOrder) return a.pinOrder - b.pinOrder;
-      return b.ts - a.ts;
+      return time(b) - time(a);
     })
     .map((c) => c.roomId);
 }

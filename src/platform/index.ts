@@ -31,9 +31,11 @@ interface KiteNative {
   confirm(o: { title: string; text?: string; confirm: string; danger?: boolean }): Promise<{ ok: boolean }>;
   prompt(o: { title: string; text?: string; label: string; initial?: string; confirm: string; secure?: boolean; allowEmpty?: boolean }): Promise<{ value?: string }>;
   ready(): Promise<void>;
+  clock(): Promise<{ ms: number }>;
+  forgetFiles(): Promise<void>;
   /** Whether the screen shows more pictures a second than WebKit lets the page draw. */
   display(): Promise<{ between: boolean }>;
-  clearNotifications(o: { roomIds: string[] }): Promise<void>;
+  clearNotifications(o: { roomIds: string[]; all?: boolean }): Promise<void>;
   pickFiles(o: { source: FileSource; multiple: boolean; video: boolean }): Promise<{ files: { path: string; name: string; type: string }[] }>;
   appearance(o: { mode: "system" | "light" | "dark"; darkBackground: string }): Promise<void>;
   fieldHeight(o: { height: number }): Promise<void>;
@@ -90,6 +92,17 @@ export const secureStore = {
   },
 };
 
+/** Everything Kite has in the Keychain, whichever account it was for. The Mac can only remove what it knows by name. */
+export const forgetSecrets = () => secureStore.removeAll("kite.");
+/** Copies of files that were picked, sent or shared, and what WebKit keeps of pictures. Only the iPhone app makes any. */
+export const forgetFiles = async () => void (platform === "ios" && (await KiteNative.forgetFiles()));
+/** Milliseconds from a clock that nobody can set. It starts again with the device. Browsers only have the ordinary one. */
+export async function clock(): Promise<number> {
+  if (platform === "ios") return (await KiteNative.clock()).ms;
+  if (platform === "mac") return tauriInvoke<number>("clock");
+  return Date.now();
+}
+
 export const biometrics = {
   async type(): Promise<"face" | "touch" | "none"> {
     if (platform !== "ios") return "none";
@@ -135,6 +148,8 @@ export const deviceModel = platform === "web" ? null : {
 };
 /** The app has something to show, so the launch screen can go. */
 export const systemSound = (name: string) => void KiteNative.sound({ name });
+/** The page is about to go. What still runs breaks off, and nobody has to hear of that. */
+export const leaving = () => addEventListener("unhandledrejection", (e) => e.preventDefault());
 /** The page is about to start again. On the iPhone nobody has to see that. */
 export const beforeRestart = async () => void (platform === "ios" && (await KiteNative.freeze().catch(() => undefined)));
 export const appReady = () => void (platform === "ios" && KiteNative.ready());
@@ -214,27 +229,30 @@ export async function runWebAuth(url: string): Promise<string | null> {
   return null;
 }
 
-export async function saveFile(blob: Blob, name: string): Promise<void> {
+/** False when someone closed the sheet without choosing a place. */
+export async function saveFile(blob: Blob, name: string): Promise<boolean> {
   const safeName = name.replace(/[/\\:\0]/g, "_").replace(/^\.+/, "") || "file";
   if (platform === "ios") {
     const { Filesystem, Directory } = await import("@capacitor/filesystem");
     const { Share } = await import("@capacitor/share");
     const { uri } = await Filesystem.writeFile({ path: safeName, data: await blobToBase64(blob), directory: Directory.Cache });
-    await Share.share({ files: [uri] }).catch(() => undefined); // Rejects when the user closes the sheet.
-    return;
+    const saved = await Share.share({ files: [uri] }).then(() => true, () => false); // Rejects when the user closes the sheet.
+    await Filesystem.deleteFile({ path: safeName, directory: Directory.Cache }).catch(() => undefined);
+    return saved;
   }
   if (platform === "mac") {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const path = await save({ defaultPath: safeName });
-    if (!path) return;
+    if (!path) return false;
     const { writeFile } = await import("@tauri-apps/plugin-fs");
     await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
-    return;
+    return true;
   }
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: safeName });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return true;
 }
 
 export async function shareText(text: string): Promise<"shared" | "copied"> {
@@ -347,10 +365,22 @@ export const notifications = {
     };
     shownHere.set(o.roomId, n);
   },
+  /** Takes back everything, and has Apple send nothing more. The homeserver may not know yet that nobody is signed in. */
+  async forget(roomIds: string[], pushToo: boolean): Promise<void> {
+    // Not by chat: nobody knows all of them right after the start. And not through the push plugin, which refuses until it's registered.
+    if (platform === "mac") return tauriInvoke("notify_clear", { rooms: [], all: true });
+    if (platform !== "ios") {
+      const worker = await navigator.serviceWorker?.getRegistration();
+      for (const n of [...shownHere.values(), ...((await worker?.getNotifications?.()) ?? [])]) n.close();
+      return shownHere.clear();
+    }
+    await KiteNative.clearNotifications({ roomIds, all: true });
+    if (pushToo) await (await import("@capacitor/push-notifications")).PushNotifications.unregister();
+  },
   /** Takes back what was shown for chats that have been read. */
   async clear(roomIds: string[]): Promise<void> {
     if (!roomIds.length) return;
-    if (platform === "mac") return tauriInvoke("notify_clear", { rooms: roomIds });
+    if (platform === "mac") return tauriInvoke("notify_clear", { rooms: roomIds, all: false });
     if (platform === "ios") return KiteNative.clearNotifications({ roomIds });
     for (const id of roomIds) (shownHere.get(id)?.close(), shownHere.delete(id));
     const worker = await navigator.serviceWorker?.getRegistration();

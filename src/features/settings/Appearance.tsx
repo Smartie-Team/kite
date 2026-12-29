@@ -37,7 +37,10 @@ export function Appearance() {
         </div>
       </Section>
       <Section title="Chat background">
-        <div className="wallpapers">{WALLPAPERS.map(([id, name]) => <button key={id} type="button" className="chat" data-wallpaper={id} data-pattern={s.wallpaperPattern || undefined} aria-pressed={s.wallpaper === id} onClick={() => setSettings({ wallpaper: id })}><span>{name}</span></button>)}</div>
+        <div className="wallpapers">{WALLPAPERS.map(([id, name]) => <button key={id} type="button" className="chat" data-wallpaper={id} data-pattern={s.wallpaperPattern || undefined} aria-pressed={s.wallpaper === id} onClick={() => setSettings({ wallpaper: id })}><span>{name}</span></button>)}
+          <label className="chat" data-wallpaper="custom" data-pattern={s.wallpaperPattern || undefined} data-on={s.wallpaper === "custom" || undefined} onClick={() => setSettings({ wallpaper: "custom" })}>
+            <span><Icon name="palette" size={13} /> Colour</span><input type="color" value={s.wallpaperColor} aria-label="Background colour" onChange={(e) => setSettings({ wallpaper: "custom", wallpaperColor: e.target.value })} />
+          </label></div>
         <ToggleRow title="Pattern" checked={s.wallpaperPattern} onChange={(v) => setSettings({ wallpaperPattern: v })} />
       </Section>
       <Section title="Messages">
@@ -45,6 +48,7 @@ export function Appearance() {
         <Slider label="Corner rounding" value={s.bubbleRadius} min={4} max={20} unit="px" onChange={(bubbleRadius) => setSettings({ bubbleRadius })} />
         <ToggleRow title="Large emoji" subtitle="Emoji-only messages show bigger" checked={s.bigEmoji} onChange={(v) => setSettings({ bigEmoji: v })} />
         <Row title="Quick reaction" subtitle={isTouch ? "First in the reaction bar" : "Shown when you point at a message"} value={<span className="emoji big">{s.quickReaction}</span>} onClick={() => openModal(<Dialog title="Quick reaction" actions={<Button variant="plain" onClick={closeModal}>Cancel</Button>}><div className="emoji-dialog"><EmojiPicker onPick={(e) => (setSettings({ quickReaction: e }), closeModal())} /></div></Dialog>)} />
+        {isTouch && <ToggleRow title="Pull up for the next chat" subtitle="Past the newest message, it opens the next unread chat or thread" checked={s.pullForNext} onChange={(v) => setSettings({ pullForNext: v })} />}
         {!isTouch && <ToggleRow title="Send with Enter" subtitle={s.sendWithEnter ? "Shift+Enter starts a new line" : "Enter starts a new line"} checked={s.sendWithEnter} onChange={(v) => setSettings({ sendWithEnter: v })} />}
       </Section>
       <Section title="Tabs" footer="You can also hold a tab to hide it. Unread replies in threads still show in the chat list.">
@@ -53,7 +57,7 @@ export function Appearance() {
       <Section title="Other" footer="Colours, the background, tabs, the quick reaction and the time format are the same on all your devices. Theme, text size and motion stay on this one.">
         <PickRow title="Time format" value={s.time24h === null ? "Automatic" : s.time24h ? "24-hour" : "12-hour"} onPick={(at) => openMenu(([["Automatic", null], ["24-hour", true], ["12-hour", false]] as const).map(([label, v]) => ({ label, checked: s.time24h === v, onSelect: () => setSettings({ time24h: v }) })), at)} />
         <ToggleRow title="Reduce motion" checked={s.reduceMotion} onChange={(v) => setSettings({ reduceMotion: v })} />
-        <Row accent title="Reset appearance" onClick={() => setSettings({ theme: DEFAULTS.theme, darkStyle: DEFAULTS.darkStyle, accent: DEFAULTS.accent, wallpaper: DEFAULTS.wallpaper, wallpaperPattern: DEFAULTS.wallpaperPattern, textSize: DEFAULTS.textSize, bubbleRadius: DEFAULTS.bubbleRadius })} />
+        <Row accent title="Reset appearance" onClick={() => setSettings({ theme: DEFAULTS.theme, darkStyle: DEFAULTS.darkStyle, accent: DEFAULTS.accent, wallpaper: DEFAULTS.wallpaper, wallpaperColor: DEFAULTS.wallpaperColor, wallpaperPattern: DEFAULTS.wallpaperPattern, textSize: DEFAULTS.textSize, bubbleRadius: DEFAULTS.bubbleRadius })} />
       </Section>
     </>
   );

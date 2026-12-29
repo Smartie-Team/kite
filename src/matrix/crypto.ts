@@ -1,4 +1,4 @@
-import { ClientPrefix, Method, type MatrixClient, type MatrixError } from "matrix-js-sdk";
+import { ClientEvent, ClientPrefix, Method, type MatrixClient, type MatrixError, type MatrixEvent } from "matrix-js-sdk";
 import {
   CryptoEvent,
   decodeRecoveryKey,
@@ -6,30 +6,42 @@ import {
   type CryptoApi,
   type CryptoCallbacks,
   type GeneratedSecretStorageKey,
+  type KeyBackupInfo,
   type VerificationRequest,
 } from "matrix-js-sdk/lib/crypto-api";
 import type { UIAuthCallback } from "matrix-js-sdk";
+import type { SecretStorageKeyDescription } from "matrix-js-sdk/lib/secret-storage";
+import decrypt from "matrix-js-sdk/lib/utils/decryptAESSecretStorageItem";
 import type { CryptoBackend } from "matrix-js-sdk/lib/common-crypto/CryptoBackend";
 import { create } from "zustand";
 import { takeRecentPassword } from "./auth";
-import { onReturn } from "@/platform";
+import { onReturn, secureStore } from "@/platform";
+import { newKeyName } from "./session";
 import { requestPassword } from "./uia";
+import { toast } from "@/ui/store";
 
 /**
  * unknown: still checking.
  * setup: the account has never had encryption identity keys.
  * verify: another device holds the keys and this one is not trusted yet.
+ * history: the server has a backup of message keys that this device can't open. Only the recovery key can.
  * backup: trusted, but there is no recovery key, so signing out everywhere loses history.
  */
-export type CryptoStatus = "unknown" | "setup" | "verify" | "backup" | "ready";
+export type CryptoStatus = "unknown" | "setup" | "verify" | "history" | "backup" | "ready";
 
 interface CryptoState {
   status: CryptoStatus;
   /** A freshly generated recovery key the user has not confirmed saving. */
   newRecoveryKey: string | null;
+  /** Encryption is being set up, or a new key is on its way to the server. */
+  making: boolean;
   request: VerificationRequest | null;
 }
-export const useCryptoStore = create<CryptoState>(() => ({ status: "unknown", newRecoveryKey: null, request: null }));
+const NOTHING: CryptoState = { status: "unknown", newRecoveryKey: null, making: false, request: null };
+export const useCryptoStore = create<CryptoState>(() => NOTHING);
+/** Clients that have ended. What they still find out is about an account that's no longer on the screen. */
+const ended = new WeakSet<MatrixClient>();
+const tell = (client: MatrixClient, news: Partial<CryptoState>) => void (ended.has(client) || useCryptoStore.setState(news));
 
 let cachedKey: { keyId: string; key: Uint8Array<ArrayBuffer> } | null = null;
 
@@ -67,59 +79,132 @@ export async function refreshCryptoStatus(client: MatrixClient): Promise<CryptoS
   if (!crypto) return "unknown";
   try {
     const status = await readStatus(client, crypto);
-    useCryptoStore.setState({ status });
+    tell(client, { status });
     return status;
   } catch (e) {
     // Without an answer nobody knows. Guessing "no backup" would talk people into replacing a key that works.
     console.warn("Couldn't check encryption, asking again soon", e);
-    askAgain = setTimeout(() => void refreshCryptoStatus(client), ASK_AGAIN_MS);
+    if (!ended.has(client)) askAgain = setTimeout(() => void refreshCryptoStatus(client), ASK_AGAIN_MS);
     return useCryptoStore.getState().status;
   }
 }
 let askAgain: ReturnType<typeof setTimeout> | undefined;
 const ASK_AGAIN_MS = 8000;
 
-async function backupOnServer(client: MatrixClient): Promise<boolean> {
+/**
+ * The backup of message keys, straight from the server. Throws when the server can't be asked. The SDK remembers its last
+ * answer and says "no backup" when a request failed. Believing that would delete a good backup to make room for a new one.
+ */
+async function backupOnServer(client: MatrixClient): Promise<KeyBackupInfo | null> {
   try {
-    await client.http.authedRequest(Method.Get, "/room_keys/version", undefined, undefined, { prefix: ClientPrefix.V3 });
-    return true;
+    return await client.http.authedRequest<KeyBackupInfo>(Method.Get, "/room_keys/version", undefined, undefined, { prefix: ClientPrefix.V3 });
   } catch (e) {
-    if ((e as MatrixError).errcode === "M_NOT_FOUND") return false;
+    if ((e as MatrixError).errcode === "M_NOT_FOUND") return null;
+    throw e;
+  }
+}
+/** Whether this device has the key to that very backup, and not to one from before. */
+const opens = async (client: MatrixClient, backup: KeyBackupInfo) => (await client.getCrypto()!.isKeyBackupTrusted(backup)).matchesDecryptionKey;
+
+async function readOnServer<T extends object>(client: MatrixClient, type: string): Promise<Partial<T>> {
+  try {
+    return await client.http.authedRequest(Method.Get, `/user/${encodeURIComponent(client.getSafeUserId())}/account_data/${encodeURIComponent(type)}`, undefined, undefined, { prefix: ClientPrefix.V3 });
+  } catch (e) {
+    if ((e as MatrixError).errcode === "M_NOT_FOUND") return {};
     throw e;
   }
 }
 
+interface Sealed { iv: string; ciphertext: string; mac: string }
+const BACKUP_SECRET = "m.megolm_backup.v1";
+const SECRETS = ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", BACKUP_SECRET];
+/** What the server keeps under one recovery key. Null where something is missing. */
+const sealedUnder = (client: MatrixClient, keyId: string) => Promise.all(SECRETS.map(async (type) => {
+  const { [keyId]: it } = (await readOnServer<{ encrypted?: Record<string, Partial<Sealed>> }>(client, type)).encrypted ?? {};
+  return it?.iv && it.ciphertext && it.mac ? (it as Sealed) : null;
+}));
 /**
  * Whether the server holds everything a recovery key opens. After a restart the SDK answers from what was saved on the
  * device, which can be older than the key. Believing it would offer a new key and make the one someone wrote down useless.
  */
 async function recoveryOnServer(client: MatrixClient): Promise<boolean> {
-  const read = async (type: string): Promise<{ key?: string; encrypted?: Record<string, unknown> }> => {
-    try {
-      return await client.http.authedRequest(Method.Get, `/user/${encodeURIComponent(client.getSafeUserId())}/account_data/${type}`, undefined, undefined, { prefix: ClientPrefix.V3 });
-    } catch (e) {
-      if ((e as MatrixError).errcode === "M_NOT_FOUND") return {};
-      throw e;
-    }
+  const { key } = await readOnServer<{ key?: string }>(client, "m.secret_storage.default_key");
+  return !!key && (await sealedUnder(client, key)).every(Boolean);
+}
+/**
+ * What a recovery key is worth right now. The server takes its description first and the secrets after that, one by one. If
+ * Kite is closed in between, there's a key that is the right one and opens nothing.
+ */
+async function worth(client: MatrixClient, key: Uint8Array<ArrayBuffer>): Promise<"works" | "incomplete" | "replaced" | "unknown"> {
+  const { key: id } = await readOnServer<{ key: string }>(client, "m.secret_storage.default_key");
+  const info = id ? await readOnServer<SecretStorageKeyDescription>(client, `m.secret_storage.key.${id}`) : {};
+  if (!id || !("mac" in info)) return "unknown";
+  if (!(await client.secretStorage.checkKey(key, info as SecretStorageKeyDescription))) return "replaced";
+  const [sealed, backup] = await Promise.all([sealedUnder(client, id), backupOnServer(client)]);
+  if (!backup) return "incomplete";
+  for (const [i, it] of sealed.entries()) if (!it || !(await decrypt(it, key, SECRETS[i]!).catch(() => null))) return "incomplete";
+  return "works";
+}
+
+/* ----- a new key nobody has saved yet ----- */
+
+export async function forgetNewKey(userId: string): Promise<void> {
+  useCryptoStore.setState({ newRecoveryKey: null });
+  await secureStore.remove(newKeyName(userId));
+}
+/**
+ * Shows it again after a restart, or finishes what a restart broke off. The key goes only when the server clearly has a newer
+ * one. Throws when the server can't be asked.
+ */
+export async function showUnsavedKey(client: MatrixClient): Promise<void> {
+  const encoded = await secureStore.get(newKeyName(client.getSafeUserId()));
+  if (!encoded || making) return;
+  const privateKey = decodeRecoveryKey(encoded) as Uint8Array<ArrayBuffer>;
+  const is = await worth(client, privateKey);
+  if (making || ended.has(client)) return;
+  if (is === "works") tell(client, { newRecoveryKey: encoded });
+  else if (is === "incomplete") await make(() => putOnServer(client, { privateKey, encodedPrivateKey: encoded }));
+  else if (is === "replaced") {
+    if (useCryptoStore.getState().newRecoveryKey === encoded) toast("Another of your devices has made a newer recovery key. This one no longer works.");
+    await forgetNewKey(client.getSafeUserId());
+  }
+}
+
+let making: Promise<unknown> | null = null;
+/**
+ * One key at a time, in the order they were asked for. Kite sets up a new account by itself, and that can take seconds. A
+ * second key made meanwhile would replace the first on the screen, and make it useless for whoever has just written it down.
+ */
+function make<T>(job: () => Promise<T>): Promise<T> {
+  const before = making;
+  const mine = (async () => {
+    await before?.catch(() => undefined);
+    return job();
+  })();
+  making = mine;
+  useCryptoStore.setState({ making: true });
+  const done = () => {
+    if (making !== mine) return;
+    making = null;
+    useCryptoStore.setState({ making: false });
   };
-  const { key } = await read("m.secret_storage.default_key");
-  if (!key) return false;
-  const secrets = await Promise.all(["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"].map(read));
-  return secrets.every((s) => !!s.encrypted?.[key]);
+  mine.then(done, done);
+  return mine;
 }
 
 /** Throws when the server can't be asked. */
 async function readStatus(client: MatrixClient, crypto: CryptoApi): Promise<CryptoStatus> {
-  if (!(await crypto.userHasCrossSigningKeys(client.getSafeUserId(), true))) return "setup";
+  const identity = await crypto.userHasCrossSigningKeys(client.getSafeUserId(), true);
+  const backup = await backupOnServer(client);
+  const readable = !backup || (await opens(client, backup));
+  // Old accounts can have a backup without ever having had an identity. Setting one up as if they were new would delete it.
+  if (!identity) return readable ? "setup" : "history";
   const device = await crypto.getDeviceVerificationStatus(client.getSafeUserId(), client.getDeviceId()!);
   if (!device?.crossSigningVerified) return "verify";
-  let backup = await crypto.getActiveSessionBackupVersion();
-  // The SDK says "no backup" when its request failed as well, and doesn't try again.
-  if (!backup && (await backupOnServer(client))) {
-    await crypto.checkKeyBackupAndEnable();
-    backup = await crypto.getActiveSessionBackupVersion();
-  }
-  return backup && ((await crypto.isSecretStorageReady()) || (await recoveryOnServer(client))) ? "ready" : "backup";
+  if (!readable) return "history";
+  // The SDK doesn't try again after a failed request.
+  if (backup && !(await crypto.getActiveSessionBackupVersion())) await crypto.checkKeyBackupAndEnable();
+  return (await crypto.getActiveSessionBackupVersion()) && ((await crypto.isSecretStorageReady()) || (await recoveryOnServer(client))) ? "ready" : "backup";
 }
 
 /**
@@ -147,6 +232,8 @@ export function onDevicesChanged(client: MatrixClient, userId: string, cb: () =>
 }
 
 export function watchCrypto(client: MatrixClient): () => void {
+  cachedKey = null;
+  useCryptoStore.setState(NOTHING);
   let lookups: ReturnType<typeof setTimeout>[] = [];
   const onBackup = (enabled: boolean) => {
     refresh();
@@ -175,9 +262,25 @@ export function watchCrypto(client: MatrixClient): () => void {
   client.on(CryptoEvent.KeysChanged, refresh);
   client.on(CryptoEvent.UserTrustStatusChanged, refresh);
   client.on(CryptoEvent.KeyBackupStatus, onBackup);
+  client.on(CryptoEvent.KeyBackupDecryptionKeyCached, refresh);
   client.on(CryptoEvent.VerificationRequestReceived, onRequest);
   // Encryption can be reset on the server's own page.
   const stopReturn = onReturn(refresh);
+
+  let pause = ASK_AGAIN_MS;
+  let showAgain: ReturnType<typeof setTimeout> | undefined;
+  const showKey = (): void => {
+    clearTimeout(showAgain);
+    void showUnsavedKey(client).then(() => (pause = ASK_AGAIN_MS), (e: unknown) => {
+      console.warn("Couldn't finish the new recovery key, trying again", e);
+      if (!ended.has(client)) showAgain = setTimeout(showKey, pause);
+      pause = Math.min(pause * 2, 600_000);
+    });
+  };
+  showKey();
+  // Another device can replace the key while this one still shows it.
+  const onData = (ev: MatrixEvent) => void (ev.getType() === "m.secret_storage.default_key" && showKey());
+  client.on(ClientEvent.AccountData, onData);
 
   void (async () => {
     const password = takeRecentPassword();
@@ -192,10 +295,16 @@ export function watchCrypto(client: MatrixClient): () => void {
       status = await refreshCryptoStatus(client);
     }
     // Brand-new accounts get encryption set up without being asked, the way Telegram "just works".
-    if (status === "setup") await setUpEncryption(client, password).catch((e) => console.warn("Encryption setup postponed", e));
+    if (status === "setup" && !ended.has(client)) await setUpEncryption(client, password).catch((e) => console.warn("Encryption setup postponed", e));
   })();
 
   return () => {
+    ended.add(client);
+    cachedKey = null;
+    useCryptoStore.setState(NOTHING);
+    client.off(ClientEvent.AccountData, onData);
+    client.off(CryptoEvent.KeyBackupDecryptionKeyCached, refresh);
+    clearTimeout(showAgain);
     clearTimeout(timer);
     clearTimeout(askAgain);
     stopReturn();
@@ -207,47 +316,102 @@ export function watchCrypto(client: MatrixClient): () => void {
   };
 }
 
+const CANT_OPEN = "Your account has a message backup that this device can't open. Enter your recovery key first, or make the new key on a device that shows your older messages.";
+const NO_IDENTITY = "This device doesn't have all of your account's keys. Enter your recovery key first, or make the new key on a device you've used for longer.";
+/** A new key would replace the old one without holding what it opened. */
+async function mayReplace(client: MatrixClient): Promise<{ backup: KeyBackupInfo | null }> {
+  const backup = await backupOnServer(client);
+  // The SDK would delete it to make room for a new one, with every old message in it.
+  if (backup && !(await opens(client, backup))) throw new Error(CANT_OPEN);
+  // The SDK leaves out what it hasn't got, without a word.
+  const { masterKey, selfSigningKey, userSigningKey } = (await client.getCrypto()!.getCrossSigningStatus()).privateKeysCachedLocally;
+  if (!masterKey || !selfSigningKey || !userSigningKey) throw new Error(NO_IDENTITY);
+  return { backup };
+}
+/** Whether this device has everything that a new recovery key has to open. */
+export const canMakeKey = (client: MatrixClient): Promise<boolean> => mayReplace(client).then(() => true, (e: Error) => {
+  if (e.message === CANT_OPEN || e.message === NO_IDENTITY) return false;
+  throw e;
+});
+
 /** Creates the user's identity keys, server-side secret storage and a message key backup. */
-export async function setUpEncryption(client: MatrixClient, password: string | null = null, passphrase?: string): Promise<void> {
-  const crypto = client.getCrypto()!;
-  await crypto.bootstrapCrossSigning({ authUploadDeviceSigningKeys: uiaCallback(client, password) });
-  await createRecoveryKey(client, passphrase, true);
+export async function setUpEncryption(client: MatrixClient, password: string | null = null): Promise<void> {
+  if (making) return void (await making);
+  await make(async () => {
+    const backup = await backupOnServer(client);
+    if (backup && !(await opens(client, backup))) throw new Error(CANT_OPEN);
+    await client.getCrypto()!.bootstrapCrossSigning({ authUploadDeviceSigningKeys: uiaCallback(client, password) });
+    await newKey(client);
+  });
 }
 
 /** Only if there still is none: a new key makes the one someone wrote down useless. */
 export async function createMissingRecoveryKey(client: MatrixClient): Promise<void> {
-  if ((await refreshCryptoStatus(client)) === "backup") await createRecoveryKey(client);
-}
-
-/** False when the server has a backup of message keys that this device hasn't got the key to. */
-export async function opensBackup(client: MatrixClient): Promise<boolean> {
-  const crypto = client.getCrypto()!;
-  return !(await backupOnServer(client)) || !!(await crypto.getSessionBackupPrivateKey());
-}
-
-/**
- * Generates a new recovery key, replacing any previous one. A backup that this device can't open would be deleted along the
- * way, with every old message in it, so that takes `startOver`.
- */
-export async function createRecoveryKey(client: MatrixClient, passphrase?: string, startOver = false): Promise<string> {
-  const crypto = client.getCrypto()!;
-  if (!startOver && !(await opensBackup(client))) throw new Error("This device can't open your message backup yet. Enter your recovery key first, or make the new key on a device that shows your older messages.");
-  const generated: GeneratedSecretStorageKey = await crypto.createRecoveryKeyFromPassphrase(passphrase || undefined);
-  const hasBackup = !!(await crypto.getKeyBackupInfo());
-  await crypto.bootstrapSecretStorage({
-    createSecretStorageKey: async () => generated,
-    setupNewSecretStorage: true,
-    // A new backup version is only needed if we can't read the current one.
-    setupNewKeyBackup: !hasBackup || !(await crypto.getSessionBackupPrivateKey()),
+  if (making) return void (await making);
+  await make(async () => {
+    if (useCryptoStore.getState().newRecoveryKey) return;
+    // Straight from the server: a status from earlier may be from before another device made one.
+    const status = await readStatus(client, client.getCrypto()!);
+    tell(client, { status });
+    if (status === "backup") await newKey(client);
+    else if (status === "history") throw new Error(CANT_OPEN);
   });
+}
+
+/** Replaces the recovery key, and shows the new one. */
+export const createRecoveryKey = (client: MatrixClient): Promise<void> => make(() => newKey(client));
+
+async function newKey(client: MatrixClient): Promise<void> {
+  await mayReplace(client);
+  const key = await client.getCrypto()!.createRecoveryKeyFromPassphrase();
+  // Before the server gets it: from then on it's the only one that works.
+  await secureStore.set(newKeyName(client.getSafeUserId()), key.encodedPrivateKey!);
+  await putOnServer(client, key);
+}
+/** Puts everything under this recovery key. Only shows it once the server has all of it and the key opens it. */
+async function putOnServer(client: MatrixClient, key: GeneratedSecretStorageKey): Promise<void> {
+  const crypto = client.getCrypto()!;
+  const { backup } = await mayReplace(client);
+  // The SDK stores the key to the backup it knows, so it has to know this one.
   await crypto.checkKeyBackupAndEnable();
-  useCryptoStore.setState({ newRecoveryKey: generated.encodedPrivateKey ?? null });
+  await crypto.bootstrapSecretStorage({ createSecretStorageKey: async () => key, setupNewSecretStorage: true, setupNewKeyBackup: !backup });
+  await crypto.checkKeyBackupAndEnable();
+  const is = await worth(client, key.privateKey as Uint8Array<ArrayBuffer>);
+  if (is !== "works") throw new Error("Your server hasn't stored the new recovery key completely. Kite will try again.");
+  tell(client, { newRecoveryKey: key.encodedPrivateKey! });
   await refreshCryptoStatus(client);
-  return generated.encodedPrivateKey ?? "";
+}
+
+/* ----- before someone signs out ----- */
+
+/** The SDK counts them, but doesn't tell. */
+interface Inside {
+  olmMachine: { roomKeyCounts(): Promise<{ total: number; backedUp: number }> };
+  backupManager: { maybeUploadKey(): Promise<void> };
+}
+const UPLOAD_MS = 20_000;
+/**
+ * What would be lost with this device. New keys reach the backup with a delay of up to ten seconds, so this waits for them.
+ * `left` is how many still haven't. Throws when the server can't be asked.
+ */
+export async function lostWithDevice(client: MatrixClient): Promise<{ recovery: boolean; left: number }> {
+  const crypto = client.getCrypto()!;
+  const backup = await backupOnServer(client);
+  const recovery = !!backup && (await recoveryOnServer(client));
+  const { olmMachine, backupManager } = crypto as unknown as Inside;
+  const count = async () => {
+    const { total, backedUp } = await olmMachine.roomKeyCounts();
+    return total - backedUp;
+  };
+  let left = await count();
+  if (!recovery || !(await crypto.getActiveSessionBackupVersion())) return { recovery, left };
+  void backupManager.maybeUploadKey().catch(() => undefined);
+  for (const until = Date.now() + UPLOAD_MS; left > 0 && Date.now() < until; left = await count()) await new Promise((r) => setTimeout(r, 700));
+  return { recovery, left };
 }
 
 /** Trusts this device using the recovery key or passphrase, then restores message history. */
-export async function recoverWithKey(client: MatrixClient, input: string): Promise<{ restored: number }> {
+export async function recoverWithKey(client: MatrixClient, input: string): Promise<{ restored: number; total: number }> {
   const entry = await client.secretStorage.getKey();
   if (!entry) throw new Error("This account has no recovery key. Verify with another device instead.");
   const [keyId, info] = entry;
@@ -263,25 +427,31 @@ export async function recoverWithKey(client: MatrixClient, input: string): Promi
   cachedKey = { keyId, key };
 
   const crypto = client.getCrypto()!;
-  await crypto.bootstrapCrossSigning({});
-  await crypto.crossSignDevice(client.getDeviceId()!);
-  let restored = 0;
-  if (await crypto.getKeyBackupInfo()) {
-    await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+  try {
+    const stored = await Promise.all(SECRETS.map((name) => client.secretStorage.isStored(name as "m.megolm_backup.v1")));
+    // Without the stored keys the SDK would make a new identity, and replace the one there is.
+    if (stored.slice(0, 3).every((under) => under?.[keyId])) {
+      await crypto.bootstrapCrossSigning({});
+      await crypto.crossSignDevice(client.getDeviceId()!);
+    } else if (!stored[3]?.[keyId]) throw new Error("This recovery key is right, but nothing is stored under it. Verify with another device instead.");
+    const backup = await backupOnServer(client);
+    if (!backup) return { restored: 0, total: 0 };
+    if (!(await opens(client, backup))) await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+    if (!(await opens(client, backup))) throw new Error("Your recovery key is right, but it doesn't open the newest message backup. Make a new recovery key on a device that shows your older messages.");
     await crypto.checkKeyBackupAndEnable();
-    restored = (await crypto.restoreKeyBackup()).imported;
+    const { imported, total } = await crypto.restoreKeyBackup();
+    return { restored: imported, total };
+  } finally {
+    await refreshCryptoStatus(client);
   }
-  await refreshCryptoStatus(client);
-  return { restored };
 }
 
 /** Last resort: new identity, new backup. Old encrypted history that isn't on this device is lost. */
-export async function resetEncryption(client: MatrixClient): Promise<void> {
-  const crypto = client.getCrypto()!;
+export const resetEncryption = (client: MatrixClient): Promise<void> => make(async () => {
   cachedKey = null;
-  await crypto.resetEncryption(uiaCallback(client, null));
-  await createRecoveryKey(client, undefined, true);
-}
+  await client.getCrypto()!.resetEncryption(uiaCallback(client, null));
+  await newKey(client);
+});
 
 export async function startSelfVerification(client: MatrixClient): Promise<void> {
   useCryptoStore.setState({ request: await client.getCrypto()!.requestOwnUserVerification() });

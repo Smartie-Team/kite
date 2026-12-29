@@ -9,18 +9,21 @@ import { DEFAULTS, getSettings, setSettings, useSettings, type OptionalTab, type
  * Each check says whether a value from the server is one that Kite itself could have written.
  */
 const flag = (v: unknown) => typeof v === "boolean";
+const colour = (v: unknown) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 const oneOf = (...all: unknown[]) => (v: unknown) => all.includes(v);
 const TABS: OptionalTab[] = ["contacts", "calls", "threads"];
 const SHARED: Partial<Record<keyof Settings, (v: unknown) => boolean>> = {
   quickReaction: (v) => typeof v === "string" && !!v.trim() && v.length <= 32,
-  accent: (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v),
+  accent: colour,
   darkStyle: oneOf("night", "midnight"),
-  wallpaper: oneOf("dawn", "meadow", "sky", "peach", "lilac", "graphite", "plain"),
+  wallpaper: oneOf("dawn", "meadow", "sky", "peach", "lilac", "graphite", "plain", "custom"),
+  wallpaperColor: colour,
   wallpaperPattern: flag,
   bubbleRadius: (v) => typeof v === "number" && v >= 4 && v <= 20,
   hiddenTabs: (v) => Array.isArray(v) && v.every((t) => TABS.includes(t as OptionalTab)),
   time24h: oneOf(null, true, false),
   bigEmoji: flag,
+  pullForNext: flag,
   sendReadReceipts: flag,
   sendTyping: flag,
   sharePresence: flag,

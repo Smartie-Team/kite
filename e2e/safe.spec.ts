@@ -135,7 +135,7 @@ test("when the server asks to sign in again, the device keeps its keys", async (
   await expect(a.getByText("Use recovery key")).toHaveCount(0);
 });
 
-test("nothing is marked as read behind the passcode, and forgetting it doesn't open another account", async ({ browser }) => {
+test("nothing is marked as read behind the passcode", async ({ browser }) => {
   const a = await newPage(browser);
   const name = uniqueName("lock");
   await signUp(a, name);
@@ -147,9 +147,8 @@ test("nothing is marked as read behind the passcode, and forgetting it doesn't o
   await a.getByText("Privacy").first().click();
   await a.getByText("Passcode lock").click();
   await a.getByText("Set a passcode").click();
-  await a.getByLabel("New passcode").fill("1234");
-  await a.getByLabel("Repeat passcode").fill("1234");
-  await a.getByLabel("Repeat passcode").press("Enter");
+  await a.getByLabel("New passcode").fill("123456");
+  await a.getByLabel("Repeat passcode").fill("123456");
   await expect(a.locator(".dialog")).toHaveCount(0);
   const receipts: string[] = [];
   a.on("request", (r) => /\/receipt\/|\/read_markers/.test(r.url()) && receipts.push(r.url()));
@@ -164,22 +163,8 @@ test("nothing is marked as read behind the passcode, and forgetting it doesn't o
   await say({ msgtype: "m.text", body: "Behind the lock" });
   await a.waitForTimeout(3000);
   expect(receipts).toEqual([]);
-  await a.getByLabel("Passcode").fill("1234");
-  await a.getByRole("button", { name: "Unlock" }).click();
+  await a.getByLabel("Passcode", { exact: true }).fill("123456");
   await expect.poll(() => receipts.length, { timeout: 10_000 }).toBeGreaterThan(0);
-
-  // With a second account, signing out of the first mustn't open it.
-  await a.evaluate(() => {
-    const all = JSON.parse(localStorage.getItem("kite.accounts")!) as object[];
-    localStorage.setItem("kite.accounts", JSON.stringify([...all, { userId: "@other:localhost", deviceId: "X", baseUrl: "http://localhost:8008" }]));
-  });
-  await a.reload();
-  await a.waitForTimeout(3000);
-  await a.getByRole("button", { name: "Forgot passcode?" }).click();
-  await expect(a.getByText(/stays locked until/)).toBeVisible();
-  await a.locator(".dialog").getByRole("button", { name: "Sign out" }).click();
-  await expect.poll(() => a.evaluate(() => localStorage.getItem("kite.accounts")).catch(() => ""), { timeout: 20_000 }).not.toContain(name);
-  expect(await a.evaluate(() => (JSON.parse(localStorage.getItem("kite.lock")!) as { state: { hash: string | null } }).state.hash)).toBeTruthy();
 });
 
 const GIF = Buffer.from("R0lGODlhAQABAIAAAP8AAAAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==", "base64");

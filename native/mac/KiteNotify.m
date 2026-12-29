@@ -60,8 +60,9 @@ void kite_notify_show(const char *title, const char *body, const char *room, con
 }
 
 void kite_notify_clear(const char *room) {
-    NSString *id = @(room);
     UNUserNotificationCenter *c = center();
+    if (!room) return [c removeAllDeliveredNotifications];
+    NSString *id = @(room);
     [c getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *shown) {
         NSMutableArray<NSString *> *gone = [NSMutableArray new];
         for (UNNotification *n in shown) if ([n.request.content.threadIdentifier isEqualToString:id]) [gone addObject:n.request.identifier];

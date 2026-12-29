@@ -1,3 +1,4 @@
+import WebKit
 import AVFoundation
 import AuthenticationServices
 import Capacitor
@@ -29,6 +30,8 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         CAPPluginMethod(name: "prompt", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ready", returnType: CAPPluginReturnNone),
         CAPPluginMethod(name: "display", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "forgetFiles", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNotifications", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickFiles", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "photoAccess", returnType: CAPPluginReturnPromise),
@@ -113,10 +116,31 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         var found: CFTypeRef?
         let status = SecItemCopyMatching(all as CFDictionary, &found)
         guard status == errSecSuccess || status == errSecItemNotFound else { return call.reject("Keychain error \(status)") }
+        var failed: OSStatus = errSecSuccess
         for case let key as String in (found as? [[String: Any]] ?? []).map({ $0[kSecAttrAccount as String] as Any }) where key.hasPrefix(prefix) {
-            SecItemDelete(query(key) as CFDictionary)
+            let status = SecItemDelete(query(key) as CFDictionary)
+            if status != errSecSuccess && status != errSecItemNotFound { failed = status }
         }
-        call.resolve()
+        failed == errSecSuccess ? call.resolve() : call.reject("Keychain error \(failed)")
+    }
+
+    /// Copies of what was picked, sent or shared. In the caches only loose files are Kite's, the folders belong to WebKit.
+    @objc func forgetFiles(_ call: CAPPluginCall) {
+        let files = FileManager.default
+        for url in (try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] { try? files.removeItem(at: url) }
+        if let caches = files.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            for url in (try? files.contentsOfDirectory(at: caches, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+            where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { try? files.removeItem(at: url) }
+        }
+        DispatchQueue.main.async {
+            let copies: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+            WKWebsiteDataStore.default().removeData(ofTypes: copies, modifiedSince: .distantPast) { call.resolve() }
+        }
+    }
+
+    /// Counts on while the phone sleeps, and starts again when it does. Changing the date in Settings doesn't touch it.
+    @objc func clock(_ call: CAPPluginCall) {
+        call.resolve(["ms": Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000])
     }
 
     @objc func display(_ call: CAPPluginCall) {
@@ -346,6 +370,11 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     @objc func clearNotifications(_ call: CAPPluginCall) {
         let read = Set(call.getArray("roomIds", String.self) ?? [])
         let center = UNUserNotificationCenter.current()
+        if call.getBool("all") == true {
+            center.removeAllDeliveredNotifications()
+            center.removeAllPendingNotificationRequests()
+            return call.resolve()
+        }
         center.getDeliveredNotifications { delivered in
             let ids = delivered.map(\.request).filter { r in
                 read.contains((r.content.userInfo["room_id"] as? String) ?? r.content.threadIdentifier)

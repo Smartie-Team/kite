@@ -50,12 +50,15 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         guard let kite = Kite.load() else { return content }
         if !kite.sound { content.sound = nil }
+        // The icon counts for all accounts. iOS takes its number only from here: the gateway passes on the server's count under
+        // a name of its own.
+        if content.userInfo["event_id"] != nil, let unread = content.userInfo["unread_count"] as? Int, let whose = account ?? kite.tag {
+            content.badge = NSNumber(value: Counts.total(with: unread + (whose == kite.tag ? kite.uncounted : 0), for: whose))
+        }
         guard let eventId = content.userInfo["event_id"] as? String else { return content }
         let chat = kite.chats[roomId]
         // Kite leaves things here for the account in use. Another one's server mustn't be asked about this message.
         guard account == nil ? chat != nil : account == kite.tag else { return content }
-        // iOS takes the number for the app icon only from here: the gateway passes on the server's count under a name of its own.
-        if let unread = content.userInfo["unread_count"] as? Int { content.badge = NSNumber(value: unread + kite.uncounted) }
         if kite.preview, let chat { content.title = chat.name }
         guard let event = await kite.get("rooms", roomId, "event", eventId), var type = event["type"] as? String,
               let sender = event["sender"] as? String, var inner = event["content"] as? [String: Any] else { return content }
@@ -103,6 +106,39 @@ final class NotificationService: UNNotificationServiceExtension {
             try? await interaction.donate()
         }
         return (try? content.updating(from: intent)) ?? content
+    }
+}
+
+/// How many messages each account has unread, by its push tag. Kite reads and writes the same numbers (src/matrix/counts.ts).
+private enum Counts {
+    private static let prefix = "kite.count."
+    private static func query(_ name: String?) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.kite.matrix"]
+        if let name { q[kSecAttrAccount as String] = name }
+        return q
+    }
+
+    static func total(with count: Int, for tag: String) -> Int {
+        let mine = prefix + tag
+        let values: [String: Any] = [kSecValueData as String: Data(String(count).utf8), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        if SecItemUpdate(query(mine) as CFDictionary, values as CFDictionary) == errSecItemNotFound {
+            SecItemAdd(query(mine).merging(values) { $1 } as CFDictionary, nil)
+        }
+        var all = query(nil)
+        all[kSecReturnAttributes as String] = true
+        all[kSecMatchLimit as String] = kSecMatchLimitAll
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(all as CFDictionary, &found) == errSecSuccess else { return count }
+        let names = (found as? [[String: Any]] ?? []).compactMap { $0[kSecAttrAccount as String] as? String }
+        return names.filter { $0.hasPrefix(prefix) && $0 != mine }.reduce(count) { $0 + value(of: $1) }
+    }
+
+    private static func value(of name: String) -> Int {
+        var q = query(name)
+        q[kSecReturnData as String] = true
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return 0 }
+        return Int(String(decoding: data, as: UTF8.self)) ?? 0
     }
 }
 

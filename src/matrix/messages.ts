@@ -15,6 +15,7 @@ import {
 import { makeLocationContent } from "matrix-js-sdk/lib/content-helpers";
 import { create } from "zustand";
 import { KEYS } from "@/config";
+import { rememberScheduled, scheduledText } from "@/drafts";
 import { wordsToText, type Word } from "@/speech/protocol";
 import { getClient } from "./client";
 import { stripReplyFallback } from "./events";
@@ -514,15 +515,6 @@ interface DelayedEvent {
   delayed_since_ts?: number;
   running_since?: number;
 }
-const SCHEDULED = "kite.scheduled";
-/** The server returns ciphertext for encrypted chats, so the readable text is remembered locally. */
-function scheduledTexts(): Record<string, Content> {
-  try {
-    return JSON.parse(localStorage.getItem(SCHEDULED) ?? "{}") as Record<string, Content>;
-  } catch {
-    return {};
-  }
-}
 export async function canSchedule(): Promise<boolean> {
   return getClient().doesServerSupportUnstableFeature("org.matrix.msc4140");
 }
@@ -535,11 +527,10 @@ async function scheduleContent(content: Content, o: ComposeOptions, sendAt: numb
   // A large video may take longer to upload than there was time.
   if (delay < 5_000) return void (await send(o, EventType.RoomMessage, content));
   const { delay_id } = await getClient()._unstable_sendDelayedEvent(o.roomId, { delay }, o.threadId ?? null, EventType.RoomMessage, content as never);
-  localStorage.setItem(SCHEDULED, JSON.stringify({ ...scheduledTexts(), [delay_id]: content }));
+  rememberScheduled(getClient().getSafeUserId(), delay_id, content, sendAt);
 }
 export async function listScheduled(roomId: string): Promise<Scheduled[]> {
   const client = getClient();
-  const texts = scheduledTexts();
   const out: Scheduled[] = [];
   let from: string | undefined;
   do {
@@ -549,7 +540,7 @@ export async function listScheduled(roomId: string): Promise<Scheduled[]> {
       out.push({
         delayId: e.delay_id,
         roomId,
-        content: texts[e.delay_id] ?? e.content,
+        content: scheduledText(client.getSafeUserId(), e.delay_id) ?? e.content,
         sendAt: (e.delayed_since_ts ?? e.running_since ?? 0) + (e.delay_ms ?? e.delay ?? 0),
       });
     }

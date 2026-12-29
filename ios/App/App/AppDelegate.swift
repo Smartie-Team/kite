@@ -31,7 +31,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         let left = (userInfo["aps"] as? [String: Any])?["badge"] as? Int
         // The push doesn't say whose count it is, so with several accounts the page has to find out.
         if userInfo["event_id"] == nil, left == 0, accounts() == 1 { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
-        Background.pushed { completionHandler(.newData) }
+        Background.pushed(left: userInfo["event_id"] == nil ? left : nil) { completionHandler(.newData) }
     }
 
     /// How many accounts are signed in, going by what the page keeps in the keychain (src/matrix/session.ts).

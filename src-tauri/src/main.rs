@@ -16,6 +16,22 @@ fn languages() -> Vec<String> {
     Vec::new()
 }
 
+/// Counts on while the Mac sleeps, and starts again when it does. Changing the date doesn't touch it.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn clock() -> f64 {
+    extern "C" {
+        fn clock_gettime_nsec_np(id: u32) -> u64;
+    }
+    const CLOCK_MONOTONIC_RAW: u32 = 4;
+    unsafe { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) as f64 / 1e6 }
+}
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+fn clock() -> f64 {
+    std::time::UNIX_EPOCH.elapsed().map_or(0.0, |t| t.as_secs_f64() * 1e3)
+}
+
 /// Session tokens live in the login Keychain, where other apps can't read them without asking the user.
 /// Each app identifier has its own entries, so a test copy never touches the real app's.
 mod secure {
@@ -119,7 +135,7 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![languages, secure::secure_get, secure::secure_set, secure::secure_remove, location::location_start, location::location_stop, model::model_state, model::model_download, model::model_cancel, model::model_remove, model::model_run, notify::notify_permission, notify::notify_show, notify::notify_clear, notify::notify_clicked])
+        .invoke_handler(tauri::generate_handler![languages, clock, secure::secure_get, secure::secure_set, secure::secure_remove, location::location_start, location::location_stop, model::model_state, model::model_download, model::model_cancel, model::model_remove, model::model_run, notify::notify_permission, notify::notify_show, notify::notify_clear, notify::notify_clicked])
         .menu(build_menu)
         .on_menu_event(|app, event| {
             show_main(app);

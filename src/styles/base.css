@@ -1,8 +1,8 @@
 :root {
   --accent: #3a78e8;
   --on-accent: #fff;
-  /* The accent as text. Dark themes need it lighter to read well. */
-  --accent-text: var(--accent);
+  /* The accent as text. Dark themes need it lighter to read well, light ones often darker (theme.ts). */
+  --accent-text: var(--accent-ink, var(--accent));
   --text-size: 16px;
   --bubble-r: 16px;
   --sidebar: 360px;
@@ -22,7 +22,7 @@
   --bg-field: #f1efec;
   --bg-menu: rgba(255, 255, 255, 0.92);
   --text: #1a1b1f;
-  --muted: #74737a;
+  --muted: #6a6970;
   --line: rgba(40, 30, 20, 0.1);
   /* The thread next to its chat. */
   --edge: rgba(40, 30, 20, 0.22);
@@ -35,7 +35,7 @@
   --meta-out: color-mix(in oklab, var(--accent) 70%, #44424a);
   --shadow: 0 1px 2px rgba(60, 45, 40, 0.12);
   --pop: 0 10px 40px rgba(40, 30, 30, 0.18), 0 0 0 0.5px rgba(40, 30, 30, 0.08);
-  --chip: rgba(84, 80, 108, 0.46);
+  --chip: rgba(84, 80, 108, 0.64);
 }
 :root[data-theme="night"] {
   --accent-text: color-mix(in oklab, var(--accent) 74%, #ffffff);
@@ -105,6 +105,8 @@ mark { background: none; color: var(--accent-text); font-weight: 600; }
 .message, .rich { -webkit-user-select: text; user-select: text; }
 @media (pointer: coarse) { .message, .rich { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } input, textarea { font-size: 16px; } }
 .scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* iOS lets a list bounce under the finger only if there's more of it than fits. One pixel is enough, and nobody sees it. */
+@media (hover: none) { :is(.scroll, .chat-list) { position: relative; } :is(.scroll, .chat-list)::before { content: ""; position: absolute; left: 0; top: 0; width: 1px; height: calc(100% + 1px); visibility: hidden; pointer-events: none; } }
 @media (pointer: fine) {
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
 }
@@ -240,7 +242,7 @@ button.row:hover { background: var(--hover); } button.row:active { background: c
 .media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; } .media-grid button { position: relative; aspect-ratio: 1; background: var(--hover); overflow: hidden; } .media-grid img { width: 100%; height: 100%; object-fit: cover; } .thumb-time { position: absolute; left: 5px; bottom: 5px; padding: 1px 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; }
 .shared-item { padding: 8px 14px; } .shared-from { font-size: 12px; color: var(--muted); padding: 4px 0 0 58px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 16px; } .swatches > * { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; cursor: pointer; } .swatches [aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px currentColor; } .swatch-custom { position: relative; background: conic-gradient(#f55, #fb4, #5c6, #4bd, #86f, #f5a, #f55); } .swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
-.wallpapers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px 14px; } .wallpapers .chat { height: 96px; border-radius: 12px; overflow: hidden; align-items: center; justify-content: flex-end; padding: 0 0 8px; } .wallpapers [aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; } .wallpapers span { font-size: 12px; padding: 2px 9px; border-radius: 10px; background: var(--chip); color: #fff; }
+.wallpapers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px 14px; } .wallpapers .chat { height: 96px; border-radius: 12px; overflow: hidden; align-items: center; justify-content: flex-end; padding: 0 0 8px; } .wallpapers label { position: relative; cursor: pointer; } .wallpapers input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .wallpapers span svg { display: inline; vertical-align: -2px; } .wallpapers :is([aria-pressed="true"], [data-on]) { outline: 3px solid var(--accent); outline-offset: 2px; } .wallpapers span { font-size: 12px; padding: 2px 9px; border-radius: 10px; background: var(--chip); color: #fff; }
 .theme-preview.chat { height: auto; border-radius: 14px; padding: 16px 12px; margin-bottom: 18px; overflow: hidden; pointer-events: none; }
 .emoji-dialog { height: 340px; display: flex; }
 .pack { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; padding: 10px 14px; } .pack img { width: 100%; aspect-ratio: 1; object-fit: contain; }
@@ -338,6 +340,16 @@ button.row:hover { background: var(--hover); } button.row:active { background: c
 /* Below dialogs, which these screens open, and below calls, which can be answered while locked. */
 .auth { position: fixed; inset: 0; z-index: 68; display: grid; place-items: center; overflow: auto; padding: calc(24px + var(--sat)) 24px calc(24px + var(--sab) + var(--kb)); background: var(--bg); } .auth.startup { display: flex; flex-direction: column; justify-content: center; gap: 28px; } .auth-back { position: fixed; left: 12px; top: calc(12px + var(--sat)); } :root[data-platform="mac"] .auth-back { top: 40px; }
 .auth-card { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(360px, 100%); text-align: center; } .auth-card h1 { font-size: 26px; } .auth-card > p { color: var(--muted); line-height: 1.45; } .auth-card form { width: 100%; display: grid; gap: 4px; text-align: left; } .auth-card > .btn, .auth-card form > .btn { width: 100%; min-height: 50px; margin-top: 6px; border-radius: 13px; font-size: 16px; } .auth-card .notice { justify-items: center; color: var(--text); } .welcome h1 { font-size: 34px; letter-spacing: -0.02em; } .welcome > p { margin-bottom: 18px; }
+/* Passcode: dots, keys for a finger, and the same on the lock screen, in Settings and in a dialog. */
+.code { display: flex; flex-direction: column; align-items: center; width: 100%; } .code-page { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 16px 16px; text-align: center; } .code-page h3 { font-size: 20px; } .code-page > p { max-width: 420px; color: var(--muted); font-size: 15px; line-height: 1.42; } .code-page .code-text { width: min(320px, 100%); text-align: left; }
+.code-dots { position: relative; display: flex; gap: 18px; padding: 14px 20px; } .code-dots i { width: 14px; height: 14px; border: 1.5px solid var(--text); border-radius: 50%; transition: background 0.1s; } .code-dots i[data-on] { background: var(--text); } .code-dots[data-busy] i { opacity: 0.45; } .code-dots[data-wrong] { animation: code-wrong 0.36s; }
+.code-dots input { position: absolute; inset: 0; width: 100%; opacity: 0; border: 0; font-size: 16px; caret-color: transparent; cursor: default; } @media (hover: hover) { .code-dots:has(input:focus) i { border-color: var(--accent); } .code-dots:has(input:focus) i[data-on] { background: var(--accent); } }
+@keyframes code-wrong { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+.code-error { min-height: 20px; margin: 0 0 10px; color: var(--red); font-size: 14px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px 24px; justify-content: center; touch-action: manipulation; -webkit-user-select: none; user-select: none; } .keypad > span { display: grid; place-items: center; }
+.keypad > button { display: grid; place-items: center; height: 72px; border-radius: 50%; background: color-mix(in srgb, var(--text) 8%, transparent); font-size: 30px; font-variant-numeric: tabular-nums; transition: background 0.25s, opacity 0.2s; } .keypad > button:active { background: color-mix(in srgb, var(--text) 26%, transparent); transition: none; } .keypad > .key-delete { background: none; color: var(--muted); } .keypad > button:disabled { opacity: 0.4; }
+@media (max-height: 640px) { .keypad { grid-template-columns: repeat(3, 60px); gap: 8px 24px; } .keypad > button { height: 60px; font-size: 26px; } }
+@media (max-height: 480px) { .auth.lock { place-items: safe center; } .auth.lock .kite-mark { display: none; } .auth.lock .auth-card { gap: 4px; } .auth.lock h1 { font-size: 20px; } .keypad { grid-template-columns: repeat(3, 56px); gap: 6px 24px; } .keypad > button { height: 48px; border-radius: 24px; } }
 .kite-mark { border-radius: 23%; filter: drop-shadow(0 10px 24px rgba(242, 84, 91, 0.28)); } .or { display: flex; align-items: center; gap: 12px; color: var(--muted); margin: 8px 0; } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .dialog .search-field { flex: none; margin-bottom: 6px; }
 @media (hover: none) { .menu button:not(:active):hover { background: none; } .chat-row:not([data-pinned]):hover { background: var(--bg); } button.row:not(:active):hover, .icon-btn:not(:active):hover { background: transparent; } }
@@ -355,3 +367,9 @@ button.row:hover { background: var(--hover); } button.row:active { background: c
 .suggest-names { display: flex; flex-wrap: wrap; gap: 8px; animation: fade 0.2s; } .suggest-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; padding: 6px 14px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); font-size: 15px; text-align: start; overflow-wrap: anywhere; } .suggest-chip[aria-pressed="true"] { background: var(--accent); color: #fff; } .suggest-chip:disabled { opacity: 0.7; } .suggest-chip:disabled svg { animation: thinking 1.1s ease-in-out infinite alternate; } @keyframes thinking { from { opacity: 0.35; } }
 .suggest-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; font-size: 14px; color: var(--muted); } .suggest-line progress { width: 100%; height: 4px; accent-color: var(--accent); }
 [data-platform="ios"] .suggest-chip { min-height: 44px; padding-inline: 18px; border-radius: 22px; font-size: 17px; }
+
+/* "Increase contrast" in the system's accessibility settings: no greys that take effort, and nothing shows through. */
+@media (prefers-contrast: more) {
+  :root { --muted: #4d4c53; --chip: #4a475c; --glass: var(--card) !important; }
+  :root:not([data-theme="light"]) { --muted: #c6c5cd; --chip: #30303a; }
+}

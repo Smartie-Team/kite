@@ -1,7 +1,8 @@
 import { MatrixEventEvent, RoomEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { PUSH_GATEWAY_URL } from "@/config";
 import { platform, secureStore, systemCalls } from "@/platform";
-import { useLock, useSettings } from "@/settings";
+import { useLock } from "@/lock";
+import { useSettings } from "@/settings";
 import { useChats, type Chat } from "./rooms";
 import { pushTag } from "./session";
 
@@ -52,7 +53,7 @@ export function watchPushText(client: MatrixClient, baseUrl: string): () => void
     const { notifyPreview, notifySound, badgeIncludeMuted } = useSettings.getState();
     const chats = Object.fromEntries([...useChats.getState().chats.values()].filter((c) => c.kind !== "space").map((c) => [c.roomId, { name: c.name, direct: !!c.peerId, encrypted: !!client.getRoom(c.roomId)?.hasEncryptionStateEvent() }]));
     // Closing Kite locks it, so with a passcode the words stay hidden.
-    const info = JSON.stringify({ userId: client.getUserId(), tag: pushTag(client.getSafeUserId()), baseUrl, preview: notifyPreview && !useLock.getState().hash, sound: notifySound, uncounted: onlyKiteCounts(useChats.getState().chats.values(), badgeIncludeMuted), chats });
+    const info = JSON.stringify({ userId: client.getUserId(), tag: pushTag(client.getSafeUserId()), baseUrl, preview: notifyPreview && !useLock.getState().on, sound: notifySound, uncounted: onlyKiteCounts(useChats.getState().chats.values(), badgeIncludeMuted), chats });
     if (info === lastInfo) return;
     await secureStore.set(INFO, info);
     lastInfo = info;

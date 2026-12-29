@@ -1,13 +1,12 @@
 import { useEffect } from "react";
 import { useChats } from "./matrix/rooms";
 import { useClientStore } from "./matrix/client";
-import { useLock, useLocked } from "./settings";
+import { lockNow, useLock, useLocked } from "./lock";
 import { openModal, useUi, type Tab } from "./ui/store";
 import { createElement } from "react";
 import { NewChatDialog } from "./features/compose/NewChat";
 import { ShortcutsDialog } from "./features/settings/Shortcuts";
 
-export { useLocked };
 // Dialogs draw above the lock screen, so one left open would keep showing its contents.
 useLocked.subscribe((s, prev) => {
   if (s.locked && !prev.locked) useUi.setState({ modal: null, menu: null });
@@ -42,7 +41,7 @@ export function runCommand(cmd: string): void {
       const { roomId, info, closeInfo, pushInfo } = useUi.getState();
       return info.length ? closeInfo() : void (roomId && pushInfo({ type: "chat", roomId }));
     }
-    case "lock": return void (useLock.getState().hash && useLocked.setState({ locked: true }));
+    case "lock": return lockNow();
     case "shortcuts": return openModal(createElement(ShortcutsDialog));
   }
 }
@@ -76,9 +75,9 @@ export function useAutoLock(): void {
   useEffect(() => {
     let hiddenAt = 0;
     const onChange = () => {
-      const { hash, autoLockMinutes } = useLock.getState();
+      const { on, autoLockMinutes } = useLock.getState();
       if (document.visibilityState === "hidden") hiddenAt = Date.now();
-      else if (hash && hiddenAt && Date.now() - hiddenAt >= autoLockMinutes * 60_000) useLocked.setState({ locked: true });
+      else if (on && hiddenAt && Date.now() - hiddenAt >= autoLockMinutes * 60_000) lockNow();
     };
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);

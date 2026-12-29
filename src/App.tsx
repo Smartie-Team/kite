@@ -15,16 +15,18 @@ import { PasswordPromptHost, RecoveryKeyHost } from "./features/crypto/Recovery"
 import { VerificationHost } from "./features/crypto/Verification";
 import { Threads } from "./features/chatlist/Threads";
 import { infoKey, InfoPageView } from "./features/info/InfoPanel";
-import { openSettings, SettingsList, SettingsPageView } from "./features/settings/Settings";
+import { openSettings, settingsTrail, SettingsList, SettingsPageView } from "./features/settings/Settings";
 import { Viewer } from "./features/viewer/Viewer";
 import { startSession, useClientStore } from "./matrix/client";
+import { useOtherCounts } from "./matrix/counts";
 import { useCryptoStore } from "./matrix/crypto";
 import { useChats } from "./matrix/rooms";
 import { keepWarm } from "./matrix/warm";
 import { activeAccount } from "./matrix/session";
 import { justRestarted } from "./matrix/recover";
 import { appReady, haptic, isTouch } from "./platform";
-import { useAutoLock, useLocked, useShortcuts } from "./shortcuts";
+import { useLocked } from "./lock";
+import { useAutoLock, useShortcuts } from "./shortcuts";
 import { freezeScroll, goesBack, keepsSideways, sideways, speed, type Sample } from "./ui/gestures";
 import { getSettings, setSettings, useSettings, type OptionalTab } from "./settings";
 import { useContextTrigger, useEvent, useLayout, usePresence } from "./ui/hooks";
@@ -139,6 +141,7 @@ function TabBar() {
   }, [hidden]);
   const unread = useChats((s) => [...s.chats.values()].filter((c) => c.kind !== "space" && !c.archived && !c.muted && isUnread(c)).length);
   const inThreads = useChats((s) => [...s.chats.values()].reduce((n, c) => n + (c.archived ? 0 : c.muted ? c.loudThreads : c.threadUnread), 0));
+  const elsewhere = useOtherCounts((s) => Object.values(s.counts).reduce((a, b) => a + b, 0));
   const needsKey = useCryptoStore((s) => s.status !== "ready" && s.status !== "unknown");
   const pick = (id: Tab) => {
     if (id === tab) scrollToTop();
@@ -153,7 +156,7 @@ function TabBar() {
       <i className="tab-lens" aria-hidden />
       {tabs.map((t) => (
         <TabButton key={t.id} tab={t} current={tab === t.id} onPick={() => pick(t.id)}>
-          <span className="tab-icon"><Icon name={t.icon} size={26} />{t.id === "chats" && unread > 0 && <span className="badge">{unread}</span>}{t.id === "threads" && inThreads > 0 && <span className="badge">{inThreads}</span>}{t.id === "settings" && needsKey && <span className="badge">!</span>}</span>
+          <span className="tab-icon"><Icon name={t.icon} size={26} />{t.id === "chats" && unread > 0 && <span className="badge">{unread}</span>}{t.id === "threads" && inThreads > 0 && <span className="badge">{inThreads}</span>}{t.id === "settings" && (needsKey || elsewhere > 0) && <span className="badge">{needsKey ? "!" : elsewhere}</span>}</span>
         </TabButton>
       ))}
     </nav>
@@ -191,7 +194,7 @@ function Compact() {
   const { roomId, info, settingsPage, tab } = useUi();
   const ui = useUi.getState();
   const screens: Shown[] = [];
-  if (tab === "settings" && settingsPage) screens.push({ key: `s:${settingsPage}`, node: <SettingsPageView page={settingsPage} />, back: () => openSettings(null) });
+  if (tab === "settings" && settingsPage) settingsTrail(settingsPage).forEach((page, i, all) => screens.push({ key: `s:${page}`, node: <SettingsPageView page={page} />, back: () => openSettings(all[i - 1] ?? null) }));
   if (roomId) screens.push({ key: `r:${roomId}`, node: <ChatView roomId={roomId} onBack={() => ui.openRoom(null)} />, back: () => ui.openRoom(null) });
   info.forEach((p, i) => screens.push({ key: `i:${i}:${infoKey(p)}`, node: <InfoPageView page={p} root={false} />, back: ui.popInfo }));
   const top = screens.at(-1) ?? null;
@@ -199,15 +202,19 @@ function Compact() {
   const keys = screens.map((s) => s.key).join("\n");
   const [previous, setPrevious] = useState({ keys, screens });
   const [closing, setClosing] = useState<Shown | null>(null);
+  /** The screen that came up from below, in place of the one before it. */
+  const [risen, setRisen] = useState<string | null>(null);
   // Decided while rendering, not in an effect, so the closing screen is never unmounted in between.
   if (previous.keys !== keys) {
     const gone = previous.screens.at(-1);
     setPrevious({ keys, screens });
-    setClosing(gone && screens.length < previous.screens.length && !screens.some((s) => s.key === gone.key) ? gone : null);
+    const rises = !!top && ui.rising;
+    setRisen(rises ? top.key : null);
+    setClosing(gone && (rises || screens.length < previous.screens.length) && !screens.some((s) => s.key === gone.key) ? gone : null);
   }
   useEffect(() => {
     if (!closing) return;
-    const t = setTimeout(() => setClosing(null), 280);
+    const t = setTimeout(() => setClosing(null), risen ? 360 : 280);
     return () => clearTimeout(t);
   }, [closing]);
   // What goes under another screen, or closes, gives up the keyboard. `inert` did that by itself.
@@ -224,7 +231,7 @@ function Compact() {
   return (
     <div className="mobile">
       <div className="mobile-root" {...away(screens.length > 0)} data-under={screens.length > 0 || undefined}><TabPages tab={tab} /><TabBar /></div>
-      {shown.map((s) => <Screen key={s.key} leaving={s === closing} active={s === top} onBack={s.back}>{s.node}</Screen>)}
+      {shown.map((s) => <Screen key={s.key} leaving={s === closing && (risen ? "up" : true)} rose={s.key === risen} active={s === top} onBack={s.back}>{s.node}</Screen>)}
     </div>
   );
 }
@@ -256,7 +263,7 @@ function useBackButton(depth: number, back: () => void): void {
   }, []);
 }
 
-function Screen({ children, onBack, active, leaving }: { children: ReactNode; onBack: () => void; active: boolean; leaving: boolean }) {
+function Screen({ children, onBack, active, leaving, rose }: { children: ReactNode; onBack: () => void; active: boolean; leaving: boolean | "up"; rose: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const back = useEvent(onBack);
   // Every listener is passive. A single one that isn't makes iOS wait for JavaScript before each scroll.
@@ -344,7 +351,7 @@ function Screen({ children, onBack, active, leaving }: { children: ReactNode; on
       el.removeEventListener("touchcancel", onCancel);
     };
   }, [active]);
-  return <div ref={ref} className="screen" {...away(!active)} data-leaving={leaving || undefined}>{children}{leaving && <i className="swipe-shield" />}</div>;
+  return <div ref={ref} className="screen" {...away(!active)} data-leaving={leaving || undefined} data-rose={rose || undefined}>{children}{leaving && <i className="swipe-shield" />}</div>;
 }
 
 /** What each side pane may take. The CSS leaves the chat in the middle its share, whatever is asked for here. */

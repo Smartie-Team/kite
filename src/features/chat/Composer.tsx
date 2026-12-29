@@ -10,7 +10,8 @@ import { holdRestart } from "@/matrix/recover";
 import { availablePacks, toggleSavedGif } from "@/matrix/stickers";
 import { haptic, isApple, isTouch, pickFiles, picksFiles, type FileSource } from "@/platform";
 import { draftLeft, onDraftFromElsewhere } from "@/matrix/draftSync";
-import { draftKeyOf, getSettings, setDraft, useDrafts, useSettings } from "@/settings";
+import { draftKeyOf, setDraft, useDrafts } from "@/drafts";
+import { getSettings, useSettings } from "@/settings";
 import { playSent } from "@/sounds";
 import { confirmDialog } from "@/ui/confirm";
 import { useAsync, liftToRun, useContextTrigger, useEvent, usePresence } from "@/ui/hooks";
@@ -83,6 +84,12 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
   const [choice, setChoice] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  /** How much room the whole composer has, and how often that has changed. */
+  const width = useRef(0);
+  const [resized, setResized] = useState(0);
+  /** The text and the width that last moved the buttons. */
+  const movedFor = useRef("");
   const filePicker = useRef<HTMLInputElement>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
   const sendWithEnter = useSettings((s) => s.sendWithEnter);
@@ -134,8 +141,13 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
     const most = isTouch ? (innerHeight - keyboard) * 0.42 : innerHeight * 0.4;
     el.style.height = "0";
     const lines = Math.round((el.scrollHeight - 18) / 22);
-    // The width changes with it, and so do the lines. The gap between the two numbers keeps it from going back and forth.
-    if (isTouch && (tall ? lines < 2 : lines > 3)) setTall(!tall);
+    // The width changes with it, and so do the lines. The gap between the two numbers mostly keeps it from going back and
+    // forth. Where the field is very narrow it can't, so the same text moves the buttons only once.
+    const now = `${width.current} ${text}`;
+    if (isTouch && movedFor.current !== now && (tall ? !text || lines < 2 : text && lines > 3)) {
+      movedFor.current = now;
+      setTall(!tall);
+    }
     const to = Math.min(el.scrollHeight, most);
     el.style.overflowY = to < most ? "hidden" : "auto";
     // Lines come and go smoothly. After sending, the field is empty at once: the message takes over from there.
@@ -146,7 +158,18 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
     }
     el.style.height = `${to}px`;
     drawn.current = true;
-  }, [text, recording, tall, full]);
+  }, [text, recording, tall, full, resized]);
+  useEffect(() => {
+    const el = root.current!;
+    width.current = el.clientWidth;
+    const o = new ResizeObserver(() => {
+      if (!el.clientWidth || el.clientWidth === width.current) return;
+      width.current = el.clientWidth;
+      setResized((n) => n + 1);
+    });
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
   useEffect(() => {
     if (!isTouch) input.current?.focus({ preventScroll: true });
   }, []);
@@ -479,7 +502,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
   const shown = usePresence(context, 170);
   const hasText = !!text.trim() || !!editing || !!voice;
   return (
-    <div className="composer" data-panel={panel || undefined} data-full={full || undefined} data-recording={!!recording || undefined}>
+    <div ref={root} className="composer" data-panel={panel || undefined} data-full={full || undefined} data-recording={!!recording || undefined}>
       {full && (
         <div className="composer-head">
           <IconButton icon="minimize" label="Smaller text field" onMouseDown={(e) => e.preventDefault()} onClick={() => setFull(false)} />

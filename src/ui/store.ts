@@ -55,6 +55,8 @@ interface UiState {
   /** The event is only where to scroll, so it isn't pointed out. */
   focusQuiet: boolean;
   info: InfoPage[];
+  /** The next screen comes up from below instead of from the side. */
+  rising: boolean;
   settingsPage: string | null;
   toasts: Toast[];
   viewer: { roomId: string; eventId: string; events: MatrixEvent[] } | null;
@@ -79,6 +81,7 @@ export const useUi = create<UiState>((set) => ({
   focusNonce: 0,
   focusQuiet: false,
   info: [],
+  rising: false,
   settingsPage: null,
   toasts: [],
   viewer: null,
@@ -115,9 +118,10 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : "Something went wrong";
 }
 /** Runs an action from a click handler, reporting failure to the user. */
+/** Someone who changes their mind makes `run` answer false. That is neither a success nor an error. */
 export function attempt(run: () => Promise<unknown>, success?: string): void {
   run().then(
-    () => success && toast(success),
+    (done) => success && done !== false && toast(success),
     (e: unknown) => {
       if (e instanceof Error && e.message === "Cancelled") return;
       console.error(e);

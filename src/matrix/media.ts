@@ -106,7 +106,8 @@ async function fetchBytes(client: MatrixClient, mxc: string, thumb?: ThumbSize, 
   }
   const url = client.mxcUrlToHttp(mxc, thumb?.w, thumb?.h, thumb ? (thumb.crop ? "crop" : "scale") : undefined, false, true, true);
   if (!url) throw new Error("Invalid media address");
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${client.getAccessToken()}` }, signal });
+  // Kite has a store of its own for this, which it can empty. The browser's would outlive the account.
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${client.getAccessToken()}` }, signal, cache: "no-store" });
   if (!res.ok) throw new Error(res.status === 404 ? "This file is no longer available" : `Download failed (${res.status})`);
   const type = res.headers.get("content-type") ?? "application/octet-stream";
   let data: ArrayBuffer;

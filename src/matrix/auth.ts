@@ -123,7 +123,7 @@ export async function loginWithPassword(server: ServerInfo, user: string, passwo
     type: "m.login.password",
     identifier,
     password,
-    device_id: keptDevice(server),
+    device_id: keptDevice(server, user),
     initial_device_display_name: DEVICE_NAME,
   } as Parameters<typeof client.loginRequest>[0]);
   recentPassword = { value: password, at: Date.now() };

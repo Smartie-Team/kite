@@ -100,7 +100,7 @@ export function QrLoginDialog({ client, baseUrl, onDone }: Props) {
         {stage.kind === "ask" && <AskDigits key={stage.digits} other={other} digits={stage.digits} onRight={() => (setStage({ kind: "loading" }), stage.next())} onWrong={() => (abort.current?.abort(), setStage({ kind: "error", message: "The numbers don't match, so the connection may not be private. Start again." }))} />}
         {stage.kind === "approve" && <p className="dialog-text">Your homeserver opens a page where you approve the new device. Only continue if you're holding it now.</p>}
         {stage.kind === "wait-approval" && <div className="center"><Spinner /><p className="muted">Approve the sign-in on your other device.</p>{stage.userCode && <UserCode code={stage.userCode} />}</div>}
-        {stage.kind === "done" && <div className="verify-done"><Icon name="shield-ok" size={72} stroke={1.4} /><p>The new device is signed in and can read your encrypted chats.</p></div>}
+        {stage.kind === "done" && <div className="verify-done"><Icon name="shield-ok" size={72} stroke={1.4} /><p>The new device is signed in, and your message keys are on their way to it. Check that it shows your older messages before you sign out of this one.</p></div>}
         {stage.kind === "error" && <p className="error-text" role="alert">{stage.message}</p>}
       </div>
     </Dialog>

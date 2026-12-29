@@ -6,6 +6,7 @@ import { clearReadNotifications } from "./matrix/notify";
 import { savePushText } from "./matrix/pushText";
 import { ClientEvent, SyncState } from "matrix-js-sdk";
 import { pokeSync, useClientStore } from "./matrix/client";
+import { countArrived } from "./matrix/counts";
 import { freeMedia } from "./matrix/media";
 import { useChats } from "./matrix/rooms";
 import { activeAccount } from "./matrix/session";
@@ -105,9 +106,13 @@ async function networkChanged(): Promise<void> {
   pokeSync();
 }
 const PUSHED = "kite.pushWorkedAt";
-async function pushed(): Promise<void> {
+/** `left` comes with a push that only says how many messages are still unread. */
+async function pushed(left?: number): Promise<void> {
   localStorage.setItem(PUSHED, String(Date.now()));
+  const userId = activeAccount()?.userId;
+  if (userId && left === undefined) void countArrived(userId);
   await catchUp();
+  if (userId) await countArrived(userId, left);
 }
 /** iOS allows about 30 seconds after the app is left. Until then messages keep coming, and what's being sent gets sent. */
 async function leave(): Promise<void> {

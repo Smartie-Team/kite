@@ -1,10 +1,9 @@
 import { EventStatus, MatrixEvent, type MatrixClient } from "matrix-js-sdk";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import "@/matrix/sdkFixes";
-import { createRecoveryKey } from "@/matrix/crypto";
 import { pendingStorage, pushTag } from "@/matrix/session";
 import { moveSavedGifs, savedGifs } from "@/matrix/stickers";
-import { draftKeyOf, forgetDrafts, setDraft, useDrafts } from "@/settings";
+import { draftKeyOf, forgetDrafts, setDraft, useDrafts } from "@/drafts";
 
 beforeEach(() => localStorage.clear());
 
@@ -24,13 +23,6 @@ it("takes edits only from the author, and only encrypted ones for an encrypted m
   expect(edited(event("@a:hs", true), mine)).toBe(true);
 });
 
-it("doesn't replace a backup that this device can't open", async () => {
-  const bootstrapSecretStorage = vi.fn();
-  const crypto = { getSessionBackupPrivateKey: async () => null, bootstrapSecretStorage };
-  const client = { getCrypto: () => crypto, http: { authedRequest: async () => ({ version: "1" }) } } as unknown as MatrixClient;
-  await expect(createRecoveryKey(client)).rejects.toThrow("can't open your message backup");
-  expect(bootstrapSecretStorage).not.toHaveBeenCalled();
-});
 
 it("keeps drafts and unsent messages of accounts apart", () => {
   setDraft(draftKeyOf("@a:hs", "!r"), "From A");

@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type DarkStyle = "night" | "midnight";
-export type Wallpaper = "dawn" | "meadow" | "sky" | "peach" | "lilac" | "graphite" | "plain";
+export type Wallpaper = "dawn" | "meadow" | "sky" | "peach" | "lilac" | "graphite" | "plain" | "custom";
 
 export type OptionalTab = "contacts" | "calls" | "threads";
 
@@ -12,6 +12,8 @@ export interface Settings {
   darkStyle: DarkStyle;
   accent: string;
   wallpaper: Wallpaper;
+  /** For the "custom" one. */
+  wallpaperColor: string;
   wallpaperPattern: boolean;
   /** Message text size in px. */
   textSize: number;
@@ -24,6 +26,8 @@ export interface Settings {
   time24h: boolean | null;
   sendWithEnter: boolean;
   bigEmoji: boolean;
+  /** Pulling up past the newest message opens the next unread chat. */
+  pullForNext: boolean;
   quickReaction: string;
 
   notifyEnabled: boolean;
@@ -62,6 +66,7 @@ export const DEFAULTS: Settings = {
   darkStyle: "night",
   accent: "#3a78e8",
   wallpaper: "dawn",
+  wallpaperColor: "#cfdbe6",
   wallpaperPattern: true,
   hiddenTabs: [],
   foldedInbox: [],
@@ -71,6 +76,7 @@ export const DEFAULTS: Settings = {
   time24h: null,
   sendWithEnter: true,
   bigEmoji: true,
+  pullForNext: false,
   quickReaction: "❤️",
   notifyEnabled: true,
   notifyPreview: true,
@@ -108,52 +114,4 @@ export const getSettings = () => useSettings.getState();
 
 export function rememberEmoji(emoji: string): void {
   setSettings({ recentEmoji: [emoji, ...getSettings().recentEmoji.filter((e) => e !== emoji)].slice(0, 32) });
-}
-
-/** Drafts per account and chat. Kept on this device only. */
-interface DraftsState {
-  drafts: Record<string, string>;
-}
-export const useDrafts = create<DraftsState>()(persist(() => ({ drafts: {} }), {
-  name: "kite.drafts",
-  version: 1,
-  // They used to have only the chat's name, so whoever is signed in gets them.
-  migrate: (stored) => {
-    const user = localStorage.getItem("kite.active");
-    const old = (stored as DraftsState | undefined)?.drafts ?? {};
-    return { drafts: user ? Object.fromEntries(Object.entries(old).map(([k, v]) => [`${user} ${k}`, v])) : {} };
-  },
-}));
-export const draftKeyOf = (userId: string, roomId: string, threadId?: string | null) => `${userId} ${roomId}${threadId ? `|${threadId}` : ""}`;
-export function forgetDrafts(userId: string): void {
-  useDrafts.setState((s) => ({ drafts: Object.fromEntries(Object.entries(s.drafts).filter(([k]) => !k.startsWith(`${userId} `))) }));
-}
-export function setDraft(key: string, text: string): void {
-  const drafts = { ...useDrafts.getState().drafts };
-  if (text.trim()) drafts[key] = text;
-  else delete drafts[key];
-  useDrafts.setState({ drafts });
-}
-
-/** App lock. Only a salted hash of the passcode is stored. */
-interface LockState {
-  hash: string | null;
-  salt: string;
-  biometrics: boolean;
-  autoLockMinutes: number;
-}
-export const useLock = create<LockState>()(
-  persist(() => ({ hash: null, salt: "", biometrics: false, autoLockMinutes: 5 }) as LockState, { name: "kite.lock" }),
-);
-/** Whether the lock screen is up right now. */
-export const useLocked = create<{ locked: boolean }>(() => ({ locked: !!useLock.getState().hash }));
-
-export async function hashPasscode(code: string, salt: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 310_000 },
-    key,
-    256,
-  );
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

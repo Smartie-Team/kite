@@ -2,6 +2,7 @@ import { getClient } from "@/matrix/client";
 import type { Notified } from "@/platform";
 import { layoutNow } from "@/ui/hooks";
 import { hidesAddress } from "@/matrix/format";
+import type { Place } from "@/matrix/inbox";
 import { parseMatrixLink, useChats } from "@/matrix/rooms";
 import { openExternal } from "@/platform";
 import { confirmDialog } from "@/ui/confirm";
@@ -59,6 +60,18 @@ function chatArrived(roomId: string): Promise<void> {
     const off = useChats.subscribe((s) => s.chats.has(roomId) && stop());
     const timer = setTimeout(stop, 10_000);
   });
+}
+/** On to the next thing to read. It comes up from below, where the finger pulled it from. */
+export function openNext({ roomId, threadId }: Place): void {
+  const ui = useUi.getState();
+  useUi.setState({ rising: true });
+  if (!threadId) ui.openRoom(roomId);
+  else {
+    if (ui.roomId !== roomId) ui.openRoom(layoutNow() === "compact" ? null : roomId);
+    useUi.setState({ info: [{ type: "thread", roomId, threadId }] });
+  }
+  // By then it's on the screen, and whatever opens later comes from the side again.
+  setTimeout(() => useUi.setState({ rising: false }), 100);
 }
 /** Opens what a notification is about: the chat, or the thread when it was said in one. */
 export async function openNotified({ roomId, eventId, threadId }: Notified): Promise<void> {

@@ -6,5 +6,5 @@ void kite_notify_start(void (*opened)(const char *about));
 int kite_notify_permission(bool ask);
 /** `about` comes back when someone clicks on the notification. */
 void kite_notify_show(const char *title, const char *body, const char *room, const char *about);
-/** Takes back what's shown for this chat. */
+/** Takes back what's shown for this chat, or for all of them without one. */
 void kite_notify_clear(const char *room);

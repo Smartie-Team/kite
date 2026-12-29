@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { SyncState, type MatrixClient } from "matrix-js-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { isNews, nextTime, readNews, syncDrafts } from "@/matrix/draftSync";
-import { draftKeyOf, setDraft } from "@/settings";
+import { draftKeyOf, setDraft } from "@/drafts";
 
 describe("drafts on all devices", () => {
   it("takes only what a Kite could have sent", () => {

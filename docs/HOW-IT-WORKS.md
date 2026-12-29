@@ -41,6 +41,8 @@ The homeserver gives the push server an event id and a chat id, nothing else, so
 
 iOS lets a small extension change a notification before it's shown. It runs without the app, and it can't open the web view's database, where the encryption keys are. So Kite leaves it what it needs in the Keychain ([`pushText.ts`](../src/matrix/pushText.ts)): the names of chats, and the newest message keys. The extension ([`ios/App/Notify`](../ios/App/Notify)) fetches the event and decrypts it with about a hundred lines of Swift that can only read.
 
+The number on the icon counts for every account, though only one runs at a time. Each account's last known number is in the Keychain, and the extension updates it when a push for that account arrives ([`counts.ts`](../src/matrix/counts.ts)). When something is read on another device, the push brings only the new number and not whose it is. Kite then works it out from what it has just heard from its own server, and with more than two accounts it leaves the numbers alone until someone opens the account.
+
 When the message is a call ([`IncomingCall.swift`](../ios/App/Notify/IncomingCall.swift)), the extension turns the notification into a ringing one. It plays the iPhone's ringtone and vibrates for up to 30 seconds, and a tap answers. This works in encrypted chats without telling the server anything new. If iOS wakes Kite in the meantime, the call screen takes over and the notification goes quiet. If Kite stays closed, the notification rings on for its 30 seconds even when the caller gives up earlier.
 
 - It never renews the access token. Doing that behind the app's back would sign you out.
@@ -154,6 +156,37 @@ iOS can stop an app at any moment, also while it sends something. After a start 
 Matrix has no place for text that isn't sent yet. Kite's own data on the server would do, but the server could read it. So [`draftSync.ts`](../src/matrix/draftSync.ts) sends a draft from one of your devices straight to the others, encrypted for each of them. It goes out when you leave a chat, put the app away or stop writing for four seconds. Only devices you've verified get drafts, and Kite only takes them from those. The later change wins, but never over something you're writing at that moment.
 
 A device you sign in on later doesn't get older drafts, because no device kept them for it.
+
+Drafts are encrypted on the device as well ([`sealed.ts`](../src/sealed.ts)), and so is the text of scheduled messages. The key is in the Keychain.
+
+## Not losing the keys
+
+Whoever loses the keys to their encrypted messages loses the messages. So Kite treats everything that can replace or delete a key as dangerous ([`crypto.ts`](../src/matrix/crypto.ts), [`session.ts`](../src/matrix/session.ts)):
+
+- **A new recovery key** needs a device that can open the backup and has all of the account's own keys. Kite asks the server for both each time, because the SDK remembers "no backup" after a failed request and would then delete a good one. Without an answer there's no new key.
+- **A recovery key is only shown once it works.** The server stores it in several steps. Kite reads everything back and opens it with the new key first. If it was closed in between, the next start finishes the job with the same key. The key stays in the Keychain until you say you've saved it.
+- **An old account can have a backup and no identity.** Setting it up like a new one would delete the backup. Kite asks for the recovery key.
+- **Signing in again** can give you a new device on the server. The message keys of the last one stay until the new one has taken them over.
+- **Signing out** waits until your newest keys are in the backup, for up to 20 seconds, and tells you if some aren't or if there's no recovery key.
+- **When the server ends the session**, Kite keeps the keys if you can sign in again. With a sign-in page (OAuth) it can't tell a failed renewal from a device you've removed, so it keeps them there too. Remove the account on the sign-in screen if you don't want that.
+- **With no storage left**, Kite stops taking in messages. Otherwise the server would think that the new keys had arrived, and forget them.
+
+## Passcodes
+
+Telegram has one passcode for all accounts. Kite can have several ([`lock.ts`](../src/lock.ts)), and what you enter decides what happens:
+
+- The main one opens the account you used last.
+- An account can have its own. It opens that account, whichever was open before. Switching to it inside Kite asks for it too.
+- One deletes everything. The idea is GrapheneOS's duress PIN. It works wherever Kite asks for a passcode, and asks nothing back.
+- One deletes everything but a single account, and becomes the ordinary passcode from then on.
+
+All of them have the same length and the same salt. So one screen can ask for any of them, and Kite computes one slow hash, not five. No two may be alike. Settings ask for the main passcode before they show which others there are. With Face ID on, you choose the account it opens.
+
+Expect a machine to be guessing. So a wrong attempt is written down before Kite compares it, and closing the app at the right moment doesn't make it free. The wait goes by the time since the device started, as in Telegram, so changing the date doesn't shorten it. A browser has no such clock. Entering the passcode of one account doesn't clear the count, or whoever knows it could go on guessing the main one.
+
+Deleting ([`erase.ts`](../src/matrix/erase.ts)) has to survive someone closing the app halfway. Kite first notes what it's about to do, then deletes the keys, then the rest. A page can't delete a database it has open, so the next start finishes the work before anything else runs. It checks that everything is gone, and tries up to four times. If the account to keep isn't on the device any more, everything goes. The others were meant to, and a passcode for emergencies must never fail without a word. Only the passcode settings say that this has changed. A warning when signing out would tell a stranger that there is such a passcode.
+
+After too many wrong attempts the deleting passcodes have to wait like the others. If they didn't, a machine could go on guessing them.
 
 ## Getting along with the SDK
 

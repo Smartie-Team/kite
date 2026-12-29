@@ -5,7 +5,7 @@ import {
   Menu, MessageCircle, MessageSquareReply, MessagesSquare, Mic, MicOff, Minimize2, Monitor, Moon, MoveRight, Music, Palette, Paperclip, Pause, Pencil, Phone, PhoneOff, Pin,
   PinOff, Play, Plus, QrCode, Quote, RefreshCw, RotateCw, Search, SendHorizontal, Settings, Share, Shield, ShieldCheck, Smile, Sparkles, SquarePen, Star, Sticker,
   Strikethrough, SwitchCamera, Timer, Trash2, User, UserPlus, Users, Video, VideoOff, Volume2, X, type LucideIcon,
-  Redo2, Undo2,
+  Delete, Fingerprint, Redo2, ScanFace, Undo2,
 } from "lucide-react";
 
 const ICONS = {
@@ -13,7 +13,7 @@ const ICONS = {
   calendar: Calendar, camera: Camera, captions: Captions, check: Check, checks: CheckCheck, down: ChevronDown, back: ChevronLeft, right: ChevronRight, up: ChevronUp,
   alert: CircleAlert, ok: CircleCheck, clock: Clock, code: Code, copy: Copy, crop: Crop, reply: CornerUpLeft, forward: CornerUpRight, database: Database, download: Download,
   more: EllipsisVertical, grip: GripHorizontal, eye: Eye, "eye-off": EyeOff, file: File, flag: Flag, folder: Folder, forwarded: Forward, globe: Globe, hash: Hash, image: Image,
-  undo: Undo2, redo: Redo2, info: Info, italic: Italic, key: KeyRound, keyboard: Keyboard, laptop: Laptop, link: Link, lock: Lock, logout: LogOut, pinmap: MapPin, maximize: Maximize2,
+  backspace: Delete, face: ScanFace, finger: Fingerprint, undo: Undo2, redo: Redo2, info: Info, italic: Italic, key: KeyRound, keyboard: Keyboard, laptop: Laptop, link: Link, lock: Lock, logout: LogOut, pinmap: MapPin, maximize: Maximize2,
   channel: Megaphone, menu: Menu, chat: MessageCircle, chats: MessagesSquare, inbox: Inbox, threads: MessageSquareReply, mic: Mic, "mic-off": MicOff, minimize: Minimize2, screen: Monitor, moon: Moon, move: MoveRight,
   music: Music, palette: Palette, attach: Paperclip, pause: Pause, edit: Pencil, phone: Phone, "phone-off": PhoneOff, pin: Pin, unpin: PinOff, play: Play,
   plus: Plus, qr: QrCode, quote: Quote, refresh: RefreshCw, rotate: RotateCw, search: Search, send: SendHorizontal, settings: Settings, share: Share,

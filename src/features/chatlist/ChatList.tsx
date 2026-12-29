@@ -7,8 +7,9 @@ import { useClient, useClientStore } from "@/matrix/client";
 import { arrange, inFolder, listFolders, saveFolders, spaceMembers, spaceTab, tabOrder, type Folder } from "@/matrix/folders";
 import { useGlobalTick } from "@/matrix/hub";
 import { leaveChat, markRead, markUnread, reorderPinned, setArchived, setMuted, setPinned, useChats, type Chat } from "@/matrix/rooms";
-import { isTouch, modKey, notifications } from "@/platform";
-import { draftKeyOf, getSettings, setSettings, useDrafts, useSettings } from "@/settings";
+import { isTouch, modKey, notifications, platform } from "@/platform";
+import { draftKeyOf, useDrafts } from "@/drafts";
+import { getSettings, setSettings, useSettings } from "@/settings";
 import { confirmDialog } from "@/ui/confirm";
 import { useContextTrigger } from "@/ui/hooks";
 import { Icon } from "@/ui/Icon";
@@ -237,7 +238,8 @@ function NotificationBanner() {
   const enabled = useSettings((s) => s.notifyEnabled);
   const [state, setState] = useState<string | null>(null);
   useEffect(() => void notifications.permission().then(setState), []);
-  if (asked || !enabled || state !== "default") return null;
+  // The iPhone asks by itself, see push.ts.
+  if (platform === "ios" || asked || !enabled || state !== "default") return null;
   return (
     <div className="banner">
       <Icon name="bell" size={26} />

@@ -1,10 +1,12 @@
 import { ClientEvent, MatrixEventEvent, RoomEvent, SyncState, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { APP_NAME } from "@/config";
-import { isAppFocused, notifications, onReturn, platform, setBadge } from "@/platform";
-import { getSettings, useLocked, useSettings } from "@/settings";
+import { isAppFocused, notifications, onReturn, platform } from "@/platform";
+import { useLocked } from "@/lock";
+import { getSettings, useSettings } from "@/settings";
 import { playNotification } from "@/sounds";
 import { openNotified } from "@/features/chat/navigate";
 import { useUi } from "@/ui/store";
+import { countOwn, readOtherCounts, showOthersOnly } from "./counts";
 import { isCallEvent, isMessageLike, memberName, summarize } from "./events";
 import { pushWorks, setUpPush } from "./push";
 import { useChats, type Chat } from "./rooms";
@@ -76,11 +78,7 @@ export function watchNotifications(client: MatrixClient): () => void {
   client.on(RoomEvent.Timeline, onTimeline);
   client.on(MatrixEventEvent.Decrypted, onDecrypted);
 
-  let lastBadge = -1;
-  const updateBadge = () => {
-    const n = badgeCount(useChats.getState().chats.values(), getSettings().badgeIncludeMuted);
-    if (n !== lastBadge) void setBadge((lastBadge = n));
-  };
+  const updateBadge = () => countOwn(client.getSafeUserId(), badgeCount(useChats.getState().chats.values(), getSettings().badgeIncludeMuted));
   const clear = (ids: string[]) => void notifications.clear(ids).catch(() => undefined);
   const read = (c: Chat) => !c.unread && !c.threadUnread;
   const clearRead = () => clear([...useChats.getState().chats.values()].filter(read).map((c) => c.roomId));
@@ -90,7 +88,7 @@ export function watchNotifications(client: MatrixClient): () => void {
   });
   // Chats read elsewhere while this device slept. The counts are right only after the first answer from the server.
   let back = true;
-  const offReturn = onReturn(() => ((back = true), (openedAt = Date.now())));
+  const offReturn = onReturn(() => ((back = true), (openedAt = Date.now()), void readOtherCounts(client.getSafeUserId())));
   const onSync = (state: SyncState) => {
     if (!back || state !== SyncState.Syncing) return;
     back = false;
@@ -98,6 +96,7 @@ export function watchNotifications(client: MatrixClient): () => void {
   };
   client.on(ClientEvent.Sync, onSync);
   updateBadge();
+  void readOtherCounts(client.getSafeUserId());
   const offChats = useChats.subscribe(updateBadge);
   const offSettings = useSettings.subscribe(updateBadge);
   const offPush = setUpPush(client);
@@ -113,7 +112,7 @@ export function watchNotifications(client: MatrixClient): () => void {
     offReturn();
     client.off(ClientEvent.Sync, onSync);
     offSettings();
-    void setBadge(0);
+    showOthersOnly();
   };
 }
 

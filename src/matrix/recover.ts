@@ -1,10 +1,14 @@
 import { type IndexedDBStore, type MatrixClient } from "matrix-js-sdk";
 import { databasesOpen, isClosed } from "@/lastingDb";
-import { draftKeyOf, setDraft, useDrafts } from "@/settings";
+import { draftKeyOf, setDraft, useDrafts } from "@/drafts";
+import { stayOpenFor } from "@/lock";
+import { sealedWritten } from "@/sealed";
+import { activeAccount } from "./session";
 import { beforeRestart, onReturn } from "@/platform";
 import { useCall } from "./calls";
 import { useGroupCall } from "./groupCall";
 import { useUploads } from "./messages";
+import { toast } from "@/ui/store";
 import { haltPolls, revivePolls, woke, workingFor } from "./poll";
 
 /**
@@ -66,6 +70,8 @@ export async function restart(client: MatrixClient, why: string): Promise<void> 
   sessionStorage.setItem(LAST, String(Date.now()));
   localStorage.setItem(WHY, JSON.stringify({ at: Date.now(), why } satisfies Restarted));
   await beforeRestart();
+  await sealedWritten();
+  stayOpenFor(activeAccount()?.userId);
   location.reload();
 }
 
@@ -111,6 +117,10 @@ const TICK_MS = 5000;
 /** Working on an answer for longer than this is worth a look at the databases. */
 const SLOW_MS = 10_000;
 
+/** The device has no room left. */
+export const isFull = (e: unknown): boolean => /quota|storage is full|disk (is )?full|not enough (space|storage)|AbortError|transaction (was )?aborted/i.test(`${(e as Error | null)?.name ?? ""} ${String(e)}`);
+const FULL_MS = 10_000;
+
 export function watchHealth(client: MatrixClient, store: IndexedDBStore): () => void {
   store.on("closed", () => void restart(client, "the database closed"));
   // The keys are in a database of their own. Without it, new keys would be thrown away one answer after another.
@@ -118,12 +128,20 @@ export function watchHealth(client: MatrixClient, store: IndexedDBStore): () => 
   const process = crypto.processSyncChanges.bind(crypto);
   crypto.processSyncChanges = async (changes) => {
     await databasesOpen();
-    try {
-      return await process(changes);
-    } catch (e) {
-      if (!isClosed(e)) throw e;
-      void restart(client, "the database with the keys closed");
-      return new Promise(() => undefined);
+    for (;;) {
+      try {
+        return await process(changes);
+      } catch (e) {
+        if (isClosed(e)) {
+          void restart(client, "the database with the keys closed");
+          return new Promise(() => undefined);
+        }
+        // The SDK would go on, and the server would take that as "the keys have arrived" and forget them. So wait for room.
+        if (!isFull(e) || !client.clientRunning) throw e;
+        console.error("No room for new message keys", e);
+        toast("Your device is out of storage, so new messages can't come in. Free up some space.");
+        await new Promise((r) => setTimeout(r, FULL_MS));
+      }
     }
   };
 

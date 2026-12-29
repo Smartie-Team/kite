@@ -48,7 +48,11 @@ pub fn notify_show(title: String, body: String, room: String, about: String) {
     unsafe { kite_notify_show(title.as_ptr(), body.as_ptr(), room.as_ptr(), about.as_ptr()) }
 }
 #[tauri::command(async)]
-pub fn notify_clear(rooms: Vec<String>) {
+pub fn notify_clear(rooms: Vec<String>, all: bool) {
+    if all {
+        // SAFETY: no room means all of them.
+        unsafe { kite_notify_clear(std::ptr::null()) }
+    }
     for room in rooms.into_iter().map(c) {
         // SAFETY: as above.
         unsafe { kite_notify_clear(room.as_ptr()) }

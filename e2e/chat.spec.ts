@@ -262,29 +262,32 @@ test("the passcode lock hides chats, also after a restart", async ({ browser }) 
   await page.locator(".row", { hasText: "Privacy and security" }).click();
   await page.locator(".row", { hasText: "Passcode lock" }).click();
   await page.locator(".row", { hasText: "Set a passcode" }).click();
-  await page.getByLabel("New passcode").fill("2468");
-  await page.getByLabel("Repeat passcode").fill("2468");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByLabel("New passcode").fill("246813");
+  await page.getByLabel("Repeat passcode").fill("246813");
+  await expect(page.locator(".row", { hasText: "Change passcode" })).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
   await page.locator(".row", { hasText: "Lock now" }).click();
   await expect(page.getByText("Enter your passcode")).toBeVisible();
   await expect(page.locator(".app-root")).toBeHidden();
-  await page.getByLabel("Passcode").fill("2468");
-  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.keyboard.type("246813"); // The field is ready, also without a click.
+  await expect(page.locator(".app-root")).toBeVisible();
+  // Whoever holds an open Kite can't change it.
+  await page.locator(".row", { hasText: "Passcode lock" }).click();
+  await expect(page.locator(".row", { hasText: "Change passcode" })).toHaveCount(0);
+  await page.getByLabel("Passcode", { exact: true }).fill("246813");
   await page.locator(".row", { hasText: "Change passcode" }).click();
-  await expect(page.locator(".dialog")).toBeVisible();
+  await expect(page.getByLabel("New passcode")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+l");
   await expect(page.getByText("Enter your passcode")).toBeVisible();
-  await expect(page.locator(".dialog")).toHaveCount(0);
+  await expect(page.getByLabel("New passcode")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Enter your passcode")).toBeVisible();
-  await page.getByLabel("Passcode").fill("1111");
-  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByLabel("Passcode", { exact: true }).fill("111111");
   await expect(page.getByText("Wrong passcode")).toBeVisible();
   await page.getByRole("button", { name: "Forgot passcode?" }).click();
   await page.locator(".dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator(".tab-bar")).toBeHidden();
-  await page.getByLabel("Passcode").fill("2468");
-  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByLabel("Passcode", { exact: true }).fill("246813");
   await expect(page.locator(".tab-bar")).toBeVisible({ timeout: 20_000 });
 });
 

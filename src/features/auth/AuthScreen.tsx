@@ -31,7 +31,7 @@ export function AuthScreen() {
           <h1>{APP_NAME}</h1>
           <p>Fast, private messaging on the open Matrix network. Your chats sync between iPhone, Mac and web.</p>
           {kept ? <p className="notice" role="alert">Your server ended the session of {kept.userId}. Sign in again to continue. Your messages and their keys are still on this device.</p>
-            : endedByServer && <p className="notice" role="alert">You were signed out of this device. Sign in again to continue.</p>}
+            : endedByServer && <p className="notice" role="alert">Your server signed this device out, so Kite deleted its messages and keys. Sign in again to continue.</p>}
           <Button onClick={() => setStep("login")}>Sign in</Button>
           {kept ? <Button variant="plain" onClick={() => confirmDialog({ title: "Remove this account?", text: "Its messages and keys are deleted from this device. You'll need your recovery key to read encrypted history again.", confirm: "Remove", danger: true, onConfirm: async () => (await removeKept(kept), location.reload()) })}>Remove this account from the device</Button>
             : <Button variant="plain" onClick={() => setStep("register")}>Create an account</Button>}

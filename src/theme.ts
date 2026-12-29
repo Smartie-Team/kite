@@ -4,13 +4,23 @@ import { setStatusBarStyle } from "./platform";
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 export const isDark = (s: Settings = getSettings()) => s.theme === "dark" || (s.theme === "system" && darkQuery.matches);
 
-/** White or black text, whichever reads better on the accent colour. */
-function textOn(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+const parts = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+function luminance(rgb: readonly number[]): number {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#000" : "#fff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** White or black text, whichever reads better on the accent colour. */
+const textOn = (hex: string) => (luminance(parts(hex)) > 0.45 ? "#000" : "#fff");
+
+/** The accent as text on a light page: as chosen if it reads well there, otherwise only as much darker as it takes (4.5:1). */
+export function inkOf(hex: string, page = "#f4f3ef"): string {
+  const most = (luminance(parts(page)) + 0.05) / 4.5 - 0.05;
+  let rgb: number[] = parts(hex);
+  while (luminance(rgb) > most) rgb = rgb.map((v) => Math.floor(v * 0.97));
+  return `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function apply(): void {
@@ -20,6 +30,9 @@ function apply(): void {
   root.dataset.theme = dark ? s.darkStyle : "light";
   root.toggleAttribute("data-reduce-motion", s.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches);
   root.style.setProperty("--accent", s.accent);
+  root.style.setProperty("--accent-ink", inkOf(s.accent));
+  root.style.setProperty("--wp-own", s.wallpaperColor);
+  root.style.setProperty("--wp-own-dark", dimmed(s.wallpaperColor));
   root.style.setProperty("--on-accent", textOn(s.accent));
   root.style.setProperty("--text-size", `${s.textSize}px`);
   root.style.setProperty("--bubble-r", `${s.bubbleRadius}px`);
@@ -32,4 +45,11 @@ export function watchTheme(): void {
   apply();
   darkQuery.addEventListener("change", apply);
   useSettings.subscribe(apply);
+}
+
+/** A light colour someone chose by day would glare at night. The same colour, only as bright as a dark theme allows. */
+export function dimmed(hex: string, most = 44): string {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const bright = 0.299 * rgb[0]! + 0.587 * rgb[1]! + 0.114 * rgb[2]!;
+  return `#${rgb.map((c) => Math.round(c * Math.min(1, most / (bright || 1))).toString(16).padStart(2, "0")).join("")}`;
 }

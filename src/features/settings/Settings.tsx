@@ -3,18 +3,21 @@ import { useState, type ReactNode } from "react";
 import { addAccount, switchAccount } from "@/boot";
 import { APP_NAME } from "@/config";
 import { getClient, signOut, useClient } from "@/matrix/client";
+import { useOtherCounts } from "@/matrix/counts";
 import { useCryptoStore } from "@/matrix/crypto";
+import { confirmSignOut } from "../crypto/Recovery";
 import { removePushers } from "@/matrix/push";
 import { openSavedMessages, userLink } from "@/matrix/rooms";
-import { activeAccount, listAccounts, updateAccount } from "@/matrix/session";
+import { activeAccount, listAccounts, updateAccount, type Account } from "@/matrix/session";
 import { withPasswordAuth } from "@/matrix/uia";
 import { copyText, isTouch, openExternal } from "@/platform";
-import { useLock } from "@/settings";
-import { confirmDialog } from "@/ui/confirm";
+import { groupOf, useLock } from "@/lock";
 import { useAsync, useRefresh } from "@/ui/hooks";
 import type { IconName } from "@/ui/Icon";
 import { Avatar, Button, Dialog, Field, IconButton, PageHeader, Row, Section } from "@/ui/kit";
 import { attempt, closeModal, errorText, openModal, toast, useUi } from "@/ui/store";
+import { openAccount } from "../auth/enter";
+import { AskCode } from "../auth/Passcode";
 import { PhotoPicker } from "../compose/NewChat";
 import { QrDialog } from "../info/Profile";
 import { About, Licences } from "./About";
@@ -24,17 +27,19 @@ import { Devices } from "./Devices";
 import { Encryption } from "./Encryption";
 import { Folders } from "./Folders";
 import { Notifications } from "./Notifications";
-import { Blocked, Passcode, Privacy } from "./Privacy";
+import { Blocked, NewPasscode, NewPasscodeTitle, Passcode, Privacy } from "./Privacy";
 import { Speech } from "./Speech";
 import { ShortcutsDialog } from "./Shortcuts";
 import { Stickers } from "./Stickers";
 
-const PAGES: Record<string, { title: string; body: () => ReactNode; parent?: string }> = {
+const PAGES: Record<string, { title: ReactNode; body: () => ReactNode; parent?: string }> = {
   profile: { title: "Edit profile", body: () => <Profile /> },
   notifications: { title: "Notifications", body: () => <Notifications /> },
   privacy: { title: "Privacy and security", body: () => <Privacy /> },
   blocked: { title: "Blocked people", body: () => <Blocked />, parent: "privacy" },
   passcode: { title: "Passcode lock", body: () => <Passcode />, parent: "privacy" },
+  newPasscode: { title: <NewPasscodeTitle />, body: () => <NewPasscode />, parent: "passcode" },
+  otherAccount: { title: "Switch account", body: () => <OtherAccount /> },
   encryption: { title: "Encryption", body: () => <Encryption />, parent: "privacy" },
   devices: { title: "Devices", body: () => <Devices /> },
   folders: { title: "Chat folders", body: () => <Folders /> },
@@ -46,6 +51,8 @@ const PAGES: Record<string, { title: string; body: () => ReactNode; parent?: str
   licences: { title: "Licences", body: () => <Licences />, parent: "about" },
 };
 export const openSettings = (page: string | null) => useUi.setState({ settingsPage: page });
+/** The page with those it was opened from. On a phone they lie on top of each other, and each swipe goes back one. */
+export const settingsTrail = (page: string): string[] => [...(PAGES[page]?.parent ? settingsTrail(PAGES[page].parent) : []), page];
 
 export function SettingsPageView({ page }: { page: string }) {
   const def = PAGES[page];
@@ -69,7 +76,8 @@ export function useOwnProfile() {
 export function SettingsList() {
   const page = useUi((s) => s.settingsPage);
   const status = useCryptoStore((s) => s.status);
-  const passcode = useLock((s) => !!s.hash);
+  const passcode = useLock((s) => s.on);
+  const elsewhere = useOtherCounts((s) => s.counts);
   const p = useOwnProfile();
   const others = listAccounts().filter((a) => a.userId !== p.userId);
   const nav = (id: string, title: string, icon: IconName, tile: string, value?: ReactNode) => <Row icon={icon} tile={tile} title={title} value={value} chevron selected={page === id} onClick={() => openSettings(id)} />;
@@ -83,7 +91,7 @@ export function SettingsList() {
           <span><b>{p.name}</b><small>{p.userId}</small></span>
         </button>
         <Section>
-          {others.map((a) => <Row key={a.userId} leading={<Avatar id={a.userId} name={a.displayName ?? a.userId} size={30} />} title={a.displayName ?? a.userId} subtitle={a.userId} onClick={() => switchAccount(a.userId)} />)}
+          {others.map((a) => <Row key={a.userId} leading={<Avatar id={a.userId} name={a.displayName ?? a.userId} size={30} />} title={a.displayName ?? a.userId} subtitle={a.userId} value={elsewhere[a.userId] ? <span className="badge">{elsewhere[a.userId]}</span> : undefined} onClick={() => (passcode && groupOf(a.userId) !== groupOf(p.userId) ? askFor(a) : switchAccount(a.userId))} />)}
           <Row icon="plus" accent title="Add account" onClick={addAccount} />
         </Section>
         <Section>
@@ -102,24 +110,28 @@ export function SettingsList() {
           {!isTouch && <Row icon="keyboard" tile="#636366" title="Keyboard shortcuts" onClick={() => openModal(<ShortcutsDialog />)} />}
         </Section>
         <Section>{nav("about", `About ${APP_NAME}`, "info", "#8e8e93", __APP_VERSION__)}</Section>
-        <Section><Row icon="logout" danger title="Sign out" onClick={() => confirmSignOut(status === "ready")} /></Section>
+        <Section><Row icon="logout" danger title="Sign out" onClick={() => confirmSignOut(() => removePushers(getClient()))} /></Section>
       </div>
     </div>
   );
 }
 
-function confirmSignOut(hasRecovery: boolean): void {
-  const client = getClient();
-  confirmDialog({
-    title: "Sign out?",
-    text: hasRecovery ? "Your chats stay on the server. You'll need your recovery key or another device to read encrypted messages when you come back." : <><b>You have no recovery key.</b> If this is your only device, you'll lose your encrypted messages for good. Set one up in Settings, Encryption first.</>,
-    confirm: "Sign out",
-    danger: true,
-    onConfirm: async () => {
-      await removePushers(client).catch(() => undefined);
-      await signOut(activeAccount()!);
-    },
-  });
+/** An account that opens with another passcode than this one. */
+let asksFor: Account | null = null;
+function askFor(account: Account): void {
+  asksFor = account;
+  openSettings("otherAccount");
+}
+function OtherAccount() {
+  const account = asksFor;
+  if (!account) return null;
+  return (
+    <div className="code-page">
+      <Avatar id={account.userId} name={account.displayName ?? account.userId} size={64} />
+      <h3>Passcode for {account.displayName ?? account.userId}</h3>
+      <AskCode key={account.userId} onAnswer={async (a) => ((a.is === "own" ? a.userId : "main") === groupOf(account.userId) ? openAccount(account.userId) : "This passcode is for another account")} />
+    </div>
+  );
 }
 
 function Profile() {
@@ -203,7 +215,7 @@ function DeactivateDialog() {
     setError(null);
     try {
       await withPasswordAuth(client, "Enter your password to delete your account", (auth) => client.deactivateAccount(auth, erase));
-      await signOut(activeAccount()!);
+      await signOut();
     } catch (e) {
       setError(errorText(e));
     }

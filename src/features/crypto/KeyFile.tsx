@@ -33,8 +33,7 @@ export function ExportKeysDialog() {
     if (pass !== again) return setError("The passphrases don't match");
     void run(async () => {
       const file = await encryptKeyFile(await getClient().getCrypto()!.exportRoomKeysAsJson(), pass);
-      await saveFile(new Blob([file], { type: "text/plain" }), "kite-keys.txt");
-      closeModal();
+      if (await saveFile(new Blob([file], { type: "text/plain" }), "kite-keys.txt")) closeModal();
     });
   };
   return (

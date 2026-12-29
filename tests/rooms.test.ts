@@ -18,6 +18,9 @@ describe("the order of chats", () => {
   it("puts pinned chats first in the person's own order, then the newest", () => {
     expect(order({ roomId: "old", ts: 1 }, { roomId: "pin2", pinned: true, pinOrder: 0.6, ts: 9 }, { roomId: "new", ts: 5 }, { roomId: "pin1", pinned: true, pinOrder: 0.2 })).toEqual(["pin1", "pin2", "new", "old"]);
   });
+  it("shows an invitation without a time above the chats, not below them all", () => {
+    expect(order({ roomId: "new", ts: 5 }, { roomId: "asked", membership: "invite" }, { roomId: "pin", pinned: true })).toEqual(["pin", "asked", "new"]);
+  });
   it("doesn't shuffle chats with the same time", () => {
     expect(order({ roomId: "a", ts: 5 }, { roomId: "b", ts: 5 }, { roomId: "c", ts: 5 })).toEqual(["a", "b", "c"]);
   });

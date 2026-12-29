@@ -1,7 +1,12 @@
 import type { SignInWithQRSecrets as SecretsBundleJson } from "matrix-js-sdk/lib/rendezvous";
 import { secureStore } from "@/platform";
 import { forgetSettingsSync } from "./settingsSync";
-import { forgetDrafts } from "@/settings";
+import { forgetDrafts } from "@/drafts";
+import { forgetLock } from "@/lock";
+import { sealedWritten } from "@/sealed";
+import { forgetCount } from "./counts";
+import { forgetDraftSync } from "./draftSync";
+import { clearMediaCache } from "./media";
 import { forgetHistory } from "./offline";
 import { forgetHeld } from "./held";
 import { forgetThreads } from "./threadStore";
@@ -24,6 +29,8 @@ export interface Secrets {
   refreshToken?: string;
   /** Encrypts the end-to-end encryption database at rest. */
   storageKey: string;
+  /** The device they belong to. Kite can be closed between writing these and writing the account. */
+  of?: Pick<Account, "deviceId" | "baseUrl" | "oauthClientId">;
 }
 
 const ACCOUNTS = "kite.accounts";
@@ -33,7 +40,12 @@ export const threadMarksKey = (userId: string) => `kite.threadMarks.${userId}`;
 /** GIFs saved from encrypted chats, see stickers.ts. */
 export const savedGifsKey = (userId: string) => `kite.savedGifs.${userId}`;
 const pendingPrefix = (userId: string) => `kite.pending.${userId}.`;
-const secretKey = (userId: string) => `kite.session.${userId}`;
+export const secretKey = (userId: string) => `kite.session.${userId}`;
+/** A new recovery key that nobody has saved yet. Kept with the other secrets, so that a restart doesn't lose it. */
+export const newKeyName = (userId: string) => `kite.newKey.${userId}`;
+/** Devices this account had here before, whose message keys haven't moved over yet. */
+export const leftName = (userId: string) => `kite.left.${userId}`;
+export interface Left { deviceId: string; storageKey: string }
 
 export function listAccounts(): Account[] {
   try {
@@ -61,30 +73,37 @@ export function updateAccount(userId: string, patch: Partial<Account>): void {
   writeAccounts(listAccounts().map((a) => (a.userId === userId ? { ...a, ...patch } : a)));
 }
 
-/** The device to sign in as again, so that it can go on with the keys it has. */
-export function keptDevice(server: { domain: string; baseUrl: string }): string | undefined {
-  return listAccounts().find((a) => a.ended && (a.baseUrl === server.baseUrl || a.userId.endsWith(`:${server.domain}`)))?.deviceId;
+/** The device to sign in as again, so that it can go on with the keys it has. Without a name it has to be the only one. */
+export function keptDevice(server: { domain: string; baseUrl: string }, name?: string): string | undefined {
+  const there = listAccounts().filter((a) => a.ended && (a.baseUrl === server.baseUrl || a.userId.endsWith(`:${server.domain}`)));
+  const full = name?.trim().toLowerCase();
+  const named = full && !full.includes("@", 1) ? there.filter((a) => [a.userId, a.userId.slice(1).split(":")[0]].some((n) => n!.toLowerCase() === full.replace(/^@(?!.*:)/, ""))) : there;
+  return named.length === 1 ? named[0]!.deviceId : undefined;
 }
 
 /** What a device keeps in databases. */
-export const cryptoPrefix = (a: Account) => `kite-crypto-${a.userId}-${a.deviceId}`;
+export const cryptoPrefix = (a: Pick<Account, "userId" | "deviceId">) => `kite-crypto-${a.userId}-${a.deviceId}`;
 export const storeName = (a: Account) => `kite-${a.userId}`;
-async function deleteDatabases(a: Account): Promise<void> {
-  const names = [`${cryptoPrefix(a)}::matrix-sdk-crypto`, `${cryptoPrefix(a)}::matrix-sdk-crypto-meta`, `matrix-js-sdk:${storeName(a)}`];
-  await Promise.all(names.map((name) => new Promise<void>((resolve) => {
-    const req = indexedDB.deleteDatabase(name);
-    req.onsuccess = req.onerror = req.onblocked = () => resolve();
-  })));
-}
+const keyDatabases = (a: Pick<Account, "userId" | "deviceId">) => [`${cryptoPrefix(a)}::matrix-sdk-crypto`, `${cryptoPrefix(a)}::matrix-sdk-crypto-meta`];
+export const databasesOf = (a: Account) => [...keyDatabases(a), `matrix-js-sdk:${storeName(a)}`];
+/** A database that's still open goes when the page that has it open does. False if one is still there. */
+export const deleteDatabases = async (names: string[]): Promise<boolean> => (await Promise.all(names.map((name) => new Promise<boolean>((resolve) => {
+  const req = indexedDB.deleteDatabase(name);
+  req.onsuccess = () => resolve(true);
+  req.onerror = req.onblocked = () => resolve(false);
+})))).every(Boolean);
 
-export async function saveSession(account: Account, secrets: Omit<Secrets, "storageKey">): Promise<void> {
+export async function saveSession(account: Account, secrets: Omit<Secrets, "storageKey" | "of">): Promise<void> {
   const before = listAccounts().find((a) => a.userId === account.userId);
   const kept = before && (await loadSecrets(account.userId));
   const back = kept && before.deviceId === account.deviceId;
-  // Another device can't use what the last one left.
-  if (before && !back) await deleteDatabases(before);
+  if (before && !back) {
+    // The server made a new device. The message keys of the last one stay until the new one has taken them over.
+    if (kept) await secureStore.set(leftName(account.userId), JSON.stringify([...(await loadLeft(account.userId)), { deviceId: before.deviceId, storageKey: kept.storageKey }] satisfies Left[]));
+    await deleteDatabases(kept ? [`matrix-js-sdk:${storeName(before)}`] : databasesOf(before));
+  }
   const storageKey = back ? kept.storageKey : randomBase64(32);
-  await secureStore.set(secretKey(account.userId), JSON.stringify({ ...secrets, storageKey } satisfies Secrets));
+  await secureStore.set(secretKey(account.userId), JSON.stringify({ ...secrets, storageKey, of: { deviceId: account.deviceId, baseUrl: account.baseUrl, oauthClientId: account.oauthClientId } } satisfies Secrets));
   writeAccounts([...listAccounts().filter((a) => a.userId !== account.userId), account]);
   setActiveAccount(account.userId);
 }
@@ -94,36 +113,72 @@ export async function loadSecrets(userId: string): Promise<Secrets | null> {
   return raw ? (JSON.parse(raw) as Secrets) : null;
 }
 
-export async function updateTokens(userId: string, tokens: { accessToken: string; refreshToken?: string }): Promise<void> {
+export async function loadLeft(userId: string): Promise<Left[]> {
+  const raw = await secureStore.get(leftName(userId));
+  return raw ? (JSON.parse(raw) as Left[]) : [];
+}
+/** Hands each earlier device's databases to `move`, and deletes them once that has worked. */
+export async function moveLeft(userId: string, move: (left: Left, prefix: string) => Promise<void>): Promise<void> {
+  for (const left of await loadLeft(userId)) {
+    const of = { userId, deviceId: left.deviceId };
+    const there = (await indexedDB.databases()).some((d) => d.name === keyDatabases(of)[0]);
+    if (there) await move(left, cryptoPrefix(of));
+    const rest = (await loadLeft(userId)).filter((l) => l.deviceId !== left.deviceId);
+    await (rest.length ? secureStore.set(leftName(userId), JSON.stringify(rest)) : secureStore.remove(leftName(userId)));
+    await deleteDatabases(keyDatabases(of));
+  }
+}
+
+/** A server may leave out the refresh token when it stays the same. Forgetting the old one would end the session later. */
+export async function updateTokens(userId: string, tokens: { accessToken: string; refreshToken?: string }): Promise<string | undefined> {
   const secrets = await loadSecrets(userId);
-  if (!secrets) return;
-  await secureStore.set(secretKey(userId), JSON.stringify({ ...secrets, ...tokens }));
+  const refreshToken = tokens.refreshToken ?? secrets?.refreshToken;
+  if (secrets) await secureStore.set(secretKey(userId), JSON.stringify({ ...secrets, ...tokens, refreshToken }));
+  return refreshToken;
 }
 
 /** Removes everything about an account that isn't running. */
 export async function removeKept(account: Account): Promise<void> {
-  await deleteDatabases(account);
+  await deleteDatabases(databasesOf(account));
+  await clearMediaCache().catch(() => undefined);
   await forgetThreads(account.userId).catch(() => undefined);
   await forgetHistory(account.userId).catch(() => undefined);
   await forgetAccount(account.userId);
 }
 
-export async function forgetAccount(userId: string): Promise<void> {
+/** `keepNewKey`: the server ended the session, and nobody has saved the recovery key yet. It still opens the backup. */
+export async function forgetAccount(userId: string, keepNewKey = false): Promise<void> {
   forgetSettingsSync(userId);
+  const left = await loadLeft(userId).catch(() => []);
   await secureStore.remove(secretKey(userId));
+  await secureStore.remove(leftName(userId));
+  if (keepNewKey) noteOrphan(userId);
+  else await secureStore.remove(newKeyName(userId));
+  await deleteDatabases(left.flatMap((l) => keyDatabases({ userId, deviceId: l.deviceId })));
+  await forgetCount(userId);
   localStorage.removeItem(threadMarksKey(userId));
   localStorage.removeItem(savedGifsKey(userId));
   forgetDrafts(userId);
+  forgetDraftSync(userId);
   localStorage.removeItem(`kite.receipts.${userId}`);
   forgetHeld(userId);
-  for (const key of Object.keys(localStorage)) if (key.startsWith(pendingPrefix(userId))) localStorage.removeItem(key);
   const rest = listAccounts().filter((a) => a.userId !== userId);
+  // "@a:x" and a full stop also begin the names of "@a:x.org".
+  const others = rest.map((a) => pendingPrefix(a.userId)).filter((p) => p.startsWith(pendingPrefix(userId)));
+  for (const key of Object.keys(localStorage)) if (key.startsWith(pendingPrefix(userId)) && !others.some((p) => key.startsWith(p))) localStorage.removeItem(key);
+  // Its passcode first, or it could be left without its account.
+  await forgetLock(userId, rest.length);
   writeAccounts(rest);
   if (localStorage.getItem(ACTIVE) === userId) {
     if (rest[0]) setActiveAccount(rest[0].userId);
     else localStorage.removeItem(ACTIVE);
   }
+  await sealedWritten();
 }
+const ORPHANS = "kite.orphans";
+/** Accounts that are gone, but have a recovery key in the Keychain that nobody has saved. */
+export const orphans = (): string[] => JSON.parse(localStorage.getItem(ORPHANS) ?? "[]") as string[];
+const noteOrphan = (userId: string) => localStorage.setItem(ORPHANS, JSON.stringify([...new Set([...orphans(), userId])]));
 
 /** Where the SDK keeps messages that couldn't be sent. Its own names for them are the same for every account. */
 export const pendingStorage = (userId: string) => ({

@@ -105,3 +105,27 @@ test("in the iPhone look, nothing hides under the text field or the header", asy
   const [first, header] = await a.evaluate(() => [".date-chip", ".chat-header"].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((r) => [r.top, r.bottom]));
   expect(first![0]!).toBeGreaterThanOrEqual(header![1]! - 1);
 });
+
+test("a field with hardly any room doesn't crash, and is right again once there's room", async ({ browser }) => {
+  const a = await newPage(browser);
+  await signUp(a, uniqueName("nela"));
+  await a.getByRole("button", { name: /New message/ }).first().click();
+  await a.locator(".row", { hasText: "New group" }).click();
+  await a.getByRole("button", { name: "Skip" }).click();
+  await a.getByLabel("Group name").fill("Market");
+  await a.getByRole("button", { name: "Create", exact: true }).click();
+  const field = a.locator(".composer textarea").last();
+  await expect(field).toBeVisible({ timeout: 15_000 });
+  const { width, height } = a.viewportSize()!;
+  const usual = (await field.boundingBox())!.height;
+  // Opened from a notification, the page may start out narrow. Buttons beside the text then make four lines of a few words,
+  // and below it there's one.
+  for (const w of [240, 220, 200, 180, 160, 140, 120, 60]) {
+    await a.setViewportSize({ width: w, height });
+    for (const text of ["Hello there my friend how are you", "Hello there my", "Hi", "", "Hello there my"]) await field.fill(text);
+  }
+  await field.fill("Hi");
+  await a.setViewportSize({ width, height });
+  await expect(field).toHaveValue("Hi");
+  await expect.poll(async () => Math.abs((await field.boundingBox())!.height - usual)).toBeLessThan(3);
+});

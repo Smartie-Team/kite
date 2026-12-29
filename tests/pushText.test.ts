@@ -18,7 +18,8 @@ vi.mock("@/platform", async (real) => ({
 }));
 import { forgetPushText, mergeKeys, onlyKiteCounts, savePushText, watchPushText } from "@/matrix/pushText";
 import { useChats, type Chat } from "@/matrix/rooms";
-import { DEFAULTS, setSettings, useLock } from "@/settings";
+import { useLock } from "@/lock";
+import { DEFAULTS, setSettings } from "@/settings";
 
 const keys = [["!a", "s1", "K1"], ["!a", "s2", "K2"], ["!b", "s1", "K3"]].map(([room_id, session_id, session_key]) => ({ room_id, session_id, session_key }));
 const machine = { exportRoomKeys: vi.fn(async (want: (s: object) => boolean) => JSON.stringify(keys.filter((k) => want({ roomId: { toString: () => k.room_id }, sessionId: k.session_id })))) };
@@ -31,7 +32,7 @@ beforeEach(() => {
   kept.set("kite.session.@me:hs", "{}");
   machine.exportRoomKeys.mockClear();
   setSettings({ ...DEFAULTS });
-  useLock.setState({ hash: null });
+  useLock.setState({ on: false });
   useChats.setState({ chats: new Map([["!a", { roomId: "!a", name: "Ida", kind: "dm", peerId: "@ida:hs" } as unknown as Chat]]) });
   client = Object.assign(new EventEmitter(), { getUserId: () => "@me:hs", getSafeUserId: () => "@me:hs", getRoom: () => ({ hasEncryptionStateEvent: () => true }), getRooms: () => [], getCrypto: () => ({ olmMachine: machine }) });
 });
@@ -58,10 +59,10 @@ it("leaves the names and the keys of current messages for the notification exten
 it("hides the words with a passcode or with previews off, and signing out leaves nothing", async () => {
   const stop = watchPushText(client as unknown as MatrixClient, "https://hs");
   client.emit(MatrixEventEvent.Decrypted, message("!a", "s1"));
-  useLock.setState({ hash: "x" });
+  useLock.setState({ on: true });
   await savePushText();
   expect(read("kite.push")!.preview).toBe(false);
-  useLock.setState({ hash: null });
+  useLock.setState({ on: false });
   setSettings({ notifyPreview: false });
   await savePushText();
   expect(read("kite.push")!.preview).toBe(false);

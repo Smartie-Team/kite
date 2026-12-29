@@ -1,5 +1,5 @@
 import { ClientEvent, SyncState, type MatrixClient } from "matrix-js-sdk";
-import { setDraft, useDrafts } from "@/settings";
+import { setDraft, useDrafts } from "@/drafts";
 
 /**
  * Text that isn't sent yet, on all devices of a person. Matrix has no place for it, and in the account's data the server
@@ -32,6 +32,7 @@ const load = (): Book => {
 };
 const save = (book: Book) =>
   localStorage.setItem(STORED, JSON.stringify(Object.fromEntries(Object.entries(book).sort(([, a], [, b]) => b.at - a.at).slice(0, KEPT))));
+export const forgetDraftSync = (userId: string) => save(Object.fromEntries(Object.entries(load()).filter(([k]) => !k.startsWith(`${userId} `))));
 
 export interface DraftNews { room_id: string; thread_id?: string; text: string; at: number }
 export function readNews(c: Record<string, unknown>): DraftNews | null {

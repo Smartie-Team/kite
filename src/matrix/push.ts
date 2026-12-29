@@ -3,6 +3,7 @@ import { APP_NAME, PUSH_APP_ID, PUSH_GATEWAY_URL } from "@/config";
 import { askGateway, notifications, onPush, onReturn, platform, registerForPush } from "@/platform";
 import { getSettings, useSettings } from "@/settings";
 import { errorText } from "@/ui/store";
+import { useCryptoStore } from "./crypto";
 import { pushTag } from "./session";
 
 const payload = (client: MatrixClient) => ({ kite_account: pushTag(client.getSafeUserId()), aps: { "mutable-content": 1, "content-available": 1, alert: { title: APP_NAME, body: "New message" }, sound: "default" } });
@@ -48,7 +49,18 @@ export function setUpPush(client: MatrixClient): () => void {
       busy = false;
     }
   };
-  void go();
+  // Like Telegram, the iPhone asks right after signing in. The recovery key comes first: that question needs an answer too.
+  const calm = () => {
+    const { status, making, newRecoveryKey } = useCryptoStore.getState();
+    return !making && !newRecoveryKey && status !== "unknown" && status !== "setup";
+  };
+  const askOnce = async () => {
+    if (!calm() || stopped) return;
+    offCrypto();
+    if ((await notifications.permission()) === "default") await go(true);
+  };
+  const offCrypto = useCryptoStore.subscribe(() => void askOnce());
+  void go().then(askOnce);
   const offSettings = useSettings.subscribe((s, prev) => {
     // The question above the chats was answered.
     if (s.notificationsAsked !== prev.notificationsAsked) void go();
@@ -60,6 +72,7 @@ export function setUpPush(client: MatrixClient): () => void {
   const offReturn = onReturn(() => void go());
   return () => {
     stopped = true;
+    offCrypto();
     off();
     offReturn();
     offSettings();

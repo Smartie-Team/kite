@@ -1,4 +1,6 @@
 import { mendStates, neverInTheClear, readyToEncrypt } from "./sdkFixes";
+import { groupOf, stayOpenFor } from "@/lock";
+import { clearMediaCache } from "./media";
 import { forgetPushText } from "./pushText";
 import {
   ClientEvent,
@@ -16,7 +18,7 @@ import { forgetThreads } from "./threadStore";
 import { cryptoCallbacks } from "./crypto";
 import { fetchWithLivePolls, revivePolls, whenInDoubt } from "./poll";
 import { secondTry, watchHealth } from "./recover";
-import { base64ToBytes, cryptoPrefix, forgetAccount, loadSecrets, pendingStorage, storeName, takeSecretsBundle, updateAccount, updateTokens, type Account } from "./session";
+import { activeAccount, base64ToBytes, cryptoPrefix, forgetAccount, listAccounts, loadSecrets, moveLeft, pendingStorage, storeName, takeSecretsBundle, updateAccount, updateTokens, type Account, type Left } from "./session";
 
 /** When Kite last came to the front, and when the server last said what's new. */
 let shownAt = Date.now();
@@ -73,7 +75,7 @@ export function useClient(): MatrixClient {
  * so only the tab holding this lock may run the client.
  */
 let releaseTab: () => void = () => undefined;
-async function acquireTabLock(userId: string, steal: boolean): Promise<boolean> {
+async function acquireTabLock(userId: string, steal: boolean, onLost: () => void): Promise<boolean> {
   if (!navigator.locks) return true;
   return new Promise((resolve) => {
     navigator.locks
@@ -83,20 +85,25 @@ async function acquireTabLock(userId: string, steal: boolean): Promise<boolean> 
       })
       .catch(() => {
         // Another tab took over.
-        useClientStore.getState().client?.stopClient();
+        onLost();
         useClientStore.setState({ phase: "locked", client: null });
       });
   });
 }
 
-export async function startSession(account: Account, opts: { takeOver?: boolean } = {}): Promise<void> {
-  const secrets = await loadSecrets(account.userId);
+export async function startSession(known: Account, opts: { takeOver?: boolean } = {}): Promise<void> {
+  const secrets = await loadSecrets(known.userId);
+  const account = { ...known, ...secrets?.of };
+  if (account.deviceId !== known.deviceId) updateAccount(account.userId, { ...secrets!.of });
   if (!secrets) {
     await forgetAccount(account.userId);
     useClientStore.setState({ phase: "signedOut" });
     return;
   }
-  if (!(await acquireTabLock(account.userId, !!opts.takeOver))) {
+  // The other tab may come while this one is still opening its databases.
+  let lost = false;
+  let running: MatrixClient | null = null;
+  if (!(await acquireTabLock(account.userId, !!opts.takeOver, () => ((lost = true), running?.stopClient())))) {
     useClientStore.setState({ phase: "locked" });
     return;
   }
@@ -118,7 +125,8 @@ export async function startSession(account: Account, opts: { takeOver?: boolean 
     userId: account.userId,
     deviceId: account.deviceId,
     oauthClientId: account.oauthClientId,
-    onTokenRefresh: (t) => updateTokens(account.userId, { accessToken: t.accessToken, refreshToken: t.refreshToken }),
+    // The SDK goes on with what is in here afterwards.
+    onTokenRefresh: async (t) => void (t.refreshToken = await updateTokens(account.userId, { accessToken: t.accessToken, refreshToken: t.refreshToken })),
     store,
     timelineSupport: true,
     cryptoCallbacks,
@@ -128,8 +136,11 @@ export async function startSession(account: Account, opts: { takeOver?: boolean 
     fetchFn: fetchWithLivePolls,
   });
 
+  running = client;
   await store.startup();
+  if (lost) return;
   await client.initRustCrypto({ cryptoDatabasePrefix: cryptoPrefix(account), storageKey: base64ToBytes(secrets.storageKey) });
+  if (lost) return client.stopClient();
   readyToEncrypt(client);
   neverInTheClear(client);
   const bundle = takeSecretsBundle(account.userId);
@@ -139,7 +150,8 @@ export async function startSession(account: Account, opts: { takeOver?: boolean 
   // The SDK only finds out about a dead connection after minutes. Until the server answers, the list isn't up to date.
   whenInDoubt(() => useClientStore.getState().connection === "online" && useClientStore.setState({ connection: "updating" }));
   client.on(ClientEvent.Sync, (state) => state === SyncState.Stopped && stopWatching());
-  client.on(HttpApiEvent.SessionLoggedOut, (e) => void onServerLogout(account, client, e.data?.soft_logout === true));
+  // With a sign-in page, a renewal that went wrong looks just like a device that was removed. Then the keys stay.
+  client.on(HttpApiEvent.SessionLoggedOut, (e) => void onServerLogout(account, client, e.data?.soft_logout === true || !!account.oauthClientId));
   client.on(ClientEvent.Sync, (state, _, data) => {
     if (state === SyncState.Syncing && !data?.fromCache) heardAt = Date.now();
     const connection: Connection =
@@ -157,6 +169,7 @@ export async function startSession(account: Account, opts: { takeOver?: boolean 
     }
   });
 
+  if (lost) return client.stopClient();
   await client.startClient({
     initialSyncLimit: 20,
     lazyLoadMembers: true,
@@ -164,17 +177,31 @@ export async function startSession(account: Account, opts: { takeOver?: boolean 
     pendingEventOrdering: PendingEventOrdering.Detached,
     clientWellKnownPollPeriod: 2 * 60 * 60,
   });
+  void moveLeft(account.userId, (left, prefix) => takeKeys(account, left, prefix, client)).catch((e) => console.warn("Will take over the older device's keys on the next start", e));
   const profile = await client.getProfileInfo(account.userId).catch(() => null);
   if (profile) updateAccount(account.userId, { displayName: profile.displayname, avatarMxc: profile.avatar_url });
 }
 
-async function wipe(account: Account, client: MatrixClient): Promise<void> {
+/** Message keys of a device that this account had here before. Some may never have reached the backup. */
+async function takeKeys(account: Account, { deviceId, storageKey }: Left, cryptoDatabasePrefix: string, client: MatrixClient): Promise<void> {
+  const older = createClient({ baseUrl: account.baseUrl, userId: account.userId, deviceId, fetchFn: () => Promise.reject(new TypeError("This device is gone")) });
+  try {
+    await older.initRustCrypto({ cryptoDatabasePrefix, storageKey: base64ToBytes(storageKey) });
+    await client.getCrypto()!.importRoomKeysAsJson(await older.getCrypto()!.exportRoomKeysAsJson());
+  } finally {
+    older.stopClient();
+  }
+}
+
+async function wipe(account: Account, client: MatrixClient, keepNewKey = false): Promise<void> {
   client.stopClient();
   await client.clearStores({ cryptoDatabasePrefix: cryptoPrefix(account) }).catch((e) => console.warn("Could not clear local data", e));
   await forgetPushText().catch(() => undefined);
+  // It doesn't say whose pictures it has. Those of other accounts load again.
+  await clearMediaCache().catch(() => undefined);
   await forgetThreads(account.userId).catch(() => undefined);
   await forgetHistory(account.userId).catch(() => undefined);
-  await forgetAccount(account.userId);
+  await forgetAccount(account.userId, keepNewKey);
 }
 
 /**
@@ -186,16 +213,21 @@ async function onServerLogout(account: Account, client: MatrixClient, soft: bool
   if (soft) {
     client.stopClient();
     updateAccount(account.userId, { ended: true });
-  } else await wipe(account, client);
+  } else await wipe(account, client, true);
   releaseTab();
   useClientStore.setState({ phase: "signedOut", client: null, signedOutByServer: true });
 }
 
-export async function signOut(account: Account): Promise<void> {
+export async function signOut(): Promise<void> {
   const client = getClient();
+  // Another tab may have switched to another account meanwhile. This one is about the account it shows.
+  const account = listAccounts().find((a) => a.userId === client.getUserId());
+  if (!account) throw new Error("This account is no longer on this device");
   // Local data goes even when the server can't be reached; the user asked to leave this device.
   await client.logout(true).catch((e) => console.warn("Server logout failed", e));
+  const from = groupOf(account.userId);
   await wipe(account, client);
+  stayOpenFor(activeAccount()?.userId, from);
   location.reload();
 }
 
