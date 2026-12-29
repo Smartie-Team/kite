@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
-import { create } from "zustand";
+import { useEffect } from "react";
 import { useClient } from "@/matrix/client";
 import { useCryptoStore } from "@/matrix/crypto";
 import { useGlobalTick } from "@/matrix/hub";
 import { biometrics } from "@/platform";
-import { dropCode, faceAccount, hasOwn, lockNow, turnOff, useCodes, useLock, useLocked, type Slot } from "@/lock";
-import { listAccounts, type Account } from "@/matrix/session";
+import { dropCode, faceAccount, hasOwn, lockNow, turnOff, useCodes, useLock, type Slot } from "@/lock";
+import { listAccounts } from "@/matrix/session";
 import { setSettings, useSettings } from "@/settings";
 import { confirmDialog, promptDialog } from "@/ui/confirm";
 import { AskCode, NewCode } from "../auth/Passcode";
-import { Icon } from "@/ui/Icon";
 import { Avatar, Button, PickRow, Row, Section, ToggleRow } from "@/ui/kit";
-import { attempt, openMenu, toast, useUi } from "@/ui/store";
+import { attempt, openMenu } from "@/ui/store";
+import { PasscodeIntro, useBiometrics } from "./PasscodeGuide";
+import { advance, choose, chooseOnly, chooseWipe, nameOf, usePages } from "./passcodeFlow";
 import { openSettings } from "./Settings";
 
 export function Privacy() {
@@ -59,38 +59,18 @@ export function Blocked() {
 }
 
 const TIMES: [string, number][] = [["Immediately", 0], ["After 1 minute", 1], ["After 5 minutes", 5], ["After 1 hour", 60]];
-/** Whoever has the phone in their hands for a moment shouldn't change it, or see which passcodes there are. */
-const usePages = create<{ asked: boolean; choosing: { slot: Slot; title: string; text?: string } | null }>(() => ({ asked: false, choosing: null }));
-const forget = () => usePages.setState({ asked: false, choosing: null });
-useLocked.subscribe((s) => s.locked && forget());
-useUi.subscribe((s, prev) => s.settingsPage !== prev.settingsPage && !["passcode", "newPasscode"].includes(s.settingsPage ?? "") && forget());
-function choose(slot: Slot, title: string, text?: string): void {
-  usePages.setState({ choosing: { slot, title, text } });
-  openSettings("newPasscode");
-}
 export const NewPasscodeTitle = () => usePages((s) => s.choosing?.title ?? "Passcode");
 export function NewPasscode() {
   const choosing = usePages((s) => s.choosing);
   // Locked meanwhile, so it starts from the front.
   useEffect(() => void (choosing || openSettings("passcode")), [choosing]);
-  return choosing && <NewCode slot={choosing.slot} text={choosing.text} onDone={() => {
-    usePages.setState({ asked: true, choosing: null });
-    openSettings("passcode");
-    toast("Passcode set");
-  }} />;
+  return choosing && <NewCode key={JSON.stringify(choosing.slot)} slot={choosing.slot} text={choosing.text} onDone={advance} />;
 }
 export function Passcode() {
   const on = useLock((s) => s.on);
   const asked = usePages((s) => s.asked);
   if (!on) {
-    return (
-      <div className="code-intro">
-        <span><Icon name="lock" size={44} stroke={1.6} /></span>
-        <h3>Keep your chats to yourself</h3>
-        <p>The passcode hides them from people who pick up this device. It isn't sent anywhere. If you forget it, you have to sign out.</p>
-        <Button onClick={() => choose({ for: "main" }, "Set a passcode")}>Set a passcode</Button>
-      </div>
-    );
+    return <PasscodeIntro />;
   }
   if (!asked) {
     return (
@@ -102,13 +82,10 @@ export function Passcode() {
   }
   return <PasscodeSettings />;
 }
-const nameOf = (a: Account | undefined) => a?.displayName ?? a?.userId ?? "";
 function PasscodeSettings() {
   const lock = useLock();
   const codes = useCodes((s) => s.codes);
-  const [bio, setBio] = useState<"face" | "touch" | "none">("none");
-  useEffect(() => void biometrics.type().then(setBio), []);
-  const face = bio === "face" ? "Face ID" : "Touch ID";
+  const { bio, face } = useBiometrics();
   const accounts = listAccounts();
   const several = accounts.length > 1;
   const keeps = accounts.find((a) => a.userId === codes?.only?.userId);
@@ -116,12 +93,11 @@ function PasscodeSettings() {
   /** Changes or removes one that's there, or sets a new one. */
   const manage = (slot: Exclude<Slot, { for: "main" }>, isSet: boolean, set: () => void, off: string) => (at: { x: number; y: number }) =>
     openMenu([{ label: isSet ? "Change passcode" : "Set a passcode", icon: "lock", onSelect: set }, ...(isSet ? [{ label: off, icon: "close" as const, danger: true, onSelect: () => attempt(() => dropCode(slot)) }] : [])], at);
-  const wipe = () => choose({ for: "wipe" }, "Delete everything", "Whoever enters this passcode deletes all accounts, messages and keys from this device. Kite does it at once, without asking. Without your recovery key you can't read your encrypted messages again.");
-  const only = (a: Account) => choose({ for: "only", userId: a.userId }, `Keep only ${nameOf(a)}`, `Whoever enters this passcode opens ${a.userId} and deletes every other account from this device, with its messages and keys. Kite does it at once, without asking. If you sign out of this account, the passcode deletes everything.`);
   return (
     <>
       <Section>
         <Row icon="edit" accent title="Change passcode" onClick={() => choose({ for: "main" }, "Change passcode")} />
+        <Row icon="info" title="How it works" chevron onClick={() => openSettings("passcodeHow")} />
         <PickRow icon="timer" title="Lock automatically" value={TIMES.find(([, m]) => m === lock.autoLockMinutes)?.[0]} onPick={(at) => openMenu(TIMES.map(([label, m]) => ({ label, checked: m === lock.autoLockMinutes, onSelect: () => useLock.setState({ autoLockMinutes: m }) })), at)} />
         <Row icon="close" danger title="Turn off passcode" onClick={() => confirmDialog({ title: "Turn off the passcode?", text: codes?.wipe || codes?.only || hasOwn() ? "Your other passcodes go as well." : "Anyone who picks up this device can then read your chats.", confirm: "Turn off", danger: true, onConfirm: turnOff })} />
       </Section>
@@ -147,9 +123,9 @@ function PasscodeSettings() {
         </Section>
       )}
       <Section title="For emergencies" footer="These work wherever Kite asks for a passcode. Afterwards Kite looks as if it had just been installed, or as if there had only ever been the one account. They wait like any other after too many wrong attempts. Without a network the servers don't hear of it, so remove the device from another one. Calls stay in the Phone app's list.">
-        <PickRow icon="trash" title="Delete everything" value={codes?.wipe ? "On" : "Off"} onPick={(at) => (codes?.wipe ? manage({ for: "wipe" }, true, wipe, "Turn off")(at) : wipe())} />
+        <PickRow icon="trash" title="Delete everything" value={codes?.wipe ? "On" : "Off"} onPick={(at) => (codes?.wipe ? manage({ for: "wipe" }, true, () => chooseWipe(), "Turn off")(at) : chooseWipe())} />
         {(several || codes?.only) && <PickRow icon="user" title="Keep only one account" subtitle={codes?.only && !keeps ? `${codes.only.userId} isn't on this device, so this deletes everything` : undefined} value={codes?.only ? nameOf(keeps) : "Off"} onPick={(at) => openMenu([
-          ...accounts.map((a) => ({ label: nameOf(a), checked: codes?.only?.userId === a.userId, onSelect: () => only(a) })),
+          ...accounts.map((a) => ({ label: nameOf(a), checked: codes?.only?.userId === a.userId, onSelect: () => chooseOnly(a) })),
           ...(codes?.only ? [{ label: "Turn off", icon: "close" as const, danger: true, onSelect: () => attempt(() => dropCode({ for: "only", userId: codes.only!.userId })) }] : []),
         ], at)} />}
       </Section>

@@ -27,6 +27,7 @@ import { Devices } from "./Devices";
 import { Encryption } from "./Encryption";
 import { Folders } from "./Folders";
 import { Notifications } from "./Notifications";
+import { PasscodeFace, PasscodeHow } from "./PasscodeGuide";
 import { Blocked, NewPasscode, NewPasscodeTitle, Passcode, Privacy } from "./Privacy";
 import { Speech } from "./Speech";
 import { ShortcutsDialog } from "./Shortcuts";
@@ -38,6 +39,8 @@ const PAGES: Record<string, { title: ReactNode; body: () => ReactNode; parent?: 
   privacy: { title: "Privacy and security", body: () => <Privacy /> },
   blocked: { title: "Blocked people", body: () => <Blocked />, parent: "privacy" },
   passcode: { title: "Passcode lock", body: () => <Passcode />, parent: "privacy" },
+  passcodeFace: { title: "", body: () => <PasscodeFace />, parent: "passcode" },
+  passcodeHow: { title: "", body: () => <PasscodeHow />, parent: "passcode" },
   newPasscode: { title: <NewPasscodeTitle />, body: () => <NewPasscode />, parent: "passcode" },
   otherAccount: { title: "Switch account", body: () => <OtherAccount /> },
   encryption: { title: "Encryption", body: () => <Encryption />, parent: "privacy" },
@@ -52,14 +55,17 @@ const PAGES: Record<string, { title: ReactNode; body: () => ReactNode; parent?: 
 };
 export const openSettings = (page: string | null) => useUi.setState({ settingsPage: page });
 /** The page with those it was opened from. On a phone they lie on top of each other, and each swipe goes back one. */
-export const settingsTrail = (page: string): string[] => [...(PAGES[page]?.parent ? settingsTrail(PAGES[page].parent) : []), page];
+export const settingsTrail = (page: string): string[] => {
+  const parent = page === useUi.getState().settingsRoot ? undefined : PAGES[page]?.parent;
+  return [...(parent ? settingsTrail(parent) : []), page];
+};
 
 export function SettingsPageView({ page }: { page: string }) {
   const def = PAGES[page];
   if (!def) return null;
   return (
     <div className="page settings-page">
-      <PageHeader title={def.title} onBack={() => openSettings(def.parent ?? null)} />
+      <PageHeader title={def.title} onBack={() => openSettings(settingsTrail(page).at(-2) ?? null)} />
       <div className="scroll"><div className="page-column" key={page}>{def.body()}</div></div>
     </div>
   );
@@ -74,13 +80,13 @@ export function useOwnProfile() {
 }
 
 export function SettingsList() {
-  const page = useUi((s) => s.settingsPage);
+  const open = useUi((s) => s.settingsPage && settingsTrail(s.settingsPage)[0]);
   const status = useCryptoStore((s) => s.status);
   const passcode = useLock((s) => s.on);
   const elsewhere = useOtherCounts((s) => s.counts);
   const p = useOwnProfile();
   const others = listAccounts().filter((a) => a.userId !== p.userId);
-  const nav = (id: string, title: string, icon: IconName, tile: string, value?: ReactNode) => <Row icon={icon} tile={tile} title={title} value={value} chevron selected={page === id} onClick={() => openSettings(id)} />;
+  const nav = (id: string, title: string, icon: IconName, tile: string, value?: ReactNode) => <Row icon={icon} tile={tile} title={title} value={value} chevron selected={open === id} onClick={() => useUi.setState({ settingsPage: id, settingsRoot: id })} />;
   const link = userLink(p.userId);
   return (
     <div className="pane">

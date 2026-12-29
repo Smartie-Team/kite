@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { message, newPage, send, signUp, uniqueName } from "./helpers";
-import { choose, devices, isIn, locked, menu, openPasscode, stored } from "./passcodes";
+import { choose, devices, isIn, locked, menu, openPasscode, setForAll, stored } from "./passcodes";
 
 const code = (page: Page) => page.getByLabel("Passcode", { exact: true });
 /** Two accounts, the second one open, and a main passcode. */
@@ -19,9 +19,7 @@ async function twoAccounts(browser: Browser): Promise<{ page: Page; first: strin
   await expect(page.getByRole("button", { name: "Create an account" })).toBeVisible({ timeout: 15_000 });
   await page.waitForLoadState("networkidle");
   await signUp(page, second);
-  await openPasscode(page);
-  await page.getByRole("button", { name: "Set a passcode" }).click();
-  await choose(page, "111111");
+  await setForAll(page, "111111");
   return { page, first, second };
 }
 

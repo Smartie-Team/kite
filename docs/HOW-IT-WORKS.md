@@ -180,7 +180,7 @@ Telegram has one passcode for all accounts. Kite can have several ([`lock.ts`](.
 - One deletes everything. The idea is GrapheneOS's duress PIN. It works wherever Kite asks for a passcode, and asks nothing back.
 - One deletes everything but a single account, and becomes the ordinary passcode from then on.
 
-All of them have the same length and the same salt. So one screen can ask for any of them, and Kite computes one slow hash, not five. No two may be alike. Settings ask for the main passcode before they show which others there are. With Face ID on, you choose the account it opens.
+All of them have the same length and the same salt. So one screen can ask for any of them, and Kite computes one slow hash, not five. No two may be alike. Settings ask for the main passcode before they show which others there are. With Face ID on, you choose the account it opens. Whoever sets the first passcode goes through this step by step, and "How it works" then says what opens what.
 
 Expect a machine to be guessing. So a wrong attempt is written down before Kite compares it, and closing the app at the right moment doesn't make it free. The wait goes by the time since the device started, as in Telegram, so changing the date doesn't shorten it. A browser has no such clock. Entering the passcode of one account doesn't clear the count, or whoever knows it could go on guessing the main one.
 

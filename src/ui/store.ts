@@ -58,6 +58,8 @@ interface UiState {
   /** The next screen comes up from below instead of from the side. */
   rising: boolean;
   settingsPage: string | null;
+  /** The page that was opened from the list of settings. Going back from it leads to the list, whatever else links to it. */
+  settingsRoot: string | null;
   toasts: Toast[];
   viewer: { roomId: string; eventId: string; events: MatrixEvent[] } | null;
   menu: Menu | null;
@@ -83,6 +85,7 @@ export const useUi = create<UiState>((set) => ({
   info: [],
   rising: false,
   settingsPage: null,
+  settingsRoot: null,
   toasts: [],
   viewer: null,
   menu: null,

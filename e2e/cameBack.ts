@@ -85,17 +85,68 @@ export async function threadWhileAway(a: Page, me: string, server: string): Prom
   await call("POST", `/rooms/${room}/receipt/m.read/${encodeURIComponent(early.at(-1)!)}`, other, { thread_id: root });
   const late = await talk("Late");
   await comeBack(a);
-  await expect(row.locator(".thread-badge")).toHaveText("30", { timeout: 15_000 });
-  await a.reload();
   await atFirst("Late 0.");
-  await a.waitForTimeout(2500);
-  await atFirst("Late 0.");
+  // Started again, it goes on after what was on screen before.
+  await a.waitForTimeout(2000);
   const rest = await left();
   expect(rest).toBeGreaterThan(15);
   expect(rest).toBeLessThan(30);
+  await a.reload();
+  await atFirst(`Late ${30 - rest}.`);
+  await a.waitForTimeout(2500);
+  await atFirst(`Late ${30 - rest}.`);
 
   // Down to the end, everything is read.
   await pane.getByRole("button", { name: /Go to newest/ }).click();
   await expect(row.locator(".thread-badge")).toHaveCount(0, { timeout: 15_000 });
   await call("POST", `/rooms/${room}/receipt/m.read/${encodeURIComponent(late.at(-1)!)}`, other, { thread_id: root });
+
+  // Kite is closed while someone reads on another device. What it saved is old, and the server's answer takes a while.
+  const here = a.url();
+  await a.goto("about:blank");
+  const next = await talk("Next");
+  await call("POST", `/rooms/${room}/receipt/m.read/${encodeURIComponent(next.at(-1)!)}`, other, { thread_id: root });
+  await talk("Last");
+  let slow = true;
+  await a.route(/\/sync\?/, async (route) => {
+    if (slow) await new Promise((r) => setTimeout(r, 2500));
+    slow = false;
+    await route.continue().catch(() => undefined);
+  });
+  await a.goto(here);
+  await atFirst("Last 0.");
+  await a.waitForTimeout(2500);
+  await atFirst("Last 0.");
+
+  // Read on another device while the thread is open here: first a part of it, then everything. The page stays where it is.
+  await a.waitForTimeout(3000);
+  const still = () => expect(pane.locator(".message", { hasText: "Last 1." })).toBeInViewport();
+  await still();
+  const most = await talk("Open");
+  await expect(pane.locator(".message", { hasText: "Open 29." })).toHaveCount(1, { timeout: 15_000 });
+  const above = (text: string) => expect.poll(() => pane.locator(".unread-divider").evaluate((el) => {
+    const all = [...el.closest(".info-pane")!.querySelectorAll(".message")];
+    return all.find((m) => el.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING)?.textContent ?? "";
+  }), { timeout: 15_000 }).toContain(text);
+  await call("POST", `/rooms/${room}/receipt/m.read/${encodeURIComponent(most[19]!)}`, other, { thread_id: root });
+  await above("Open 20.");
+  await still();
+  await expect(row.locator(".thread-badge")).toHaveText("10");
+  await call("POST", `/rooms/${room}/receipt/m.read/${encodeURIComponent(most[29]!)}`, other, { thread_id: root });
+  await expect(pane.locator(".unread-divider")).toHaveCount(0, { timeout: 15_000 });
+  await expect(row.locator(".thread-badge")).toHaveCount(0);
+  await still();
+
+  // And while Kite is closed: it opens at the end, with nothing unread.
+  await pane.getByRole("button", { name: /Go to newest/ }).click({ timeout: 5000 });
+  await a.goto("about:blank");
+  const done = await talk("Done");
+  await call("POST", `/rooms/${room}/receipt/m.read/${encodeURIComponent(done.at(-1)!)}`, other, { thread_id: root });
+  slow = true;
+  await a.goto(here);
+  await expect(pane.locator(".message", { hasText: "Done 29." })).toBeInViewport({ timeout: 20_000 });
+  await a.waitForTimeout(1500);
+  await expect(pane.locator(".message", { hasText: "Done 29." })).toBeInViewport();
+  await expect(pane.locator(".unread-divider")).toHaveCount(0);
+  await expect(row.locator(".thread-badge")).toHaveCount(0);
 }

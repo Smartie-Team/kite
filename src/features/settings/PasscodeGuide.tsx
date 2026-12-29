@@ -1,0 +1,103 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { faceAccount, hasOwn, useCodes, useLock } from "@/lock";
+import { listAccounts } from "@/matrix/session";
+import { biometrics } from "@/platform";
+import { Icon, type IconName } from "@/ui/Icon";
+import { Avatar, Button } from "@/ui/kit";
+import { anchorOf, attempt, openMenu } from "@/ui/store";
+import { advance, chooseOnly, chooseWipe, nameOf, setUp, usePages } from "./passcodeFlow";
+import { openSettings } from "./Settings";
+
+const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export function useBiometrics() {
+  const [bio, setBio] = useState<"face" | "touch" | "none">("none");
+  useEffect(() => void biometrics.type().then(setBio), []);
+  return { bio, face: bio === "face" ? "Face ID" : "Touch ID" };
+}
+/** These pages show which passcodes there are. Locked meanwhile, someone has to go through the front again. */
+function useAsked(): boolean {
+  const asked = usePages((s) => s.asked);
+  useEffect(() => void (asked || openSettings("passcode")), [asked]);
+  return asked;
+}
+
+function Choice({ icon, title, text, onClick }: { icon: ReactNode; title: string; text?: string; onClick: () => void }) {
+  return <button type="button" className="way" onClick={onClick}>{icon}<span><b dir="auto">{title}</b>{text && <small>{text}</small>}</span><Icon name="right" size={18} /></button>;
+}
+/** Before the first passcode. With several accounts it matters how they open, so that comes first. */
+export function PasscodeIntro() {
+  const several = listAccounts().length > 1;
+  return (
+    <div className="code-intro">
+      <span className="code-mark"><Icon name="lock" size={44} stroke={1.6} /></span>
+      <h3>Keep your chats to yourself</h3>
+      <p>The passcode hides them from people who pick up this device. It isn't sent anywhere. If you forget it, you have to sign out.</p>
+      {several ? (
+        <div className="ways">
+          <Choice icon={<Icon name="lock" />} title="One passcode for all accounts" text="It opens the account you used last" onClick={() => void setUp(false)} />
+          <Choice icon={<Icon name="user" />} title="One for each account" text="Each opens its own account" onClick={() => void setUp(true)} />
+        </div>
+      ) : <Button onClick={() => void setUp(false)}>Set a passcode</Button>}
+    </div>
+  );
+}
+export function PasscodeFace() {
+  const asked = useAsked();
+  const { bio, face } = useBiometrics();
+  const use = (opens: string | null) => attempt(async () => {
+    if (!(await biometrics.authenticate())) throw new Error(`${face} didn't work`);
+    useLock.setState({ biometrics: true, opens });
+    advance();
+  });
+  if (!asked || bio === "none") return null;
+  return (
+    <div className="code-intro">
+      <span className="code-mark"><Icon name={bio === "face" ? "face" : "finger"} size={48} stroke={1.5} /></span>
+      <h3>{hasOwn() ? `What should ${face} open?` : `Use ${face} too?`}</h3>
+      <p>{hasOwn() ? `${face} can't tell which account you want, so it always opens the same one. For the others you enter their passcode.` : listAccounts().length > 1 ? `${face} opens the account you used last, without a passcode.` : `${face} opens Kite without a passcode. The passcode still works.`}</p>
+      <div className="ways">
+        {hasOwn() ? listAccounts().map((a) => <Choice key={a.userId} icon={<Avatar id={a.userId} name={nameOf(a)} size={34} />} title={nameOf(a)} text={a.userId} onClick={() => use(a.userId)} />)
+          : <Button onClick={() => use(null)}>Use {face}</Button>}
+        <Button variant="plain" onClick={advance}>{hasOwn() ? `Don't use ${face}` : "Not now"}</Button>
+      </div>
+    </div>
+  );
+}
+
+function Fact({ icon, title, children }: { icon: IconName | ReactNode; title: string; children: ReactNode }) {
+  return <li>{typeof icon === "string" ? <span className="fact-icon"><Icon name={icon as IconName} size={22} /></span> : icon}<div><b dir="auto">{title}</b><p>{children}</p></div></li>;
+}
+/** What to enter for which account, as it is set up right now. */
+export function PasscodeHow() {
+  const asked = useAsked();
+  const codes = useCodes((s) => s.codes);
+  const { biometrics: withFace, opens } = useLock();
+  const { bio, face } = useBiometrics();
+  if (!asked || !codes) return null;
+  const accounts = listAccounts();
+  const own = accounts.filter((a) => codes.own[a.userId]);
+  const several = accounts.length > 1;
+  const shared = accounts.filter((a) => !codes.own[a.userId]).map(nameOf);
+  const faced = nameOf(accounts.find((a) => a.userId === faceAccount()));
+  return (
+    <div className="code-how">
+      <h2>How it works</h2>
+      <ul>
+        <Fact icon="lock" title={several ? "Main passcode" : "Your passcode"}>{!several ? "Opens Kite." : shared.length > 1 ? `Opens ${list(shared)}, whichever you used last. In Kite you switch between them without a passcode.` : shared.length ? `Opens ${shared[0]}.` : "Opens the account that's on the screen when Kite locks."} You also need it to change {several ? "your passcodes" : "these settings"}.</Fact>
+        {own.map((a) => <Fact key={a.userId} icon={<Avatar id={a.userId} name={nameOf(a)} size={40} />} title={`Passcode for ${nameOf(a)}`}>Opens {nameOf(a)} from the lock screen. In Kite, switching to this account asks for it too.</Fact>)}
+        {bio !== "none" && <Fact icon={bio === "face" ? "face" : "finger"} title={face}>{!withFace ? "Off, so only a passcode opens Kite." : opens || own.length ? `Always opens ${faced}.` : several ? "Opens the account you used last." : "Opens Kite."} It never deletes anything.</Fact>}
+        <Fact icon="trash" title="A passcode that deletes everything">
+          If someone makes you unlock Kite, enter this one instead. {several ? "All accounts, messages and keys are" : "Your account, messages and keys are"} gone from this device at once. Your chats stay on the server, and your recovery key opens the encrypted ones again.
+          {codes.wipe ? <em>You've set one.</em> : <button type="button" className="link" onClick={() => chooseWipe(["how"])}>Set one</button>}
+        </Fact>
+        {several && (
+          <Fact icon="user" title="A passcode that keeps one account">
+            Opens one account that you choose, and deletes the others from this device.
+            {codes.only ? <em>You've set one.</em> : <button type="button" className="link" onClick={(e) => openMenu(accounts.map((a) => ({ label: nameOf(a), onSelect: () => chooseOnly(a, ["how"]) })), anchorOf(e))}>Set one</button>}
+          </Fact>
+        )}
+      </ul>
+      <footer><Button onClick={() => openSettings("passcode")}>Done</Button></footer>
+    </div>
+  );
+}

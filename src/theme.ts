@@ -23,6 +23,9 @@ export function inkOf(hex: string, page = "#f4f3ef"): string {
   return `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** The accent behind the words on a button, dark enough for white ones. */
+export const fillOf = (hex: string) => (textOn(hex) === "#fff" ? inkOf(hex, "#ffffff") : hex);
+
 function apply(): void {
   const s = getSettings();
   const dark = isDark(s);
@@ -34,6 +37,7 @@ function apply(): void {
   root.style.setProperty("--wp-own", s.wallpaperColor);
   root.style.setProperty("--wp-own-dark", dimmed(s.wallpaperColor));
   root.style.setProperty("--on-accent", textOn(s.accent));
+  root.style.setProperty("--accent-fill", fillOf(s.accent));
   root.style.setProperty("--text-size", `${s.textSize}px`);
   root.style.setProperty("--bubble-r", `${s.bubbleRadius}px`);
   root.style.colorScheme = dark ? "dark" : "light";

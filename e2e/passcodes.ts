@@ -14,6 +14,13 @@ export async function choose(page: Page, code: string): Promise<void> {
   await page.getByLabel("Repeat passcode").fill(code);
   await expect(page.getByLabel(/^(New|Repeat) passcode/)).toHaveCount(0, { timeout: 10_000 });
 }
+/** The first passcode with several accounts: one for all of them. */
+export async function setForAll(page: Page, code: string): Promise<void> {
+  await openPasscode(page);
+  await page.getByRole("button", { name: "One passcode for all accounts" }).click();
+  await choose(page, code);
+  await page.getByRole("button", { name: "Done" }).click();
+}
 export const menu = (page: Page, label: string | RegExp) => page.locator(".menu").getByRole("button", { name: label }).or(page.locator(".menu").getByRole("menuitem", { name: label })).first().click();
 export const locked = (page: Page) => expect(page.getByText("Enter your passcode")).toBeVisible({ timeout: 20_000 });
 /** Who is signed in where, by their own names in Settings. */

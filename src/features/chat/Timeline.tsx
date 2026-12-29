@@ -5,7 +5,7 @@ import { landsAtStart } from "./endScroll";
 import { arrive, tailOf, type Tail } from "./flight";
 import { Direction, EventType, Method, ReceiptType, type IContextResponse, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
-import { getClient, onceUpToDate } from "@/matrix/client";
+import { caughtUp, getClient, onceUpToDate } from "@/matrix/client";
 import { isMessageLike, memberName } from "@/matrix/events";
 import { isReadByOthers, localUnread, threadPlace, threadUnread, useChat } from "@/matrix/rooms";
 import { lastThreaded, ownReceipt, readIndex, sawStrays, settleStrays } from "@/matrix/strays";
@@ -165,10 +165,22 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   const guessed = useRef(false);
   /** The place to come back to. More messages may still arrive around it, so it's held until the chat has filled up. */
   const held = useRef<{ /** Without one it's the line above the unread messages. */ id?: string; until: number } | null>(null);
+  /**
+   * Opened from what this device had saved, before the server said what's new. Another device may have read further, and then
+   * the line belongs there, unless someone has started to scroll.
+   */
+  const early = useRef(!caughtUp());
+  useEffect(() => {
+    let over: ReturnType<typeof setTimeout>;
+    const look = () => (over = caughtUp() ? setTimeout(() => (early.current = false), 3000) : setTimeout(look, 500));
+    look();
+    return () => clearTimeout(over);
+  }, []);
   useEffect(() => {
     const s = scroller.current;
     const letGo = () => {
       held.current = null;
+      early.current = false;
       guessed.current = false;
       clearTimeout(goingDown.current);
       goingDown.current = undefined;
@@ -198,7 +210,19 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const elsewhere = place === null ? events.findLastIndex((e) => e.getId()?.startsWith("$")) : events.findIndex((e) => e.getId() === place);
     const to = events[elsewhere];
     if (unseen.size && to && elsewhere > at && (at >= 0 || to.getTs() > readTo.ts)) {
-      if (!events.slice(elsewhere + 1).some((e) => unseen.has(e.getId()!))) setUnreadAfter(null);
+      const rest = events.slice(elsewhere + 1).some((e) => unseen.has(e.getId()!));
+      // The line stays put for what was just read right here, and goes along with what was read on another device.
+      const here = events.findIndex((e) => e.getId() === lastSent.current);
+      const other = events.slice(here + 1, elsewhere + 1).some((e) => unseen.has(e.getId()!));
+      if (!rest) setUnreadAfter(null);
+      else if (other) setUnreadAfter(to.getId()!);
+      if (other && early.current) {
+        if (rest) toLine.current = true;
+        else {
+          held.current = null;
+          scroller.current?.scrollTo({ top: 0, behavior: "instant" });
+        }
+      }
       return setReadTo({ id: to.getId()!, ts: to.getTs() });
     }
     const known = newest.current && events.findIndex((e) => e.getId() === newest.current);
