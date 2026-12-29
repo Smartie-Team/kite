@@ -1,6 +1,6 @@
 /** Pure helpers for reading Matrix events: what is shown, how it is summarised, who did what. */
 import { wordsToText, type Word } from "@/speech/protocol";
-import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MsgType, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MsgType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { KEYS } from "@/config";
 import { markType } from "./threadRules";
 
@@ -21,6 +21,9 @@ export function isMessageLike(ev: MatrixEvent): boolean {
   }
   return type === EventType.Sticker || type === EventType.RoomMessageEncrypted || isPollStart(ev) || isBeaconStart(ev);
 }
+/** Whether it's for this person, by their rules for notifications. */
+export const isMentionOf = (client: MatrixClient, ev: MatrixEvent): boolean =>
+  ev.getSender() !== client.getUserId() && !ev.isRedacted() && !ev.isBeingDecrypted() && isMessageLike(ev) && !!client.getPushActionsForEvent(ev)?.tweaks?.highlight;
 
 /** A LiveKit call that rings, as in direct chats. In groups people are only told about the call. */
 export const isRing = (ev: MatrixEvent) => ev.getType() === GROUP_CALL_NOTIFY && ev.getContent().notification_type === "ring";

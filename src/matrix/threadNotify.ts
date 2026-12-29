@@ -9,9 +9,9 @@ import { bump } from "./hub";
 /** `chat` is the same as the chat the thread is in. */
 export type ThreadLevel = "chat" | "all" | "mentions" | "none";
 
-const PREFIX = "app.kite.thread.";
+export const THREAD_RULE = "app.kite.thread.";
 /** Rule ids can't have slashes, which the ids of messages in very old rooms do. */
-const nameOf = (threadId: string) => PREFIX + threadId.replace(/[/\\]/g, "_");
+const nameOf = (threadId: string) => THREAD_RULE + threadId.replace(/[/\\]/g, "_");
 const NOTIFY = [PushRuleActionName.Notify, { set_tweak: TweakName.Sound, value: "default" }];
 const MENTION = [...NOTIFY, { set_tweak: TweakName.Highlight }];
 
@@ -38,7 +38,7 @@ export function levelsOf(rules: IPushRules): Map<string, ThreadLevel> {
   let levels = read.get(rules);
   if (levels) return levels;
   read.set(rules, (levels = new Map()));
-  const ours = (rules.global.override ?? []).filter((r) => r.enabled && r.rule_id.startsWith(PREFIX));
+  const ours = (rules.global.override ?? []).filter((r) => r.enabled && r.rule_id.startsWith(THREAD_RULE));
   const ids = new Set(ours.map((r) => r.rule_id));
   for (const r of ours) {
     const threadId = r.conditions?.map((c) => c as { key?: string; value?: unknown }).find((c) => c.key === "content.m\\.relates_to.event_id")?.value;

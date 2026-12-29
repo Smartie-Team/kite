@@ -70,7 +70,6 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   const uploads = useUploads((s) => s.uploads).filter((u) => u.roomId === room.roomId && u.threadId === threadId);
 
   const days = useDays(api, room, unreadAfter, me, threadId);
-  const mentions = useMentions(client, room, api.events, api.tick, base.isGroup && !threadId && !peek);
 
   /* ----- jumping ----- */
 
@@ -160,6 +159,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const at = api.events.findIndex((e) => e.getId() === readTo.id);
     return new Set(api.events.filter((e, i) => (at >= 0 ? i > at : e.getTs() > readTo.ts) && e.getSender() !== me && isMessageLike(e)).map((e) => e.getId()!));
   }, [readTo, api.tick, api.events.length, lastId]);
+  const mentions = useMentions(client, room, api.events, api.tick, { on: base.isGroup && !peek, unseen, readTs: readTo?.ts, reached: !!threadId || api.live });
 
   /** The line is at the top of what's here, because the thread hasn't loaded back to where reading stopped. */
   const guessed = useRef(false);
@@ -214,6 +214,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       // The line stays put for what was just read right here, and goes along with what was read on another device.
       const here = events.findIndex((e) => e.getId() === lastSent.current);
       const other = events.slice(here + 1, elsewhere + 1).some((e) => unseen.has(e.getId()!));
+      mentions.drop(events.slice(here + 1, elsewhere + 1).map((e) => e.getId()!));
       if (!rest) setUnreadAfter(null);
       else if (other) setUnreadAfter(to.getId()!);
       if (other && early.current) {
@@ -360,7 +361,9 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const atEnd = -s.scrollTop < 30 && api.live;
     // The chat's receipt can be on a message in a thread that's newer than anything here. Never go back from it.
     if (!threadId && upTo && upTo !== id && readIndex(room, me, api.events) >= api.events.indexOf(ev)) return void settle();
-    if (upTo && !(atEnd && counted > 0)) {
+    // Someone who has just joined, or written, has read up to there. The SDK doesn't tell the server, and after a time away nobody would know.
+    const untold = !!scope && ev.getSender() === me && ownReceipt(scope, me, true)?.eventId !== id;
+    if (upTo && !untold && !(atEnd && counted > 0)) {
       const order = room.compareEventOrdering(id, upTo);
       if (upTo === id || (order !== null && order <= 0)) return void settle();
     }
@@ -414,7 +417,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     return -1;
   }, [api.tick, api.events.length, lastId]);
   const readIds = useMemo(() => new Set(api.events.slice(0, readMark + 1).map((e) => e.getId())), [readMark, lastId, api.events.length]);
-  const unread = room.getRoomUnreadNotificationCount();
+  const unread = threadId ? threadUnread(room, threadId) : room.getRoomUnreadNotificationCount();
   const newInThreads = useChat(threadId ? null : room.roomId)?.threadUnread ?? 0;
   /** Straight to the thread if there's one with something new, else to the list of them. */
   const openUnreadThread = () => {

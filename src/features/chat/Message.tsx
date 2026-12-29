@@ -70,10 +70,11 @@ export function messageSignature(item: MessageItem, room: Room, read: boolean): 
     .map((ev) => {
       const id = ev.getId()!;
       const reactions = reactionsOf(room, id).map(([k, l]) => `${k}${l.map((e) => e.getSender()).join("+")}`).join();
-      const thread = ev.getThread();
+      // Not from the message: the SDK may have two copies of it, and tells nobody when the one on screen gets its thread.
+      const thread = room.getThread(id);
       const reply = replyTargetId(ev);
       const target = reply ? room.findEventById(reply) : undefined;
-      return [id, ev.getAssociatedStatus(), ev.replacingEventId(), ev.getType(), ev.isDecryptionFailure(), ev.isRedacted(), reactions, thread?.id === id ? threadUnread(room, id) : 0, thread?.id === id ? threadLevel(room.client, id) : "", thread?.id === id ? thread.length : 0, target?.getId(), target?.isRedacted(), isCallEvent(ev) ? callSummary(ev, room).text : ""].join("~");
+      return [id, ev.getAssociatedStatus(), ev.replacingEventId(), ev.getType(), ev.isDecryptionFailure(), ev.isRedacted(), reactions, thread ? threadUnread(room, id) : 0, thread ? threadLevel(room.client, id) : "", thread ? replyCount(thread) : 0, target?.getId(), target?.isRedacted(), isCallEvent(ev) ? callSummary(ev, room).text : ""].join("~");
     })
     .concat(String(read), String(item.first), String(item.last))
     .join("|");
@@ -313,7 +314,7 @@ function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageConte
   const forwarded = from && { user_id: word(from.user_id), name: word(from.name) };
   const reply = replyTargetId(ev);
   // In an album each photo can have a thread of its own. Most apps start it from the one with the caption.
-  const threads = ctx.threadId ? [] : album.filter((e) => e.getThread()?.id === e.getId() && replyCount(e.getThread()!) > 0);
+  const threads = ctx.threadId ? [] : album.flatMap((e) => { const thread = room.getThread(e.getId()!); const count = thread ? replyCount(thread) : 0; return count ? [{ e, count }] : []; });
   const meta = <Meta ev={album.at(-1)!} own={own} read={read} saved={ctx.isSaved} />;
   const failedBar = state === "failed" && <button type="button" className="retry" onClick={(e) => (e.stopPropagation(), ctx.retry(ev))}><Icon name="refresh" size={14} />Not sent. Tap to retry</button>;
 
@@ -383,7 +384,7 @@ function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageConte
       <Reactions album={album} room={room} me={me} isGroup={ctx.isGroup} />
       {meta}
       {failedBar}
-      {threads.map((e) => <ThreadBar key={e.getId()} ev={e} room={room} count={replyCount(e.getThread()!)} fresh={threadUnread(room, e.getId()!)} />)}
+      {threads.map(({ e, count }) => <ThreadBar key={e.getId()} ev={e} room={room} count={count} fresh={threadUnread(room, e.getId()!)} />)}
     </div>
   );
 }

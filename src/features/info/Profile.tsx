@@ -13,12 +13,13 @@ import { copyText, shareText } from "@/platform";
 import { confirmDialog, promptDialog } from "@/ui/confirm";
 import { useAsync } from "@/ui/hooks";
 import { Icon, type IconName } from "@/ui/Icon";
-import { Avatar, Button, Dialog, IconButton, Row, Section, ToggleRow } from "@/ui/kit";
+import { Avatar, Button, Dialog, IconButton, PickRow, Row, Section, ToggleRow } from "@/ui/kit";
 import { anchorOf, attempt, closeModal, openMenu, openModal, toast, useUi, type MenuItem } from "@/ui/store";
 import { lastSeen, plural } from "@/ui/time";
 import { openGroupCall } from "../calls/group";
 import { chatStatus, confirmLeave } from "../chat/ChatView";
 import { RichText } from "../chat/content";
+import { levelItems, LEVELS } from "../chat/levels";
 import { renderBody } from "@/matrix/format";
 import { Page } from "./InfoPanel";
 import { MemberRow, sortedMembers } from "./Manage";
@@ -109,6 +110,7 @@ export function ChatInfo({ room, onBack, root }: { room: Room; onBack: () => voi
         <Section>
           {knocks > 0 && canInvite && <Row icon="user-plus" tile="#34a853" title="Requests to join" value={knocks} chevron onClick={() => push({ type: "invite", roomId: room.roomId })} />}
           {chat.kind !== "space" && <Row icon="threads" tile="#3a78e8" title="Threads" value={chat.threadUnread || undefined} chevron onClick={() => push({ type: "threads", roomId: room.roomId })} />}
+          {(chat.kind === "group" || chat.kind === "channel") && <PickRow icon={chat.muted ? "mute" : "bell"} tile="#ff3b30" title="Notifications" value={LEVELS[chat.level]} onPick={(at) => openMenu(levelItems(chat), at)} />}
           <Row icon={chat.encrypted ? "lock" : "globe"} tile={chat.encrypted ? "#34a853" : "#8e8e93"} title={chat.encrypted ? "End-to-end encrypted" : "Not encrypted"} subtitle={chat.encrypted ? "Only people in this chat can read it" : "The servers taking part can read messages"} />
         </Section>
       )}

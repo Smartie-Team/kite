@@ -31,6 +31,7 @@ import type { MessageContext } from "./Message";
 import { followUpgrade } from "./enter";
 import { openChat } from "./navigate";
 import { cycleRate, playAudio, stopAudio, usePlayer } from "./player";
+import { levelItems } from "./levels";
 import { threadItems, toggleDone } from "./threadActions";
 import { Timeline, type TimelineHandle } from "./Timeline";
 
@@ -203,7 +204,9 @@ function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; 
       ...(layout === "compact" && callable ? [{ label: "Video call", icon: "video", onSelect: () => call(true) }] : []),
       { label: "Search", icon: "search", onSelect: onSearch },
       { label: "Threads", icon: "threads", onSelect: () => ui.pushInfo({ type: "threads", roomId: room.roomId }) },
-      { label: chat.muted ? "Unmute" : "Mute", icon: chat.muted ? "bell" : "mute", onSelect: () => attempt(() => setMuted(room.roomId, !chat.muted)) },
+      ...(chat.kind === "group" || chat.kind === "channel"
+        ? [{ label: "Notifications", icon: chat.muted ? "mute" : "bell", onSelect: () => undefined, more: levelItems(chat) } satisfies MenuItem]
+        : [{ label: chat.muted ? "Unmute" : "Mute", icon: chat.muted ? "bell" : "mute", onSelect: () => attempt(() => setMuted(room.roomId, !chat.muted)) } satisfies MenuItem]),
       { label: chat.pinned ? "Unpin chat" : "Pin chat", icon: chat.pinned ? "unpin" : "pin", onSelect: () => attempt(() => setPinned(room.roomId, !chat.pinned)) },
       ...(chat.kind === "saved" ? [] : [{ label: isDm ? "View profile" : "View info", icon: "info", onSelect: () => ui.pushInfo({ type: "chat", roomId: room.roomId }) }]),
       ...(chat.kind === "saved" ? [] : [{ label: isDm ? "Delete chat" : chat.kind === "channel" ? "Leave channel" : "Leave group", icon: "trash", danger: true, separator: true, onSelect: () => confirmLeave(chat) }]),

@@ -23,7 +23,7 @@ Kite has its own name and artwork and isn't connected to Telegram or Zulip.
 Most of Kite is what you'd expect from a messenger. These parts aren't.
 
 - **Full threads on the phone.** On an iPhone a thread opens as its own screen, with its own history, draft and unread count. You can write, send photos and record voice messages there as in any chat. A notification about a reply opens the thread itself.
-- **Threads you can name and finish.** A thread gets a name and a "done" mark, like topics in Zulip. Matrix has neither. Names follow an open proposal, "done" is Kite's own, and there's a plan for when a standard arrives. Each thread can also have its own notifications. [Format and rules](docs/THREADS.md)
+- **Threads you can name and finish.** A thread gets a name and a "done" mark, like topics in Zulip. Matrix has neither. Names follow an open proposal, "done" is Kite's own, and there's a plan for when a standard arrives. Each thread can also have its own notifications, louder or quieter than its chat. [Format and rules](docs/THREADS.md)
 - **An inbox.** One tab holds everything unread: people first, then each group with its threads. A click on a number, or a swipe, marks it as read without opening it. Next to it are the latest threads of every chat, a line for each, with a search. The arrow keys, J and K move through both lists. The idea is Zulip's, the code isn't.
 - **One finger gets you around.** On a phone, a swipe moves to the next folder, and after the last folder to the next section. The inbox, calls, shared media and the emoji panel work the same way. A swipe from the edge of a chat shows its buttons.
 - **Voice and text in one message.** Kite writes out a recording while you speak and sends both together, with the time of every word. Other apps see a voice message with a caption.
@@ -40,7 +40,7 @@ Most of Kite is what you'd expect from a messenger. These parts aren't.
 
 - **Messages.** Replies, edits, reactions, forwards, pins, formatting, spoilers, mentions, polls, drafts that follow you to your other devices, scheduled messages, search and read receipts.
 - **Media.** Photos, albums, an editor to cut, turn and draw on a photo, video, files, voice messages, round video messages, stickers, custom emoji, saved GIFs, and fixed or live location.
-- **Chats.** Direct chats, groups, channels, spaces shown as folder tabs, your own folders, both in the order you drag them into, archive, pinning, mute, Saved Messages, and a preview that doesn't mark anything as read.
+- **Chats.** Direct chats, groups, channels, spaces shown as folder tabs, your own folders, both in the order you drag them into, archive, pinning, notifications for all messages, only mentions or nothing, Saved Messages, and a preview that doesn't mark anything as read.
 - **Group admin.** Roles, permissions, bans, invite links and auto-delete.
 - **Calls.** One-to-one voice and video, group calls and screen sharing. With LiveKit on the homeserver, direct calls ring the way Element's do. Otherwise they go from device to device.
 - **Security.** End-to-end encryption, emoji and QR verification, recovery key, key export and import, and a device list. The passcode lock has 6 digits, 4 digits or letters. Each account can have its own passcode. Another one can delete everything on the device, or everything but one account.

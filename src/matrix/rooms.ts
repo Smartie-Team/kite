@@ -4,7 +4,6 @@ import { EventStatus,
   JoinRule,
   KnownMembership,
   NotificationCountType,
-  PushRuleActionName,
   RestrictedAllowType,
   type MatrixClient,
   type MatrixEvent,
@@ -12,10 +11,11 @@ import { EventStatus,
 } from "matrix-js-sdk";
 import { create } from "zustand";
 import { KEYS } from "@/config";
+import { chatLevel, chosenLevel, setChatLevel, type ChatLevel } from "./chatNotify";
 import { isQuiet, threadLevel } from "./threadNotify";
 import { getClient, pokeSync } from "./client";
 import { caughtUp } from "./rounds";
-import { isCallEvent, isMessageLike, memberName, sendState, serviceText, summarize, type SendState } from "./events";
+import { isCallEvent, isMentionOf, isMessageLike, memberName, sendState, serviceText, summarize, type SendState } from "./events";
 import { heldMentions, heldThreads, heldUnread, hold, release } from "./held";
 import { atOnce, forgetHopes, withHopes } from "./hopes";
 import { attachHub, bump, onRoomsChanged } from "./hub";
@@ -51,6 +51,8 @@ export interface Chat {
   mentioned: boolean;
   markedUnread: boolean;
   muted: boolean;
+  /** What it notifies about. */
+  level: ChatLevel;
   pinned: boolean;
   pinOrder: number;
   archived: boolean;
@@ -277,6 +279,9 @@ function unnoticed(room: Room, threadId: string): number {
 export function isMentioned(room: Room, unread: number, threadId?: string, last?: MatrixEvent | null): boolean {
   // Between two people everything is meant for the other one.
   if (unread <= 0 || peerIdOf(room)) return false;
+  // The "@" button in the thread leads to these, so this says the same.
+  const known = threadId && unreadReplies(room, threadId, room.getThread(threadId)?.liveTimeline.getEvents() ?? []);
+  if (known && known.length && !known.some((e) => e.isBeingDecrypted())) return known.some((e) => isMentionOf(room.client, e));
   const type = NotificationCountType.Highlight;
   if ((threadId ? mentionsIn(room, threadId) : room.getRoomUnreadNotificationCount(type)) > 0) return true;
   if (!room.hasEncryptionStateEvent()) return false;
@@ -307,11 +312,10 @@ function allThreadsUnread(room: Room): { all: number; loud: number; held: number
   return sum;
 }
 
+/** Not every message notifies, by this person's choice for the chat. */
 export function isMuted(client: MatrixClient, roomId: string): boolean {
-  const rules = client.pushRules?.global;
-  const silent = (actions: unknown[]) => !actions.includes(PushRuleActionName.Notify);
-  if (rules?.override?.some((r) => r.enabled && r.rule_id === roomId && silent(r.actions))) return true;
-  return !!rules?.room?.some((r) => r.enabled && r.rule_id === roomId && silent(r.actions));
+  const level = chosenLevel(client.pushRules, roomId);
+  return level === "mentions" || level === "none";
 }
 
 export function lastReadByOthers(room: Room): MatrixEvent | null {
@@ -389,6 +393,7 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
     highlight,
     markedUnread: room.getAccountData(EventType.MarkedUnread)?.getContent().unread === true,
     muted,
+    level: chatLevel(client, room),
     pinned: !!pin,
     pinOrder: typeof pin?.order === "number" ? pin.order : 1,
     archived: !!room.tags["m.lowpriority"],
@@ -513,9 +518,13 @@ export async function setArchived(roomId: string, archived: boolean): Promise<vo
     if (wasPinned) await client.deleteRoomTag(roomId, "m.favourite");
   });
 }
-export async function setMuted(roomId: string, muted: boolean): Promise<void> {
-  await atOnce(roomId, { muted }, async () => void (await getClient().setRoomMutePushRule("global", roomId, muted)));
+export async function setLevel(roomId: string, level: ChatLevel): Promise<void> {
+  const client = getClient();
+  const room = client.getRoom(roomId);
+  if (room) await atOnce(roomId, { muted: level !== "all", level }, () => setChatLevel(client, room, level));
 }
+/** The quick way. Mentions still come through, as in Telegram. */
+export const setMuted = (roomId: string, muted: boolean): Promise<void> => setLevel(roomId, muted ? "mentions" : "all");
 
 export async function markRead(roomId: string, isPrivate: boolean): Promise<void> {
   const client = getClient();

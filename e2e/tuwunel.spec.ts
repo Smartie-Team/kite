@@ -6,6 +6,8 @@ import { cutOff, type Cut } from "./cutOff";
 import { longAgo } from "./longAgo";
 import { strayAnswers } from "./strays";
 import { threadLevels } from "./threadLevels";
+import { chatLevels } from "./chatLevels";
+import { threadMentions } from "./threadMentions";
 import { threadsStay, threadsStayEncrypted } from "./threadsStay";
 
 /** Needs the Tuwunel homeserver: `pnpm homeserver:tuwunel`. It signs people in and hands out call tokens in its own way. */
@@ -206,6 +208,14 @@ test("a thread has its own notifications on Tuwunel too", async ({ browser }) =>
   await threadLevels(a, `@${name}:${SERVER}`, SERVER);
 });
 
+test("a group has its own notifications on Tuwunel too", async ({ browser }) => {
+  const a = await newPage(browser);
+  const name = uniqueName("otto");
+  await createUser(name);
+  await signInOnServer(a, name);
+  await chatLevels(a, `@${name}:${SERVER}`, SERVER);
+});
+
 test("older messages are there without a network on Tuwunel too", async ({ browser }) => {
   const name = uniqueName("nora");
   await createUser(name);
@@ -274,6 +284,13 @@ test("a message in the chat doesn't mark its threads as read", async ({ browser 
   const page = await newPage(browser);
   await signInOnServer(page, name);
   await threadsStay(page, `@${name}:${SERVER}`, SERVER);
+});
+test("the @ button leads through the mentions in a thread", async ({ browser }) => {
+  const name = uniqueName("wren");
+  await createUser(name);
+  const page = await newPage(browser);
+  await signInOnServer(page, name);
+  await threadMentions(page, `@${name}:${SERVER}`, SERVER);
 });
 
 test("a message in an encrypted chat doesn't mark its threads as read either", async ({ browser }) => {

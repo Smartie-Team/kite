@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { PUSH_GATEWAY_URL } from "@/config";
 import { useClient } from "@/matrix/client";
 import { useGlobalTick } from "@/matrix/hub";
+import { LEVELS } from "@/features/chat/levels";
 import { checkPush, type PushCheck } from "@/matrix/push";
 import { setMuted, useChats } from "@/matrix/rooms";
 import { notifications, platform } from "@/platform";
@@ -70,7 +71,7 @@ export function Notifications() {
           client.setPushRules(await client.getPushRules());
         } })} />
       </Section>
-      {muted.length > 0 && <Section title="Muted chats">{muted.map((c) => <Row key={c.roomId} leading={<Avatar id={c.peerId ?? c.roomId} name={c.name} mxc={c.avatarMxc} size={40} />} title={c.name} value={<Button variant="tinted" onClick={() => attempt(() => setMuted(c.roomId, false))}>Unmute</Button>} />)}</Section>}
+      {muted.length > 0 && <Section title="Muted chats">{muted.map((c) => <Row key={c.roomId} leading={<Avatar id={c.peerId ?? c.roomId} name={c.name} mxc={c.avatarMxc} size={40} />} title={c.name} subtitle={c.kind === "dm" ? undefined : LEVELS[c.level]} value={<Button variant="tinted" onClick={() => attempt(() => setMuted(c.roomId, false))}>Unmute</Button>} />)}</Section>}
     </>
   );
 }
