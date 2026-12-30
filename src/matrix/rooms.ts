@@ -130,6 +130,7 @@ function nameOfGone(client: MatrixClient, room: Room, peerId: string): string | 
   return (last!.getContent().displayname as string) || (last!.getPrevContent().displayname as string) || client.getUser(peerId)?.displayName || memberName(room, peerId);
 }
 
+const shownBeforeGap = new WeakMap<Room, MatrixEvent>();
 let PREVIEW_CACHE = new WeakMap<Room, { key: string; event: MatrixEvent | null }>();
 function lastDisplayable(room: Room): MatrixEvent | null {
   const events = room.getLiveTimeline().getEvents();
@@ -145,6 +146,10 @@ function lastDisplayable(room: Room): MatrixEvent | null {
   for (let line: EventTimeline | null = room.getLiveTimeline(); line && !found; line = line.getNeighbouringTimeline(Direction.Backward)) {
     found = line.getEvents().findLast((ev) => !ev.isRedacted() && (!ev.threadRootId || ev.threadRootId === ev.getId()) && (isMessageLike(ev) || isCallEvent(ev) || serviceText(ev, room)));
   }
+  // Until the gap is filled there may be nothing to show yet. What was there is better than an empty row.
+  const old = shownBeforeGap.get(room);
+  if (found) shownBeforeGap.delete(room);
+  else if (old && !old.isRedacted() && !isBlocked(old)) return old;
   PREVIEW_CACHE.set(room, { key, event: found ?? null });
   return found ?? null;
 }
@@ -279,6 +284,8 @@ Room.prototype.resetLiveTimeline = function (this: Room, ...args: Parameters<typ
   const newest = Math.max(0, ...[...this.getLiveTimeline().getEvents(), ...threads.flatMap((t) => t.replyToEvent ?? [])].map((e) => e.getTs()));
   const before = threads.map((t) => [t, threadUnread(this, t.id)] as const);
   beforeGap.set(this, { read: lastRead(this, this.myUserId), unread: newOnDevice(this, this.myUserId) });
+  const shown = lastDisplayable(this);
+  if (shown && !shown.status) shownBeforeGap.set(this, shown);
   resetLiveTimeline.apply(this, args);
   if (!newest) return;
   gaps.set(this, { newest, threads: new Set(threads.map((t) => t.id)) });

@@ -4,6 +4,7 @@
  * they're all there is.
  */
 import { Direction, EventType, HTTPError, RoomEvent, type IRoomEvent, type ISyncResponse, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { deletedIn, withoutDeleted } from "./deleted";
 import { roomStore } from "./roomStore";
 
 /** An unbroken stretch of a chat up to its newest message, oldest first. */
@@ -43,7 +44,7 @@ export function joined(old: Stretch | undefined, now: Stretch, kept = KEPT): Str
   const older = at > 0 ? old!.events.slice(0, at) : [];
   // Deleted since. The kept copy still has the text, and must not.
   const deleted = deletedIn(now.events);
-  const events = [...older.filter((e) => !deleted.has(e.event_id)), ...now.events];
+  const events = [...older.filter((e) => !deleted.has(e.event_id)), ...now.events].map((e) => withoutDeleted(e, deleted));
   if (events.length > kept) return { events: events.slice(-kept) };
   return { events, token: older.length || (at === 0 && now.token === undefined) ? old!.token : now.token };
 }
@@ -54,12 +55,10 @@ export function before(s: Stretch | undefined, id: string, limit: number, notBef
   return found.length ? found.reverse() : null;
 }
 
-const deletedIn = (events: IRoomEvent[]) => new Map(events.filter((e) => e.type === EventType.RoomRedaction).flatMap((e) => [e.redacts, (e.content as { redacts?: string }).redacts].map((id) => [id, e] as const)));
-/** Deleted messages keep their place, but nothing of what was in them. */
-function without(events: IRoomEvent[]): IRoomEvent[] {
+const without = (events: IRoomEvent[]): IRoomEvent[] => {
   const deleted = deletedIn(events);
-  return deleted.size ? events.map((e) => (deleted.has(e.event_id) ? { ...e, content: {}, unsigned: { redacted_because: deleted.get(e.event_id) } } as unknown as IRoomEvent : e)) : events;
-}
+  return events.map((e) => withoutDeleted(e, deleted));
+};
 /** What the server's news say about a chat: they follow what was there, unless it says that it left something out. */
 export interface Tail extends Stretch { /** Where the server goes on before `first`, also once the oldest are cut off here. */ from?: string | null; first: string }
 export function followed(old: Tail | undefined, now: { events?: IRoomEvent[]; limited?: boolean; prev_batch?: string | null }): Tail | undefined {

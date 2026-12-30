@@ -2,7 +2,7 @@
  * The threads of all chats in one list. What syncs in live comes from the SDK. Older ones come from the server's own list,
  * asked for once per chat, so opening the list doesn't load every thread's messages. The answer is kept on the device.
  */
-import { Direction, ReceiptType, RoomEvent, THREAD_RELATION_TYPE, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { Direction, ReceiptType, RoomEvent, THREAD_RELATION_TYPE, MatrixEvent, type EventTimelineSet, type IEvent, type MatrixClient, type Room } from "matrix-js-sdk";
 import { Thread, ThreadFilterType } from "matrix-js-sdk/lib/models/thread";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -52,12 +52,20 @@ async function fetchPage(roomId: string, from: string | null): Promise<void> {
   // Only the first page: the newest are what the list opens with.
   if (!from) void putThreads(client.getSafeUserId(), roomId, { next, threads: [...listed.values()].map((t) => ({ root: t.root.event, last: t.last?.event ?? null, count: t.count })) }).catch((e) => console.warn("Could not keep the threads", e));
 }
-/** Readable before anyone sees it, so rows don't change their text a moment later. */
-async function revive(client: MatrixClient, roomId: string, t: StoredThread): Promise<[string, Listed]> {
-  const toEvent = client.getEventMapper({ decrypt: false });
-  const [root, last] = [t.root, t.last].map((e) => (e ? toEvent({ ...e, room_id: roomId } as never) : null));
+/**
+ * Readable before anyone sees it, so rows don't change their text a moment later. What was kept must not go through the SDK's
+ * mapper: that adds it to the message that's here, and old news about a thread replaced newer ones.
+ */
+async function revive(client: MatrixClient, roomId: string, t: StoredThread, kept = false): Promise<[string, Listed]> {
+  const mapper = client.getEventMapper({ decrypt: false });
+  const here = (id: string) => client.getRoom(roomId)?.findEventById(id);
+  const toEvent = (e: object) => {
+    const raw = { ...e, room_id: roomId } as Partial<IEvent>;
+    return kept ? (here(raw.event_id!) ?? new MatrixEvent(raw)) : mapper(raw);
+  };
+  const [root, last] = [t.root, t.last].map((e) => (e ? toEvent(e) : null));
   await Promise.all([root, last].map((e) => e && client.decryptEventIfNeeded(e).catch(() => undefined)));
-  return [root!.getId()!, { root: root!, last: last!, count: t.count }];
+  return [root!.getId()!, { root: root!, last: last?.isRedacted() ? null : last!, count: t.count }];
 }
 
 /** Has the list ready before anyone looks: first from the device, then from the server for chats it was never asked about. */
@@ -68,11 +76,30 @@ export function watchThreads(client: MatrixClient): () => void {
     if (room && ev.isRedaction()) forgetDeleted(client, room.roomId, ev.getAssociatedId() ?? (ev.getContent().redacts as string | undefined));
   };
   client.on(RoomEvent.Timeline, onTimeline);
+  // What was deleted during a gap doesn't show in the news. So lists of chats that had one are asked for again, one by one.
+  const outdated = new Set<string>();
+  let asking = false;
+  const onReset = (room: Room | undefined, set: EventTimelineSet) => {
+    if (!room || set !== room.getUnfilteredTimelineSet()) return;
+    outdated.add(room.roomId);
+    if (asking) return;
+    asking = true;
+    void (async () => {
+      await new Promise((r) => setTimeout(r, 2500)); // The chat list and the open chat come first.
+      const kept = new Map(await getThreads(client.getSafeUserId()).catch(() => []));
+      for (const id of outdated) {
+        if (stopped) return;
+        outdated.delete(id);
+        if (kept.get(id)?.threads.length || useListed.getState().rooms.get(id)?.listed.size) await fetchPage(id, null).catch(() => undefined);
+      }
+    })().finally(() => (asking = false));
+  };
+  client.on(RoomEvent.TimelineReset, onReset);
   void (async () => {
     const stored = await getThreads(client.getSafeUserId()).catch(() => []);
     const rooms = new Map<string, RoomThreads>();
     await Promise.all(stored.map(async ([roomId, r]) => {
-      if (client.getRoom(roomId)) rooms.set(roomId, { listed: new Map(await Promise.all(r.threads.map((t) => revive(client, roomId, t)))), next: r.next, at: 0 });
+      if (client.getRoom(roomId)) rooms.set(roomId, { listed: new Map(await Promise.all(r.threads.map((t) => revive(client, roomId, t, true)))), next: r.next, at: 0 });
     }));
     if (stopped) return;
     // What the server has said meanwhile is newer.
@@ -88,6 +115,7 @@ export function watchThreads(client: MatrixClient): () => void {
   return () => {
     stopped = true;
     client.off(RoomEvent.Timeline, onTimeline);
+    client.off(RoomEvent.TimelineReset, onReset);
   };
 }
 

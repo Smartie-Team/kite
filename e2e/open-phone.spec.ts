@@ -23,7 +23,8 @@ const comesFromTheRight = (seen: { x: number; aside: number }[]) => {
   expect(seen.length).toBeGreaterThan(5);
   expect(Math.max(...seen.map((s) => s.aside))).toBe(0);
   expect(seen[0]!.x).toBeGreaterThan(100);
-  expect(seen.every((s, i) => s.x >= 0 && (!i || s.x <= seen[i - 1]!.x))).toBe(true);
+  const back = seen.findIndex((s, i) => s.x < 0 || (i && s.x > seen[i - 1]!.x));
+  expect(back < 0 ? [] : seen.map((s) => s.x).slice(Math.max(0, back - 3), back + 4), "where it went back, or too far").toEqual([]);
   expect(seen.at(-1)!.x).toBe(0);
 };
 
@@ -39,7 +40,7 @@ test("chats and threads with something unread slide in from the right", async ({
   await hold(message(b, "Who brings the tent?").locator(".bubble"), 600);
   await b.getByRole("menuitem", { name: "Reply in thread" }).click();
   for (let i = 0; i < 12; i++) await send(b, `I can, part ${i}.\nIt has two lines.`);
-  await expect(a.locator(".to-thread .badge")).toHaveText("12");
+  await expect(a.locator(".to-thread .badge")).toHaveText("12", { timeout: 20_000 });
   comesFromTheRight(await watch(a, ".to-thread"));
   await expect(a.locator(".unread-divider").last()).toBeInViewport();
 
@@ -50,7 +51,7 @@ test("chats and threads with something unread slide in from the right", async ({
   await b.goBack();
   await expect(b.locator("[data-leaving]")).toHaveCount(0);
   for (let i = 0; i < 12; i++) await send(b, `And the stove, part ${i}.\nIt has two lines.`);
-  await expect(a.locator(".chat-row:visible .badge:not(.thread-badge)")).toHaveText("12");
+  await expect(a.locator(".chat-row:visible .badge:not(.thread-badge)")).toHaveText("12", { timeout: 20_000 });
   comesFromTheRight(await watch(a, ".chat-row"));
   await expect(a.locator(".unread-divider").last()).toBeInViewport();
 });

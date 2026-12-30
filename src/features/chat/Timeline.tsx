@@ -3,7 +3,7 @@ import { isAway } from "@/ui/away";
 import { fitEdges, floorOf } from "./edges";
 import { landsAtStart } from "./endScroll";
 import { arrive, tailOf, type Tail } from "./flight";
-import { Direction, EventType, Method, ReceiptType, type IContextResponse, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { Direction, EventType, KnownMembership, Method, ReceiptType, type IContextResponse, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { caughtUp, getClient, onceUpToDate } from "@/matrix/client";
 import { isMessageLike, memberName } from "@/matrix/events";
@@ -76,10 +76,10 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
 
   const lastId = api.events.at(-1)?.getId() ?? null;
   const pendingJump = useRef<{ id: string; flash: boolean } | null>(focusEventId ? { id: focusEventId, flash: !useUi.getState().focusQuiet } : null);
-  const scrollToId = (id: string, flash: boolean, smooth: boolean): boolean => {
+  const scrollToId = (id: string, flash: boolean, smooth: boolean, middle = flash): boolean => {
     const el = inner.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"], [data-ids~="${CSS.escape(id)}"]`);
     if (!el) return false;
-    el.scrollIntoView({ block: flash ? "center" : "start", behavior: smooth && !getSettings().reduceMotion ? "smooth" : "instant" });
+    el.scrollIntoView({ block: middle ? "center" : "start", behavior: smooth && !getSettings().reduceMotion ? "smooth" : "instant" });
     if (flash) {
       setHighlight(id);
       setTimeout(() => setHighlight((h) => (h === id ? null : h)), 1600);
@@ -94,8 +94,18 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   };
   /** Where the down button leads back to after following a reply, as in Telegram. */
   const cameFrom = useRef<string[]>([]);
+  const goingDown = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** What's passed on the way to a message isn't seen. */
+  const landsBy = useRef(0);
+  /** Counts what someone asked to see, so that a slower answer to an earlier wish doesn't move the chat any more. */
+  const wish = useRef(0);
   const jump = useEvent((id: string) => {
+    wish.current++;
     held.current = null;
+    // Still on the way to the newest message, it would be pulled back there.
+    clearTimeout(goingDown.current);
+    goingDown.current = undefined;
+    landsBy.current = performance.now() + 1000;
     if (landAt(id, true, true)) return;
     pendingJump.current = { id, flash: true };
     api.focus(id).catch(() => {
@@ -108,8 +118,8 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     if (here && here !== id) cameFrom.current.push(here);
     jump(id);
   });
-  const goingDown = useRef<ReturnType<typeof setTimeout>>(undefined);
   const toBottom = useEvent(() => {
+    const asked = ++wish.current;
     held.current = null;
     guessed.current = false;
     cameFrom.current = [];
@@ -127,7 +137,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       }, near ? 300 : 700);
     } else {
       pendingJump.current = null;
-      void api.focus(null).then(() => scroller.current?.scrollTo({ top: 0 }));
+      void api.focus(null).then(() => asked === wish.current && scroller.current?.scrollTo({ top: 0 }));
     }
   });
   /** The down button: back to where a reply was followed from, else to the newest message, whose start comes first if it's tall. */
@@ -171,7 +181,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   /** The line is at the top of what's here, because the thread hasn't loaded back to where reading stopped. */
   const guessed = useRef(false);
   /** The place to come back to. More messages may still arrive around it, so it's held until the chat has filled up. */
-  const held = useRef<{ /** Without one it's the line above the unread messages. */ id?: string; until: number } | null>(null);
+  const held = useRef<{ /** Without one it's the line above the unread messages. */ id?: string; middle?: boolean; until: number } | null>(null);
   /**
    * Opened from what this device had saved, before the server said what's new. Another device may have read further, and then
    * the line belongs there, unless someone has started to scroll.
@@ -205,7 +215,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   const unreadFrom = useRef("");
   const newest = useRef("");
   const toLine = useRef(false);
-  const bottom = useRef<{ key: string | null; height: number; fromBottom: number }>({ key: null, height: 0, fromBottom: 0 });
+  const bottom = useRef<{ key: string | null; height: number; fromBottom: number; live: boolean }>({ key: null, height: 0, fromBottom: 0, live: false });
   useLayoutEffect(() => {
     if (peek || !readTo || !opened.current || guessed.current || pendingJump.current) return;
     const events = api.events;
@@ -250,7 +260,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     toLine.current = false;
   }, [unseen, days]);
   useLayoutEffect(() => {
-    if (held.current && performance.now() < held.current.until) held.current.id ? scrollToId(held.current.id, false, false) : toDivider();
+    if (held.current && performance.now() < held.current.until) held.current.id ? scrollToId(held.current.id, false, false, held.current.middle) : toDivider();
     if (api.loading || !days.length) return;
     if (pendingJump.current) {
       const { id: wanted, flash } = pendingJump.current;
@@ -258,7 +268,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       if (id) {
         pendingJump.current = null;
         opened.current = true;
-        if (!flash) held.current = { id, until: performance.now() + 2500 };
+        held.current = { id, middle: flash, until: performance.now() + 2500 };
       }
       return;
     }
@@ -297,13 +307,15 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     // and the message's own growth does: one line while it's being decrypted can turn into sixty.
     const below = (el: HTMLElement) => i.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
     const prev = bottom.current;
-    if (prev.key && prev.fromBottom > 60 && !goingDown.current) {
+    // At the end of what's loaded, but not of the chat, someone isn't following it. A chat that opened at a message, with
+    // nothing after it yet, went along to the newest one.
+    if (prev.key && (prev.fromBottom > 60 || !prev.live) && !goingDown.current) {
       const el = i.querySelector<HTMLElement>(`[data-id="${CSS.escape(prev.key)}"]`);
       const added = el ? below(el) - prev.height : 0;
       if (added > 0) s.scrollTop -= added;
     }
     const last = [...i.querySelectorAll<HTMLElement>("[data-id]")].at(-1);
-    bottom.current = { key: last?.dataset.id ?? null, height: last ? below(last) : 0, fromBottom: -s.scrollTop };
+    bottom.current = { key: last?.dataset.id ?? null, height: last ? below(last) : 0, fromBottom: -s.scrollTop, live: api.live };
   });
   useLayoutEffect(keepPlace, [lastId, days]);
   // Link previews and the like come later. The browser reports them before it paints, so nothing is seen to move.
@@ -345,6 +357,12 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const s = scroller.current;
     // Behind the passcode or another screen nobody sees it.
     if (peek || !s || !isAppFocused() || api.loading || guessed.current || isAway(s)) return;
+    const wait = landsBy.current - performance.now();
+    if (wait > 0) {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(markSeen, wait);
+      return;
+    }
     const limit = floorOf(s);
     if (inner.current) mentions.look(inner.current, s.getBoundingClientRect().top + (parseFloat(s.style.paddingTop) || 0), limit);
     const rows = [...(inner.current?.querySelectorAll<HTMLElement>("[data-id]") ?? [])];
@@ -492,8 +510,14 @@ function readPlace(room: Room, me: string): ReadPlace | null {
   if (!events.slice(i + 1).some((e) => e.getSender() !== me && isMessageLike(e))) return null;
   if (i >= 0) return { id: events[i]!.getId()! };
   const receipt = ownReceipt(room, me, true);
-  if (!receipt) return null;
   const marker = room.getAccountData(EventType.FullyRead)?.getContent().event_id as string | undefined;
+  if (!receipt) {
+    // Nothing was read here yet, so everything since joining is new. A new name is a membership event too, but not that one.
+    const own = room.getMember(me)?.events.member;
+    const joined = own?.getPrevContent().membership === KnownMembership.Join ? undefined : own?.getId();
+    const from = marker ?? joined;
+    return from ? { far: [() => inChatUpTo(room.roomId, from)] } : null;
+  }
   return { far: [
     () => inChatUpTo(room.roomId, receipt.eventId),
     async () => (marker && marker !== receipt.eventId ? inChatUpTo(room.roomId, marker) : null),

@@ -355,7 +355,12 @@ function Screen({ children, onBack, active, leaving, rose }: { children: ReactNo
       el.removeEventListener("touchcancel", onCancel);
     };
   }, [active]);
-  return <div ref={ref} className="screen" {...away(!active)} data-leaving={leaving || undefined} data-rose={rose || undefined}>{children}{leaving && <i className="swipe-shield" />}</div>;
+  // In the frame in which its animation ends, WebKit put the screen back to where it had come from. So the animation keeps it in
+  // its place, and is taken away only after that.
+  const arrived = (e: React.AnimationEvent) => {
+    if (e.target === ref.current && !leaving) ref.current!.dataset.here = "";
+  };
+  return <div ref={ref} className="screen" onAnimationEnd={arrived} {...away(!active)} data-leaving={leaving || undefined} data-rose={rose || undefined}>{children}{leaving && <i className="swipe-shield" />}</div>;
 }
 
 /** What each side pane may take. The CSS leaves the chat in the middle its share, whatever is asked for here. */

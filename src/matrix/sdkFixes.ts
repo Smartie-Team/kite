@@ -137,6 +137,11 @@ interface ThreadInside {
   replayEvents: MatrixEvent[] | null;
   resetLiveTimeline(this: ThreadInside): Promise<void>;
   updateThreadMetadata(): Promise<void>;
+  rootEvent?: MatrixEvent;
+  lastEvent?: MatrixEvent;
+  readonly room: Room;
+  fetchRootEvent(this: ThreadInside): Promise<void>;
+  processEvent(event?: MatrixEvent): Promise<void>;
   shouldSendLocalEchoReceipt(this: Thread, sender: string, event: MatrixEvent): boolean;
 }
 const inThread = Thread.prototype as unknown as ThreadInside;
@@ -179,6 +184,26 @@ inThread.updateThreadMetadata = async function () {
   await updateThreadMetadata.call(this);
   // With the whole thread here there's no need to guess.
   if (this.initialEventsFetched && !this.liveTimeline.getPaginationToken(Direction.Backward) && !this.liveTimeline.getNeighbouringTimeline(Direction.Backward)) this.replyCount = new Set(alive(this).map((e) => e.getId())).size || this.replyCount;
+};
+/**
+ * The SDK adds what the server says about a message to what was known. When a thread's last reply had been deleted the server
+ * said nothing about a thread any more, so what was known stayed, with the deleted reply as the newest one.
+ */
+inThread.fetchRootEvent = async function () {
+  type Relations = { "m.thread"?: { latest_event?: { event_id?: string } } };
+  const { client, roomId } = this.room;
+  // Without an answer what's known stays.
+  const raw = await client.fetchRoomEvent(roomId, this.id).catch((e: unknown) => void console.warn("Could not ask for the first message of a thread", e));
+  if (raw) {
+    this.rootEvent = client.getEventMapper()(raw);
+    const { "m.thread": old, ...rest } = (this.rootEvent.getUnsigned()["m.relations"] ?? {}) as Relations;
+    if (old && !(raw.unsigned?.["m.relations"] as Relations | undefined)?.["m.thread"]) {
+      this.rootEvent.setUnsigned({ ...this.rootEvent.getUnsigned(), "m.relations": rest as never });
+      if (this.lastEvent?.getId() === old.latest_event?.event_id) this.lastEvent = undefined;
+      this.replyCount = 0;
+    }
+  }
+  await this.processEvent(this.rootEvent);
 };
 const { shouldSendLocalEchoReceipt } = inThread;
 inThread.shouldSendLocalEchoReceipt = function (sender, event) {

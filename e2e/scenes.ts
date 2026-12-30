@@ -2,6 +2,20 @@ import { expect, type Page } from "@playwright/test";
 import { expectTruth, mayLoseConnection, type Room, type Said, type World } from "./world";
 
 interface Start { page: Page; world: World; room: Room }
+/** The databases on the device that have this text in them. */
+const keptIn = (page: Page, text: string) => page.evaluate(async (text) => {
+  const found: string[] = [];
+  for (const { name } of await indexedDB.databases()) {
+    const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(name!); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    for (const store of db.objectStoreNames) {
+      const all = await new Promise<unknown[]>((ok, no) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      if (JSON.stringify(all)?.includes(text)) found.push(`${name!.replace(/@.*/, "")}/${store}`);
+    }
+    db.close();
+  }
+  return found;
+}, text);
+
 /** What random sessions have found, each in as few steps as it takes. Servers differ in what they count, so each runs on both. */
 export const SCENES: Record<string, (s: Start) => Promise<void>> = {
   "the first reply in a new thread shows in the list, also when it came while the connection was gone": async ({ page, world, room }) => {
@@ -269,18 +283,7 @@ export const SCENES: Record<string, (s: Start) => Promise<void>> = {
     await world.say(room, ann, "I do", { thread: root });
     const id = await world.say(room, bob, "My secret bakery", { thread: root });
     await expectTruth(page, world, "before");
-    const kept = () => page.evaluate(async (text) => {
-      const found: string[] = [];
-      for (const { name } of await indexedDB.databases()) {
-        const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(name!); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-        for (const store of db.objectStoreNames) {
-          const all = await new Promise<unknown[]>((ok, no) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-          if (JSON.stringify(all)?.includes(text)) found.push(`${name!.replace(/@.*/, "")}/${store}`);
-        }
-        db.close();
-      }
-      return found;
-    }, "My secret bakery");
+    const kept = () => keptIn(page, "My secret bakery");
     await expect.poll(kept, { timeout: 30_000 }).not.toEqual([]);
     await page.waitForTimeout(12_000);
     await world.remove(room, (await world.said(room)).find((m) => m.id === id)!);
@@ -312,6 +315,32 @@ export const SCENES: Record<string, (s: Start) => Promise<void>> = {
     expect(seen, "whether the row had the deleted text, and since when").toEqual(["false 0"]);
     await expectTruth(page, world, "after a restart");
   },
+  ...Object.fromEntries([0, 14].map((between) => [`what the device kept doesn't bring back a reply that was deleted meanwhile${between ? ", further up" : ""}`, async ({ page, world, room }: Start) => {
+    const [ann, bob] = world.others as [World["me"], World["me"]];
+    const root = await world.say(room, ann, "Who brings bread?");
+    const id = await world.say(room, bob, "Yes, I do", { thread: root });
+    await expectTruth(page, world, "before");
+    // The list of threads is asked for after a start, and the messages are written down every ten seconds.
+    await page.reload();
+    await expect.poll(() => keptIn(page, "Yes, I do"), { timeout: 40_000 }).toEqual(expect.arrayContaining(["kite-history/rooms", "kite-threads/rooms"]));
+    const here = page.url();
+    await page.goto("about:blank");
+    await world.remove(room, (await world.said(room)).find((m) => m.id === id)!);
+    for (let i = 1; i <= between; i++) await world.react(room, ann, { id: root } as Said, `${i}`);
+    await page.goto(here);
+    const row = page.locator(`.chat-row[data-id="${room.id}"]`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    // The news come first, and then what was kept is read.
+    await page.waitForTimeout(700);
+    const shown: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      if ((await row.innerText()).includes("Yes, I do")) shown.push(i);
+      await page.waitForTimeout(100);
+    }
+    expect(shown, "when the row had the deleted reply").toEqual([]);
+    await expectTruth(page, world, "after");
+    await expect.poll(() => keptIn(page, "Yes, I do"), { timeout: 20_000 }).toEqual([]);
+  }])),
   "what came after joining stays unread, whatever someone does on another device": async ({ page, world, room }) => {
     const [ann, bob] = world.others as [World["me"], World["me"]];
     await world.say(room, ann, "Who brings bread?");

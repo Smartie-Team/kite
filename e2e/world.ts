@@ -73,10 +73,10 @@ export class World {
 
   /* ---------- what people do ---------- */
 
-  async say(room: Room, by: Person, body: string, { thread = null as string | null, mention = false } = {}): Promise<string> {
+  async say(room: Room, by: Person, body: string, { thread = null as string | null, mention = false, replyTo = "" } = {}): Promise<string> {
     const content = {
       msgtype: "m.text", body, "m.mentions": mention ? { user_ids: [this.me.id] } : {},
-      ...(thread ? { "m.relates_to": { rel_type: "m.thread", event_id: thread } } : {}),
+      ...(thread ? { "m.relates_to": { rel_type: "m.thread", event_id: thread } } : replyTo ? { "m.relates_to": { "m.in_reply_to": { event_id: replyTo } } } : {}),
     };
     const { event_id } = await this.call("PUT", `/rooms/${enc(room.id)}/send/m.room.message/w${Date.now()}${this.n++}`, by, content);
     if (thread) this.threads.set(event_id, thread);
