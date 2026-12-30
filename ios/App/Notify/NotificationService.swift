@@ -37,12 +37,15 @@ final class NotificationService: UNNotificationServiceExtension {
     private static func fill(_ content: UNMutableNotificationContent) async -> UNNotificationContent {
         guard let roomId = content.userInfo["room_id"] as? String else { return content }
         content.threadIdentifier = roomId
+        // The gateway only knows English.
+        if content.body == "New message" { content.body = String(localized: "New message") }
         let account = content.userInfo["kite_account"] as? String
         // The only unread message is this one, so whatever still shows was read on another device while Kite couldn't run.
         // The server counts for one account. Notifications of others stay.
         if content.userInfo["event_id"] != nil, content.userInfo["unread_count"] as? Int == 1 {
             let center = UNUserNotificationCenter.current()
             let old = await center.deliveredNotifications().filter {
+                if $0.request.content.threadIdentifier.hasSuffix("#reminder") { return false }
                 let its = $0.request.content.userInfo["kite_account"] as? String
                 return account == nil || its == nil || its == account
             }
@@ -68,7 +71,7 @@ final class NotificationService: UNNotificationServiceExtension {
         let group = chat?.direct != true
         let name = !kite.preview ? "" : group ? await kite.name(of: sender, in: roomId) : chat!.name
         if kite.preview, chat == nil { content.title = name }
-        if kite.preview, group, chat != nil { content.body = "\(name): New message" }
+        if kite.preview, group, chat != nil { content.body = "\(name): \(String(localized: "New message"))" }
 
         // Everyone in this chat encrypts. Plain words can only come from the server itself.
         if chat?.encrypted == true, type != "m.room.encrypted" { return content }
@@ -84,7 +87,7 @@ final class NotificationService: UNNotificationServiceExtension {
         // A call rings with previews off as well, but doesn't say who it is.
         if let call = IncomingCall.of(type: type, content: inner, event: eventId, room: roomId, sender: sender, me: kite.user,
                                       sent: (event["origin_server_ts"] as? NSNumber)?.doubleValue ?? 0, now: Date().timeIntervalSince1970 * 1000) {
-            let words = call.video ? "Incoming video call" : "Incoming call"
+            let words = call.video ? String(localized: "Incoming video call") : String(localized: "Incoming call")
             content.body = kite.preview && group && chat != nil ? "\(name): \(words)" : words
             return await ringing(content, call, room: roomId, donate: kite.preview)
         }

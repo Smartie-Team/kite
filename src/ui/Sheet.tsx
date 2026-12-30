@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { useEvent, useModalFocus } from "./hooks";
 import { IconButton } from "./kit";
@@ -38,7 +39,7 @@ export function SheetPage({ title, onBack, action, top, foot, children }: { titl
   return (
     <div className="sheet-page">
       <header className="sheet-head">
-        <IconButton icon={onBack ? "back" : "close"} label={onBack ? "Back" : "Close"} size={onBack ? 26 : 22} onClick={onBack ?? close} />
+        <IconButton icon={onBack ? "back" : "close"} label={onBack ? tr`Back` : tr`Close`} size={onBack ? 26 : 22} onClick={onBack ?? close} />
         <h2 id="sheet-title">{title}</h2>
         <div className="sheet-action">{action}</div>
       </header>

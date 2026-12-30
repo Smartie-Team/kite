@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { getClient } from "@/matrix/client";
 import { summarize } from "@/matrix/events";
@@ -140,7 +141,7 @@ export function NextUnread({ scroller, here, atEnd, seen }: Props) {
         {chat ? <Avatar id={chat.peerId ?? chat.roomId} name={chat.name} mxc={chat.avatarMxc} size={36} /> : <i><Icon name="check" size={20} stroke={2.6} /></i>}
       </span>
       <span className="next-text">
-        {chat ? <><b dir="auto">{title}</b><small>{full ? "Let go to open" : thread ? chat.name : "Next unread chat"}</small></> : <b>You've read everything</b>}
+        {chat ? <><b dir="auto">{title}</b><small>{full ? tr`Let go to open` : thread ? chat.name : tr`Next unread chat`}</small></> : <b>{tr`You've read everything`}</b>}
       </span>
       {!!count && <span className="badge">{compactCount(count)}</span>}
     </div>

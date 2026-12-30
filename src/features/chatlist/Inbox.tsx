@@ -1,8 +1,10 @@
+import { tr } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useClient } from "@/matrix/client";
 import { summarize } from "@/matrix/events";
 import { inboxGroups, rank, recentGroups, settle, type InboxGroup, type RecentGroup } from "@/matrix/inbox";
 import { markRead, setMuted, useChats, type Chat } from "@/matrix/rooms";
+import { dueReminders, useReminders } from "@/matrix/reminders";
 import { loadMoreThreads, markThreadRead, type ThreadItem } from "@/matrix/threads";
 import { isTouch } from "@/platform";
 import { getSettings, setSettings, useSettings } from "@/settings";
@@ -12,6 +14,7 @@ import { Avatar, Empty, MentionBadge, Spinner } from "@/ui/kit";
 import { attempt, openMenu, useUi } from "@/ui/store";
 import { listTime } from "@/ui/time";
 import { ChatRow, isUnread } from "./ChatList";
+import { Reminders } from "./Reminders";
 import { ReadBadge, ThreadRow } from "./Threads";
 
 const readChat = (roomId: string) => markRead(roomId, !getSettings().sendReadReceipts);
@@ -62,9 +65,11 @@ export function Inbox({ threads, loading }: { threads: ThreadItem[]; loading: bo
   }, [chats, threads, shown, looking]);
 
   const keys = useRowKeys(list, groups, (row, folded) => row.dataset.fold && (fold(row.dataset.fold, folded), true));
-  if (!groups.length) return loading ? <div className="center"><Spinner size={22} /></div> : <Empty icon="ok" title="You've read everything">Unread chats and threads show here together, until you've read them.</Empty>;
+  const due = useReminders((s) => dueReminders(s).length);
+  if (!groups.length && !due) return <>{loading ? <div className="center"><Spinner size={22} /></div> : <Empty icon="ok" title={tr`You've read everything`}>{tr`Unread chats and threads show here together, until you've read them.`}</Empty>}<Reminders /></>;
   return (
     <div ref={list} className="inbox" {...keys}>
+      <Reminders />
       {groups.map((g) => (g.threads.length || g.elsewhere ? <Group key={g.chat.roomId} g={g} /> : <ChatRow key={g.chat.roomId} chat={g.chat} />))}
     </div>
   );
@@ -74,9 +79,9 @@ export function Inbox({ threads, loading }: { threads: ThreadItem[]; loading: bo
 function GroupHead({ chat: c, count = 0, folded, onFold, onRead, children }: { chat: Chat; count?: number; folded: boolean; onFold?: () => void; onRead: () => Promise<unknown>; children?: ReactNode }) {
   const openChat = () => useUi.getState().openRoom(c.roomId);
   const menu = useContextTrigger((at) => openMenu([
-    { label: "Open chat", icon: "chat", onSelect: openChat },
-    ...(count || (onFold && c.markedUnread) ? [{ label: "Mark all as read", icon: "checks" as const, onSelect: () => attempt(onRead) }] : []),
-    { label: c.muted ? "Unmute" : "Mute", icon: c.muted ? "bell" : "mute", onSelect: () => attempt(() => setMuted(c.roomId, !c.muted)) },
+    { label: tr`Open chat`, icon: "chat", onSelect: openChat },
+    ...(count || (onFold && c.markedUnread) ? [{ label: tr`Mark all as read`, icon: "checks" as const, onSelect: () => attempt(onRead) }] : []),
+    { label: c.muted ? tr`Unmute` : tr`Mute`, icon: c.muted ? "bell" : "mute", onSelect: () => attempt(() => setMuted(c.roomId, !c.muted)) },
   ], at));
   return (
     <button type="button" className="inbox-head" data-fold={onFold && c.roomId} aria-expanded={!folded} onClick={onFold ?? openChat} {...menu}>
@@ -110,7 +115,7 @@ export function Recent({ threads, query, older }: { threads: ThreadItem[]; query
     return [groups.filter((g) => g.threads.length), groups.filter((g) => !g.threads.length)];
   }, [chats, threads, query]);
   const keys = useRowKeys(list, open, (row, folded) => row.dataset.fold && (fold(row.dataset.fold, folded), true));
-  if (query.trim() && !open.length) return <Empty icon="search" title="No such thread" />;
+  if (query.trim() && !open.length) return <Empty icon="search" title={tr`No such thread`} />;
   const more = (label: string, onClick: () => void) => <button type="button" className="thread-row more" onClick={onClick}>{label}</button>;
   const section = ({ chat: c, threads: some, hidden }: RecentGroup, everything: boolean) => {
     const folded = !query && foldedInbox.includes(c.roomId);
@@ -123,12 +128,12 @@ export function Recent({ threads, query, older }: { threads: ThreadItem[]; query
         {!folded && <div className="inbox-rows">
           {some.map((t) => <ThreadRow key={t.id} t={t} place="recent" />)}
           {wide && hidden.map((t) => <ThreadRow key={t.id} t={t} place="recent" />)}
-          {!query && (wide ? older.has(c.roomId) : hidden.length > 0 || older.has(c.roomId)) && more("Show more", () => {
+          {!query && (wide ? older.has(c.roomId) : hidden.length > 0 || older.has(c.roomId)) && more(tr`Show more`, () => {
             // What's here already comes first. Another press asks the server for older ones.
             if (wide || !hidden.length) attempt(() => loadMoreThreads(c.roomId));
             showAll(c.roomId, true);
           })}
-          {!query && wide && !everything && hidden.length > 0 && more("Show less", () => showAll(c.roomId, false))}
+          {!query && wide && !everything && hidden.length > 0 && more(tr`Show less`, () => showAll(c.roomId, false))}
         </div>}
       </section>
     );
@@ -137,7 +142,7 @@ export function Recent({ threads, query, older }: { threads: ThreadItem[]; query
     <div ref={list} className="inbox recent" {...keys}>
       {open.map((g) => section(g, false))}
       {finished && closed.map((g) => section(g, true))}
-      {closed.length > 0 && <div className="inbox-group">{more(finished ? "Show fewer chats" : "Show more chats", () => setFinished(!finished))}</div>}
+      {closed.length > 0 && <div className="inbox-group">{more(finished ? tr`Show fewer chats` : tr`Show more chats`, () => setFinished(!finished))}</div>}
     </div>
   );
 }
@@ -157,15 +162,15 @@ function Group({ g }: { g: InboxGroup }) {
           {g.main && (
             <button type="button" className="thread-row" data-active={active || undefined} onClick={openChat}>
               <span className="thread-main">
-                <span className="thread-top"><b><Icon name="chat" size={15} /> In the chat</b><time>{listTime(c.ts)}</time></span>
-                <span className="thread-last"><span dir="auto">{c.previewInThread ? "New messages" : `${c.previewSender ? `${c.previewSender}: ` : ""}${c.preview}`}</span>{c.mentionedHere && <MentionBadge />}<ReadBadge count={c.unread} dot={c.markedUnread} muted={c.muted} onRead={() => readChat(c.roomId)} /></span>
+                <span className="thread-top"><b><Icon name="chat" size={15} /> {tr`In the chat`}</b><time>{listTime(c.ts)}</time></span>
+                <span className="thread-last"><span dir="auto">{c.previewInThread ? tr`New messages` : `${c.previewSender ? `${c.previewSender}: ` : ""}${c.preview}`}</span>{c.mentionedHere && <MentionBadge />}<ReadBadge count={c.unread} dot={c.markedUnread} muted={c.muted} onRead={() => readChat(c.roomId)} /></span>
               </span>
             </button>
           )}
           {g.threads.map((t) => <ThreadRow key={t.id} t={t} place="inbox" />)}
           {g.elsewhere > 0 && (
             <button type="button" className="thread-row" onClick={() => useUi.getState().pushInfo({ type: "threads", roomId: c.roomId })}>
-              <span className="thread-main"><span className="thread-last"><span>In older threads</span>{c.mentioned && !c.mentionedHere && !g.threads.some((t) => t.mentioned) && <MentionBadge />}<ReadBadge count={g.elsewhere} muted={c.muted} /></span></span>
+              <span className="thread-main"><span className="thread-last"><span>{tr`In older threads`}</span>{c.mentioned && !c.mentionedHere && !g.threads.some((t) => t.mentioned) && <MentionBadge />}<ReadBadge count={g.elsewhere} muted={c.muted} /></span></span>
             </button>
           )}
         </div>

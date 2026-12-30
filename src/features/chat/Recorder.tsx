@@ -1,4 +1,5 @@
 /** Voice and round video messages. */
+import { tr } from "@/i18n";
 import { takeSound } from "@/audioSession";
 import { useCall } from "@/matrix/calls";
 import { useGroupCall } from "@/matrix/groupCall";
@@ -114,7 +115,7 @@ export function RecorderBar({ mode, held: startHeld = false, title, forText = fa
         }
       } catch (e) {
         if (!live) return;
-        onError((e as Error).name === "NotAllowedError" ? `Allow ${mode === "voice" ? "microphone" : "camera"} access to record` : "Couldn't start recording");
+        onError((e as Error).name === "NotAllowedError" ? mode === "voice" ? tr`Allow microphone access to record` : tr`Allow camera access to record` : tr`Couldn't start recording`);
         onCancel();
       }
     })();
@@ -169,7 +170,7 @@ export function RecorderBar({ mode, held: startHeld = false, title, forText = fa
     if (how === "cancel") return cleanup(), onCancel();
     const blob = await stop();
     if (time.current < MIN_MS || !blob.size) {
-      toast(`Hold longer to record a ${mode === "voice" ? "voice" : "video"} message`);
+      toast(mode === "voice" ? tr`Hold longer to record a voice message` : tr`Hold longer to record a video message`);
       return onCancel();
     }
     const { type } = blob;
@@ -202,7 +203,7 @@ export function RecorderBar({ mode, held: startHeld = false, title, forText = fa
     if (mode === "voice" && !forText && spoken.on && !spoken.ready && sends === "text" && rec.current && time.current >= MIN_MS) {
       if (rec.current.recorder.state === "recording") togglePause();
       setHeld(false);
-      return toast("Kite can't turn speech into text yet. Download a language, or choose Voice to send the recording.");
+      return toast(tr`Kite can't turn speech into text yet. Download a language, or choose Voice to send the recording.`);
     }
     if (mode !== "voice" || forText || !spoken.on || !spoken.ready || sends === "voice" || !rec.current || time.current < MIN_MS) return finish("send");
     busy.current = true;
@@ -220,7 +221,7 @@ export function RecorderBar({ mode, held: startHeld = false, title, forText = fa
     noWords();
   };
   const noWords = () => {
-    toast("No words recognised. Choose Voice to send the recording.");
+    toast(tr`No words recognised. Choose Voice to send the recording.`);
     // It's over already, so it waits next to the text field.
     if (file.current) return void finish("edit");
     busy.current = false;
@@ -250,15 +251,15 @@ export function RecorderBar({ mode, held: startHeld = false, title, forText = fa
     <>
       {mode === "round" && <div className="round-preview"><video ref={preview} muted playsInline /><svg viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="48.5" pathLength={1} strokeDasharray={`${elapsed / MAX_ROUND_MS} 1`} /></svg></div>}
       {mode === "voice" && !forText && ready && (!held || (sends !== "voice" && spoken.ready)) && <LiveCard live={spoken} held={held} busy={sending} onEdit={() => void editWords()} />}
-      <div className="recorder" ref={bar} onMouseDown={(e) => e.preventDefault()} data-held={held || undefined} role="group" aria-label={mode === "voice" ? "Recording voice message" : "Recording video message"}>
-        {held && <span className="rec-slide"><Icon name="back" size={16} />Slide to cancel</span>}
+      <div className="recorder" ref={bar} onMouseDown={(e) => e.preventDefault()} data-held={held || undefined} role="group" aria-label={mode === "voice" ? tr`Recording voice message` : tr`Recording video message`}>
+        {held && <span className="rec-slide"><Icon name="back" size={16} />{tr`Slide to cancel`}</span>}
         {held && <span className="rec-lock" aria-hidden><Icon name="lock" size={18} /><Icon name="up" size={16} /></span>}
-        <button type="button" className="icon-btn danger" aria-label="Discard recording" onClick={() => void finish("cancel")}><Icon name="trash" /></button>
+        <button type="button" className="icon-btn danger" aria-label={tr`Discard recording`} onClick={() => void finish("cancel")}><Icon name="trash" /></button>
         <span className="rec-dot" data-paused={paused || undefined} />
         <span className="rec-time">{duration(elapsed)}</span>
         <div className="rec-meter" ref={meter} aria-hidden>{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ "--i": Math.abs(Math.sin(i * 1.7)) } as React.CSSProperties} />)}</div>
-        <button type="button" className="icon-btn" aria-label={paused ? "Resume" : "Pause"} onClick={togglePause}><Icon name={paused ? "mic" : "pause"} /></button>
-        <button type="button" className="send-btn" aria-label={forText ? "Add recording" : "Send recording"} disabled={!ready || sending} onClick={() => void send()}>{sending ? <Spinner size={20} /> : <Icon name={held ? (mode === "voice" ? "mic" : "camera") : forText ? "check" : "send"} />}</button>
+        <button type="button" className="icon-btn" aria-label={paused ? tr`Resume` : tr`Pause`} onClick={togglePause}><Icon name={paused ? "mic" : "pause"} /></button>
+        <button type="button" className="send-btn" aria-label={forText ? tr`Add recording` : tr`Send recording`} disabled={!ready || sending} onClick={() => void send()}>{sending ? <Spinner size={20} /> : <Icon name={held ? (mode === "voice" ? "mic" : "camera") : forText ? "check" : "send"} />}</button>
       </div>
     </>
   );

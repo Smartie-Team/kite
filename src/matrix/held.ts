@@ -7,8 +7,9 @@ import type { Room } from "matrix-js-sdk";
 import { hasReadBy, isMessageLike } from "./events";
 import { isStray, ownReceipt, readEverywhere } from "./strays";
 
-/** How many were unread, how many of them were mentions, and the receipt there was at the time. */
-interface Held { n: number; mentions: number; receipt?: string }
+/** How many were unread, how many of them were mentions, the receipt there was at the time, and when the newest
+ * message was that was here. */
+interface Held { n: number; mentions: number; receipt?: string; newest?: number }
 type Rooms = Record<string, Record<string, Held>>;
 export const heldKey = (userId: string) => `kite.heldThreads.${userId}`;
 const known = new Map<string, Rooms>();
@@ -67,7 +68,11 @@ export function heldUnread(room: Room, threadId: string, counted: number): numbe
   const held = rooms(room.myUserId)[room.roomId]?.[threadId];
   if (!held) return 0;
   const after = repliesAfterRead(room, threadId);
-  if (after === null) return receiptOf(room, threadId) === held.receipt ? held.n : 0;
+  if (after === null) {
+    // The server can say that nothing is unread before it says that the chat was read.
+    const chatRead = !!held.newest && readEverywhere(room, room.myUserId).ts >= held.newest;
+    return receiptOf(room, threadId) === held.receipt && !chatRead ? held.n : 0;
+  }
   return Math.max(0, Math.min(held.n, after - counted));
 }
 export const heldMentions = (room: Room, threadId: string): number =>
@@ -77,8 +82,9 @@ export const heldThreads = (room: Room): string[] => Object.keys(rooms(room.myUs
 export function hold(room: Room, threadId: string, n: number, mentions: number): void {
   const before = rooms(room.myUserId)[room.roomId]?.[threadId];
   const receipt = receiptOf(room, threadId);
-  if (before?.n === n && before.mentions === mentions && before.receipt === receipt) return;
-  (rooms(room.myUserId)[room.roomId] ??= {})[threadId] = { n, mentions, receipt };
+  const newest = Math.max(0, ...[room.getLiveTimeline().getEvents().findLast(isMessageLike), room.getThread(threadId)?.replyToEvent].map((e) => e?.getTs() ?? 0));
+  if (before?.n === n && before.mentions === mentions && before.receipt === receipt && before.newest === newest) return;
+  (rooms(room.myUserId)[room.roomId] ??= {})[threadId] = { n, mentions, receipt, newest };
   write(room.myUserId);
 }
 export function release(room: Room, threadIds: string[] = heldThreads(room)): void {

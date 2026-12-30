@@ -17,9 +17,9 @@ final class Answers: NSObject {
     func start() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let read = UNNotificationAction(identifier: "read", title: "Mark as read", options: .authenticationRequired, icon: UNNotificationActionIcon(systemImageName: "checkmark.message"))
-        let reply = UNTextInputNotificationAction(identifier: "reply", title: "Reply", options: .authenticationRequired, icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
-                                                  textInputButtonTitle: "Send", textInputPlaceholder: "Message")
+        let read = UNNotificationAction(identifier: "read", title: String(localized: "Mark as read"), options: .authenticationRequired, icon: UNNotificationActionIcon(systemImageName: "checkmark.message"))
+        let reply = UNTextInputNotificationAction(identifier: "reply", title: String(localized: "Reply"), options: .authenticationRequired, icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
+                                                  textInputButtonTitle: String(localized: "Send"), textInputPlaceholder: String(localized: "Message"))
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "reply", actions: [reply, read], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: "read", actions: [read], intentIdentifiers: [], options: [])
@@ -111,7 +111,7 @@ final class Answers: NSObject {
     private func sayItWaits(_ id: String, _ about: [String: String]) {
         let content = UNMutableNotificationContent()
         content.title = "Kite"
-        content.body = "Your reply hasn't been sent yet. Open Kite to send it."
+        content.body = String(localized: "Your reply hasn't been sent yet. Open Kite to send it.")
         content.threadIdentifier = about["roomId"] ?? ""
         content.userInfo = ["cap_extra": about]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.note + id, content: content, trigger: nil))

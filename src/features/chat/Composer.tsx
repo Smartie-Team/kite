@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { EventType, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
@@ -58,11 +59,11 @@ interface Suggestion {
 }
 
 const FORMATS: { icon: IconName; label: string; wrap: string; key?: string }[] = [
-  { icon: "bold", label: "Bold", wrap: "**", key: "b" },
-  { icon: "italic", label: "Italic", wrap: "*", key: "i" },
-  { icon: "strike", label: "Strikethrough", wrap: "~~" },
-  { icon: "code", label: "Monospace", wrap: "`" },
-  { icon: "eye-off", label: "Spoiler", wrap: "||" },
+  { icon: "bold", label: tr`Bold`, wrap: "**", key: "b" },
+  { icon: "italic", label: tr`Italic`, wrap: "*", key: "i" },
+  { icon: "strike", label: tr`Strikethrough`, wrap: "~~" },
+  { icon: "code", label: tr`Monospace`, wrap: "`" },
+  { icon: "eye-off", label: tr`Spoiler`, wrap: "||" },
 ];
 
 export function Composer({ room, threadId, replyTo, editing, clearContext, onSent, editLast, stepReply, showScheduled, ref }: Props) {
@@ -249,7 +250,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
           },
         }));
       if ("room".startsWith(q) && room.currentState.mayTriggerNotifOfType("room", client.getSafeUserId())) {
-        people.push({ key: "@room", label: "@room", detail: "Notify everyone", leading: <span className="row-icon"><Icon name="users" /></span>, apply: () => replaceToken("@room ") });
+        people.push({ key: "@room", label: "@room", detail: tr`Notify everyone`, leading: <span className="row-icon"><Icon name="users" /></span>, apply: () => replaceToken("@room ") });
       }
       return people;
     }
@@ -318,7 +319,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus(), quote, addFiles }), []);
 
   const schedule = () => {
-    if (!text.trim()) return toast("Write a message first");
+    if (!text.trim()) return toast(tr`Write a message first`);
     openModal(<ScheduleDialog onPick={async (at) => {
       await scheduleText(text, { ...target, mentions, emoji: customEmoji }, at);
       reset();
@@ -328,7 +329,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
   const sendMenu = useContextTrigger((at) => {
     // A recording would be left behind.
     if (!text.trim() || editing || voice || !schedulable) return false;
-    openMenu([{ label: "Schedule message", icon: "clock", onSelect: schedule }], { x: at.x - 180, y: at.y - 60 });
+    openMenu([{ label: tr`Schedule message`, icon: "clock", onSelect: schedule }], { x: at.x - 180, y: at.y - 60 });
   });
 
   const sendTouch = {
@@ -340,7 +341,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
   };
 
   const pick = (source: FileSource) => attempt(async () => {
-    addFiles(await pickFiles(source, { multiple: true, video: true, onWait: () => toast("Getting your files…") }), source === "files");
+    addFiles(await pickFiles(source, { multiple: true, video: true, onWait: () => toast(tr`Getting your files…`) }), source === "files");
   });
   const attachMenu = (e: React.MouseEvent) => {
     const addVoice = () => (setHeldRecording(false), setRecording("voice"));
@@ -350,20 +351,20 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
     if (picksFiles) {
       input.current?.blur();
       return openModal(<AttachSheet schedulable={!!schedulable} target={target} initialCaption={text} mentions={mentions} onPick={pick} onSent={() => (reset(), clearContext(), onSent())} tabs={[
-        { icon: "pinmap", label: "Location", run: location },
-        { icon: "poll", label: "Poll", run: poll },
-        ...(canAddVoice ? [{ icon: "mic" as const, label: "Voice", run: addVoice }] : []),
-        ...(showScheduled && schedulable ? [{ icon: "clock" as const, label: "Scheduled", run: showScheduled }] : []),
+        { icon: "pinmap", label: tr`Location`, run: location },
+        { icon: "poll", label: tr`Poll`, run: poll },
+        ...(canAddVoice ? [{ icon: "mic" as const, label: tr`Voice`, run: addVoice }] : []),
+        ...(showScheduled && schedulable ? [{ icon: "clock" as const, label: tr`Scheduled`, run: showScheduled }] : []),
       ]} />);
     }
     const items: MenuItem[] = [
-      ...(canAddVoice ? [{ label: "Add your voice", icon: "mic" as const, onSelect: addVoice }] : []),
-      { label: "Photo or video", icon: "image", onSelect: () => photoPicker.current?.click() },
-      { label: "File", icon: "file", onSelect: () => filePicker.current?.click() },
-      { label: "Location", icon: "pinmap", onSelect: location },
-      { label: "Poll", icon: "poll", onSelect: poll },
+      ...(canAddVoice ? [{ label: tr`Add your voice`, icon: "mic" as const, onSelect: addVoice }] : []),
+      { label: tr`Photo or video`, icon: "image", onSelect: () => photoPicker.current?.click() },
+      { label: tr`File`, icon: "file", onSelect: () => filePicker.current?.click() },
+      { label: tr`Location`, icon: "pinmap", onSelect: location },
+      { label: tr`Poll`, icon: "poll", onSelect: poll },
     ];
-    if (showScheduled && schedulable) items.push({ label: "Scheduled messages", icon: "clock", separator: true, onSelect: showScheduled });
+    if (showScheduled && schedulable) items.push({ label: tr`Scheduled messages`, icon: "clock", separator: true, onSelect: showScheduled });
     openMenuFrom(e.currentTarget, items);
   };
 
@@ -491,7 +492,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
       const next = recordMode === "voice" ? "round" : "voice";
       haptic("selection");
       setRecordMode(next);
-      toast(next === "voice" ? "Hold to record a voice message" : "Hold to record a video message");
+      toast(next === "voice" ? tr`Hold to record a voice message` : tr`Hold to record a video message`);
     };
     // Something took the touch away, such as the question about the microphone. Keep recording without it.
     const lost = () => (recordingNow && !settled && lock(), done());
@@ -507,14 +508,14 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
     <div ref={root} className="composer" data-panel={panel || undefined} data-full={full || undefined} data-recording={!!recording || undefined}>
       {full && (
         <div className="composer-head">
-          <IconButton icon="minimize" label="Smaller text field" onMouseDown={(e) => e.preventDefault()} onClick={() => setFull(false)} />
-          <b>{editing ? "Edit message" : threadId ? "Reply" : "Message"}</b>
-          <IconButton icon="undo" label="Undo" disabled={!past.current?.canUndo} onMouseDown={(e) => e.preventDefault()} onClick={() => travel("undo")} />
-          <IconButton icon="redo" label="Redo" disabled={!past.current?.canRedo} onMouseDown={(e) => e.preventDefault()} onClick={() => travel("redo")} />
+          <IconButton icon="minimize" label={tr`Smaller text field`} onMouseDown={(e) => e.preventDefault()} onClick={() => setFull(false)} />
+          <b>{editing ? tr`Edit message` : threadId ? tr`Reply` : tr`Message`}</b>
+          <IconButton icon="undo" label={tr`Undo`} disabled={!past.current?.canUndo} onMouseDown={(e) => e.preventDefault()} onClick={() => travel("undo")} />
+          <IconButton icon="redo" label={tr`Redo`} disabled={!past.current?.canRedo} onMouseDown={(e) => e.preventDefault()} onClick={() => travel("redo")} />
         </div>
       )}
       {suggestions.length > 0 && (
-        <div className="suggestions" role="listbox" aria-label="Suggestions">
+        <div className="suggestions" role="listbox" aria-label={tr`Suggestions`}>
           {suggestions.map((s, i) => (
             <button key={s.key} type="button" role="option" aria-selected={i === choice} onMouseDown={(e) => e.preventDefault()} onClick={s.apply}>
               {s.leading}<b>{s.label}</b>{s.detail && <span>{s.detail}</span>}
@@ -534,39 +535,39 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
       )}
       {/* It stays under the recorder. Taking the text field away would take the keyboard with it, and move everything twice. */}
       <div className="composer-row" data-tall={tall || full || undefined} inert={!!recording && !isTouch} aria-hidden={!!recording || undefined}>
-        <button type="button" className="round-btn attach-btn" aria-label="Attach" title="Attach" data-off={!!editing || undefined} inert={!!editing} onClick={attachMenu}><Icon name="attach" size={24} /></button>
+        <button type="button" className="round-btn attach-btn" aria-label={tr`Attach`} title={tr`Attach`} data-off={!!editing || undefined} inert={!!editing} onClick={attachMenu}><Icon name="attach" size={24} /></button>
         <div className="composer-box">
           {shown.value && (
             <div className="composer-extra" data-leaving={shown.leaving || undefined} inert={shown.leaving}><div className="composer-context">
               <Icon name={editing ? "edit" : "reply"} size={20} />
-              <span><b>{editing ? "Edit message" : `Reply to ${memberName(room, shown.value.getSender())}`}</b><span>{truncate(summarize(shown.value, room), 100)}</span></span>
-              <IconButton icon="close" size={20} label={editing ? "Cancel editing" : "Cancel reply"} onClick={clearContext} />
+              <span><b>{editing ? tr`Edit message` : tr`Reply to ${memberName(room, shown.value.getSender())}`}</b><span>{truncate(summarize(shown.value, room), 100)}</span></span>
+              <IconButton icon="close" size={20} label={editing ? tr`Cancel editing` : tr`Cancel reply`} onClick={clearContext} />
             </div></div>
           )}
           {voice && (
             <div className="composer-extra"><div className="composer-context">
               <Icon name="mic" size={20} />
-              <span><b>Voice message</b><span>{duration(voice.durationMs ?? 0)}, sent together with the text</span></span>
-              <IconButton icon="close" size={20} label="Remove the recording" onClick={() => setVoice(null)} />
+              <span><b>{tr`Voice message`}</b><span>{tr`${duration(voice.durationMs ?? 0)}, sent together with the text`}</span></span>
+              <IconButton icon="close" size={20} label={tr`Remove the recording`} onClick={() => setVoice(null)} />
             </div></div>
           )}
           {selecting && !isTouch && (
-            <div className="format-bar" role="toolbar" aria-label="Formatting" onMouseDown={(e) => e.preventDefault()}>
+            <div className="format-bar" role="toolbar" aria-label={tr`Formatting`} onMouseDown={(e) => e.preventDefault()}>
               {FORMATS.map((f) => <IconButton key={f.label} icon={f.icon} size={17} label={f.label} onClick={() => wrapSelection(f.wrap)} />)}
             </div>
           )}
           <div className="composer-input">
-            <textarea ref={input} rows={1} value={text} dir="auto" placeholder={editing ? "Edit message" : threadId ? "Reply" : "Message"} aria-label="Message" enterKeyHint={isTouch ? "enter" : "send"}
+            <textarea ref={input} rows={1} value={text} dir="auto" placeholder={editing ? tr`Edit message` : threadId ? tr`Reply` : tr`Message`} aria-label={tr`Message`} enterKeyHint={isTouch ? "enter" : "send"}
               onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); setDismissed(null); if (e.target.value) announceTyping(true); }}
               onKeyDown={onKeyDown} onPaste={onPaste} onSelect={syncCaret} onFocus={() => isTouch && setPanel(false)} onBlur={() => setSelecting(false)} />
-            {full && <div className="composer-formats" role="toolbar" aria-label="Formatting" onMouseDown={(e) => e.preventDefault()}>{FORMATS.map((f) => <IconButton key={f.label} icon={f.icon} size={20} label={f.label} onClick={() => wrapSelection(f.wrap)} />)}</div>}
-            {tall && !full && <button type="button" className="icon-btn expand-btn" aria-label="Write on the whole screen" onMouseDown={(e) => e.preventDefault()} onClick={() => (setFull(true), haptic("light"))}><Icon name="maximize" size={20} /></button>}
-            <button type="button" className="icon-btn" aria-label="Emoji, stickers and GIFs" title="Emoji, stickers and GIFs" aria-expanded={panel} onClick={() => (panel && isTouch ? (setPanel(false), input.current?.focus()) : togglePanel())}><span key={String(panel && isTouch)} className="swap"><Icon name={panel && isTouch ? "keyboard" : "smile"} /></span></button>
-            <button type="button" className="send-btn" aria-label={editing ? "Save" : "Send"} data-off={(!hasText && canRecord()) || undefined} disabled={!hasText} onMouseDown={(e) => e.preventDefault()} onClick={submit} {...sendTouch}><span key={String(!!editing)} className="swap"><Icon name={editing ? "check" : "send"} size={21} stroke={editing ? 2.6 : 2} /></span></button>
+            {full && <div className="composer-formats" role="toolbar" aria-label={tr`Formatting`} onMouseDown={(e) => e.preventDefault()}>{FORMATS.map((f) => <IconButton key={f.label} icon={f.icon} size={20} label={f.label} onClick={() => wrapSelection(f.wrap)} />)}</div>}
+            {tall && !full && <button type="button" className="icon-btn expand-btn" aria-label={tr`Write on the whole screen`} onMouseDown={(e) => e.preventDefault()} onClick={() => (setFull(true), haptic("light"))}><Icon name="maximize" size={20} /></button>}
+            <button type="button" className="icon-btn" aria-label={tr`Emoji, stickers and GIFs`} title={tr`Emoji, stickers and GIFs`} aria-expanded={panel} onClick={() => (panel && isTouch ? (setPanel(false), input.current?.focus()) : togglePanel())}><span key={String(panel && isTouch)} className="swap"><Icon name={panel && isTouch ? "keyboard" : "smile"} /></span></button>
+            <button type="button" className="send-btn" aria-label={editing ? tr`Save` : tr`Send`} data-off={(!hasText && canRecord()) || undefined} disabled={!hasText} onMouseDown={(e) => e.preventDefault()} onClick={submit} {...sendTouch}><span key={String(!!editing)} className="swap"><Icon name={editing ? "check" : "send"} size={21} stroke={editing ? 2.6 : 2} /></span></button>
           </div>
         </div>
         {canRecord() && (
-          <button type="button" className="round-btn mic-btn" data-off={hasText || undefined} inert={hasText} aria-label={recordMode === "voice" ? "Record voice message" : "Record video message"} title="Click to record, right-click to switch between voice and video"
+          <button type="button" className="round-btn mic-btn" data-off={hasText || undefined} inert={hasText} aria-label={recordMode === "voice" ? tr`Record voice message` : tr`Record video message`} title={tr`Click to record, right-click to switch between voice and video`}
             onTouchStart={holdMic} onClick={() => (setHeldRecording(false), setRecording(recordMode))} onContextMenu={(e) => (e.preventDefault(), !isTouch && setRecordMode((m) => (m === "voice" ? "round" : "voice")))}>
             <span key={recordMode} className="swap"><Icon name={recordMode === "voice" ? "mic" : "camera"} size={24} /></span>
           </button>
@@ -579,7 +580,7 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
             onCustomEmoji={(e) => { setCustomEmoji((s) => [...s, { shortcode: e.shortcode, mxc: e.mxc }]); insert(`:${e.shortcode}: `); }}
             onSticker={(s) => { setPanel(false); clearContext(); onSent(); attempt(() => sendSticker(target, s)); }}
             onGif={(g) => { setPanel(false); clearContext(); onSent(); attempt(() => getClient().sendEvent(room.roomId, threadId, EventType.RoomMessage, g as never)); }}
-            onRemoveGif={(g) => confirmDialog({ title: "Remove this GIF?", confirm: "Remove", danger: true, onConfirm: async () => void (await toggleSavedGif(g)) })} />
+            onRemoveGif={(g) => confirmDialog({ title: tr`Remove this GIF?`, confirm: tr`Remove`, danger: true, onConfirm: async () => void (await toggleSavedGif(g)) })} />
         </>
       )}
       <input ref={photoPicker} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => (addFiles([...(e.target.files ?? [])]), (e.target.value = ""))} />

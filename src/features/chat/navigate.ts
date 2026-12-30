@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { getClient } from "@/matrix/client";
 import type { Notified } from "@/platform";
 import { layoutNow } from "@/ui/hooks";
@@ -17,9 +18,9 @@ export function openLink(href: string, text?: string): void {
   if (!link) {
     if (text === undefined || !hidesAddress(text, href)) return void openExternal(href);
     return confirmDialog({
-      title: "Open this link?",
+      title: tr`Open this link?`,
       text: createElement("span", { className: "break" }, new URL(href).href),
-      confirm: "Open",
+      confirm: tr`Open`,
       onConfirm: () => void openExternal(href),
     });
   }
@@ -86,7 +87,8 @@ export async function openMessage(roomId: string, eventId: string, threadId?: st
   useUi.setState({ info: [{ type: "thread", roomId, threadId: thread, eventId }] });
 }
 /** Opens what a notification is about: the chat, or the thread when it was said in one. */
-export async function openNotified({ roomId, eventId, threadId }: Notified): Promise<void> {
+export async function openNotified({ roomId, eventId, threadId, reminder }: Notified): Promise<void> {
+  if (reminder && eventId) return void (await chatArrived(roomId), await openMessage(roomId, eventId, threadId ?? null));
   const before = useUi.getState();
   const thread = threadId ?? (eventId ? await threadOf(roomId, eventId) : null);
   if (thread) await chatArrived(roomId);

@@ -1,4 +1,5 @@
 /** The words of a voice message while it is being recorded. They can be sent instead of the recording. */
+import { language, tr } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { setSettings, useSettings } from "@/settings";
 import { canHear, downloadModel, downloadSize, firstModel, langName, listen, loadInstalled, modelOf, MODELS, useSpeech, wordsToText, type Listener, type LiveText as Heard, type Needs, type Word } from "@/speech";
@@ -53,7 +54,7 @@ export function useLiveText(title: string, active: boolean) {
   };
 }
 
-const SENDS = [["both", "Both"], ["voice", "Voice"], ["text", "Text"]] as const;
+const SENDS = [["both", tr`Both`], ["voice", tr`Voice`], ["text", tr`Text`]] as const;
 
 /** What was said so far, and what to send of it. While a finger holds the button it only shows the words. */
 export function LiveCard({ live, held, busy, onEdit }: { live: ReturnType<typeof useLiveText>; held: boolean; busy: boolean; onEdit: () => void }) {
@@ -66,10 +67,10 @@ export function LiveCard({ live, held, busy, onEdit }: { live: ReturnType<typeof
     if (text.current) text.current.scrollTop = text.current.scrollHeight;
   }, [heard]);
   if (!live.on) return null;
-  if (progress !== undefined) return <div className="live-offer" role="status">Downloading… {Math.round(progress * 100)}%</div>;
+  if (progress !== undefined) return <div className="live-offer" role="status">{tr`Downloading… ${Math.round(progress * 100)}%`}</div>;
   if (!live.ready) {
     const m = firstModel();
-    return <button type="button" className="live-offer" onClick={() => askToDownload(downloadSize(m), `The model for ${names(m.langs)}`, () => attempt(() => live.fetchMissing({ model: m.id, lang: null })))}><b>→A</b> Write this out as text</button>;
+    return <button type="button" className="live-offer" onClick={() => askToDownload(downloadSize(m), tr`The model for ${names(m.langs)}`, () => attempt(() => live.fetchMissing({ model: m.id, lang: null })))}><b>→A</b> {tr`Write this out as text`}</button>;
   }
   const edit = () => void (!busy && !held && onEdit());
   const words = wordsToText(heard?.words ?? []);
@@ -78,22 +79,22 @@ export function LiveCard({ live, held, busy, onEdit }: { live: ReturnType<typeof
     const have = useSpeech.getState().installed ?? [];
     const langs = [...new Set(MODELS.filter((m) => have.includes(m.id)).flatMap((m) => m.langs))];
     openMenu([
-      { label: "Detect automatically", checked: fixed === null, onSelect: () => live.setLanguage(null) },
+      { label: tr`Detect automatically`, checked: fixed === null, onSelect: () => live.setLanguage(null) },
       ...langs.map((l, i) => ({ label: langName(l), checked: fixed === l, separator: i === 0, onSelect: () => live.setLanguage(l) })),
     ], anchorOf(e));
   };
   return (
-    <div className="live-card" role="group" aria-label="What you said" onMouseDown={(e) => e.preventDefault()}>
+    <div className="live-card" role="group" aria-label={tr`What you said`} onMouseDown={(e) => e.preventDefault()}>
       <div className="live-top">
-        <button type="button" className="live-lang" aria-label="Language" onClick={pickLanguage}>{fixed ? langName(fixed) : heard ? langName(heard.lang) : "Detecting…"}<Icon name="down" size={14} /></button>
-        {needs?.lang && <button type="button" className="live-lang" onClick={() => attempt(() => live.fetchMissing(needs))}>Get {langName(needs.lang)} · {fileSize(downloadSize(modelOf(needs)))}</button>}
+        <button type="button" className="live-lang" aria-label={tr`Language`} onClick={pickLanguage}>{fixed ? langName(fixed) : heard ? langName(heard.lang) : tr`Detecting…`}<Icon name="down" size={14} /></button>
+        {needs?.lang && <button type="button" className="live-lang" onClick={() => attempt(() => live.fetchMissing(needs))}>{tr`Get ${langName(needs.lang)} · ${fileSize(downloadSize(modelOf(needs)))}`}</button>}
         <span className="grow" />
-        {!held && <div className="segmented live-sends" role="radiogroup" aria-label="What to send">{SENDS.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={sends === id} aria-selected={sends === id} onClick={() => setSettings({ voiceSend: id })}>{label}</button>)}</div>}
+        {!held && <div className="segmented live-sends" role="radiogroup" aria-label={tr`What to send`}>{SENDS.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={sends === id} aria-selected={sends === id} onClick={() => setSettings({ voiceSend: id })}>{label}</button>)}</div>}
       </div>
       {words || draft
-        ? <div ref={text} className="live-text" role="button" tabIndex={0} dir="auto" title="Edit before sending" data-off={sends === "voice" || undefined} onClick={edit} onKeyDown={(e) => e.key === "Enter" && edit()}>{words}{draft && <span className="live-draft">{words && !heard?.draft[0]?.join ? " " : ""}{draft}</span>}</div>
-        : <div className="live-text live-draft">Listening…</div>}
+        ? <div ref={text} className="live-text" role="button" tabIndex={0} dir="auto" title={tr`Edit before sending`} data-off={sends === "voice" || undefined} onClick={edit} onKeyDown={(e) => e.key === "Enter" && edit()}>{words}{draft && <span className="live-draft">{words && !heard?.draft[0]?.join ? " " : ""}{draft}</span>}</div>
+        : <div className="live-text live-draft">{tr`Listening…`}</div>}
     </div>
   );
 }
-const names = (langs: string[]) => new Intl.ListFormat("en").format([...new Set(langs.map((l) => langName(l.split(/[-_]/)[0]!)))]);
+const names = (langs: string[]) => new Intl.ListFormat(language).format([...new Set(langs.map((l) => langName(l.split(/[-_]/)[0]!)))]);

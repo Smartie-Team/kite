@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { type IndexedDBStore, type MatrixClient } from "matrix-js-sdk";
 import { databasesOpen, isClosed } from "@/lastingDb";
 import { draftKeyOf, setDraft, useDrafts } from "@/drafts";
@@ -69,7 +70,7 @@ export async function restart(client: MatrixClient, why: string): Promise<void> 
   if (since < PAUSE_MS) await new Promise((r) => setTimeout(r, PAUSE_MS - since));
   for (let s = 0; [...busy].some((f) => f()); s++) {
     // A call or an upload ends by itself. This waits for a person, who can't know that nothing new arrives meanwhile.
-    if (s % 60 === 5 && useUploads.getState().uploads.some((u) => u.error)) toast("Kite has to start again to get new messages. Send or delete the recording that didn't go out first.");
+    if (s % 60 === 5 && useUploads.getState().uploads.some((u) => u.error)) toast(tr`Kite has to start again to get new messages. Send or delete the recording that didn't go out first.`);
     await new Promise((r) => setTimeout(r, 1000));
   }
   // Not under someone's finger.
@@ -84,6 +85,16 @@ export async function restart(client: MatrixClient, why: string): Promise<void> 
     console.error("Could not write everything down before starting again", e);
   }
   await atMost(beforeRestart(), 3000);
+  await atMost(sealedWritten(), 10_000);
+  stayOpenFor(activeAccount()?.userId);
+  location.reload();
+}
+
+/** For something someone has just chosen. Not while they'd lose a call or a recording by it. */
+export async function startAgain(client: MatrixClient, first: () => void): Promise<void> {
+  if ([...busy].some((f) => f())) return toast(tr`Finish the call first, or wait until everything is sent`);
+  first();
+  keepUnsent(client);
   await atMost(sealedWritten(), 10_000);
   stayOpenFor(activeAccount()?.userId);
   location.reload();
@@ -175,7 +186,7 @@ export function watchHealth(client: MatrixClient, store: IndexedDBStore): () => 
         // The SDK would go on, and the server would take that as "the keys have arrived" and forget them. So wait for room.
         if (!isFull(e) || !client.clientRunning) throw e;
         console.error("No room for new message keys", e);
-        toast("Your device is out of storage, so new messages can't come in. Free up some space.");
+        toast(tr`Your device is out of storage, so new messages can't come in. Free up some space.`);
         full = true;
         await new Promise((r) => setTimeout(r, FULL_MS));
       }

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { ReceiptType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { APP_NAME } from "@/config";
 import { draftKeyOf, useDrafts } from "@/drafts";
@@ -45,14 +46,14 @@ async function handle(client: MatrixClient, a: Answer): Promise<void> {
   if (text && Date.now() - a.at > STALE_MS) return keep(client, a, text);
   await chatArrived(roomId);
   const room = client.getRoom(roomId);
-  if (!room) throw new Error("The chat isn't there");
+  if (!room) throw new Error(tr`The chat isn't there`);
   const threadId = a.about.threadId ?? (eventId ? await threadOf(roomId, eventId) : null);
   if (text) {
     // In a group others may have written in between, so the reply says what it's about.
     const direct = !!useChats.getState().chats.get(roomId)?.peerId;
     const replyTo = eventId && !direct ? await eventOf(client, room, eventId) : null;
     // The same name each time, so the server takes it only once, even if the page was stopped halfway.
-    await client.sendEvent(roomId, threadId, "m.room.message" as never, textContent(text, { roomId, threadId, replyTo }) as never, `kite-answer-${a.id}`).catch(() => tell(a, "Open the chat to try again."));
+    await client.sendEvent(roomId, threadId, "m.room.message" as never, textContent(text, { roomId, threadId, replyTo }) as never, `kite-answer-${a.id}`).catch(() => tell(a, tr`Open the chat to try again.`));
     inChat.add(a.id);
   }
   await read(client, room, threadId, eventId);
@@ -90,11 +91,11 @@ async function notSent(client: MatrixClient, a: Answer): Promise<void> {
   const text = a.kind === "reply" && !inChat.has(a.id) && a.text?.trim();
   if (!text) return;
   keep(client, a, text);
-  await tell(a, "It waits in the chat's text field.");
+  await tell(a, tr`It waits in the chat's text field.`);
 }
 /** The chat shows a message that failed, with a button to try again. But nobody is looking at the chat. */
 async function tell(a: Answer, next: string): Promise<void> {
   if (isAppFocused()) return;
   const { roomId, threadId } = a.about;
-  await notifications.show({ title: (getSettings().notifyPreview && useChats.getState().chats.get(roomId)?.name) || APP_NAME, body: `Your reply wasn't sent. ${next}`, roomId, threadId, onClick: () => undefined });
+  await notifications.show({ title: (getSettings().notifyPreview && useChats.getState().chats.get(roomId)?.name) || APP_NAME, body: tr`Your reply wasn't sent. ${next}`, roomId, threadId, onClick: () => undefined });
 }

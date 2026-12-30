@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { plural } from "./time";
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { useMedia } from "@/matrix/media";
@@ -70,12 +71,12 @@ export function TextArea({ label, value, onChange, maxLength }: { label: string;
     </div>
   );
 }
-export function SearchField({ value, onChange, placeholder = "Search", autoFocus, inputRef, onKeyDown, onFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean; inputRef?: React.Ref<HTMLInputElement>; onKeyDown?: React.KeyboardEventHandler; onFocus?: () => void }) {
+export function SearchField({ value, onChange, placeholder = tr`Search`, autoFocus, inputRef, onKeyDown, onFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean; inputRef?: React.Ref<HTMLInputElement>; onKeyDown?: React.KeyboardEventHandler; onFocus?: () => void }) {
   return (
     <div className="search-field">
       <Icon name="search" size={18} />
       <input ref={inputRef} type="search" value={value} autoFocus={autoFocus} placeholder={placeholder} aria-label={placeholder} onKeyDown={onKeyDown} onFocus={onFocus} onChange={(e) => onChange(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
-      {value && <button type="button" aria-label="Clear search" onClick={() => onChange("")}><Icon name="close" size={14} stroke={2.6} /></button>}
+      {value && <button type="button" aria-label={tr`Clear search`} onClick={() => onChange("")}><Icon name="close" size={14} stroke={2.6} /></button>}
     </div>
   );
 }
@@ -138,10 +139,10 @@ export function Row({ icon, tile, leading, title, subtitle, value, chevron, dang
   );
 }
 /** Next to a number, wherever something unread is meant for the person. It keeps its colour in muted chats, as in Telegram. */
-export const MentionBadge = () => <span className="badge at" role="img" aria-label="You were mentioned"><Icon name="at" size={13} stroke={2.6} /></span>;
+export const MentionBadge = () => <span className="badge at" role="img" aria-label={tr`You were mentioned`}><Icon name="at" size={13} stroke={2.6} /></span>;
 /** Unread replies in threads. An outline with an icon, so nobody takes it for unread messages in the chat itself. */
 export function ThreadBadge({ count, muted, label }: { count: number; muted?: boolean; label?: string }) {
-  return <span className="badge thread-badge" data-muted={muted || undefined} role="img" aria-label={label ?? `${plural(count, "unread reply", "unread replies")} in threads`}><Icon name="threads" size={13} stroke={2.4} />{count > 99 ? "99+" : count}</span>;
+  return <span className="badge thread-badge" data-muted={muted || undefined} role="img" aria-label={label ?? tr`${plural(count, "unread reply", "unread replies")} in threads`}><Icon name="threads" size={13} stroke={2.4} />{count > 99 ? "99+" : count}</span>;
 }
 /** A row whose value is chosen from a menu. */
 export function PickRow({ onPick, ...row }: { onPick: (at: { x: number; y: number }) => void } & Omit<RowProps, "onClick">) {
@@ -156,14 +157,14 @@ export function ToggleRow({ title, subtitle, checked, onChange, icon, tile }: { 
 export function PageHeader({ title, subtitle, onBack, backIcon = "back", actions }: { title: ReactNode; subtitle?: ReactNode; onBack?: () => void; backIcon?: IconName; actions?: ReactNode }) {
   return (
     <header className="page-header" data-tauri-drag-region>
-      {onBack && <IconButton icon={backIcon} label={backIcon === "close" ? "Close" : "Back"} size={26} onClick={onBack} />}
+      {onBack && <IconButton icon={backIcon} label={backIcon === "close" ? tr`Close` : tr`Back`} size={26} onClick={onBack} />}
       <div className="page-title" data-tauri-drag-region><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
       <div className="page-actions">{actions}</div>
     </header>
   );
 }
 export function Spinner({ size = 28 }: { size?: number }) {
-  return <span className="spinner" role="status" aria-label="Loading" style={{ width: size, height: size }} />;
+  return <span className="spinner" role="status" aria-label={tr`Loading`} style={{ width: size, height: size }} />;
 }
 export function ProgressRing({ value, size = 48 }: { value: number; size?: number }) {
   const r = size / 2 - 3;

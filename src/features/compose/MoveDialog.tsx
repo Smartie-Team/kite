@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { MatrixEvent, Room } from "matrix-js-sdk";
 import { useEffect, useState } from "react";
 import { useClient } from "@/matrix/client";
@@ -35,9 +36,9 @@ function ChatPage({ room, count, onPick }: { room: Room; count: number; onPick: 
   const list = order.map((id) => chats.get(id)!).filter((c) => c.roomId !== room.roomId && c.kind !== "space" && c.membership === "join" && matches(q, c.name, c.peerId) && client.getRoom(c.roomId)?.maySendMessage());
   const row = (c: Chat, subtitle?: string) => <Row key={c.roomId} leading={<Avatar id={c.peerId ?? c.roomId} name={c.name} mxc={c.avatarMxc} kind={c.kind === "saved" ? "saved" : undefined} size={42} />} title={c.name} subtitle={subtitle} chevron onClick={() => onPick(c)} />;
   return (
-    <SheetPage title={`Move ${plural(count, "message")}`} top={<SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder="Search" />}>
-      {here && matches(q, here.name) && <Section>{row(here, "This chat")}</Section>}
-      {list.length > 0 && <Section title="Other chats">{list.map((c) => row(c))}</Section>}
+    <SheetPage title={tr`Move ${plural(count, "message")}`} top={<SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder={tr`Search`} />}>
+      {here && matches(q, here.name) && <Section>{row(here, tr`This chat`)}</Section>}
+      {list.length > 0 && <Section title={tr`Other chats`}>{list.map((c) => row(c))}</Section>}
     </SheetPage>
   );
 }
@@ -52,11 +53,11 @@ function PlacePage({ chat, room, events, fromThread, onBack, onPick }: { chat: C
   return (
     <SheetPage title={chat.name} onBack={onBack}>
       <Section>
-        {(!here || fromThread) && <Row icon="chat" accent title="The chat itself" subtitle="Outside any thread" onClick={() => onPick(null, "the chat itself")} />}
-        {(events.length > 1 || !here) && <Row icon="threads" accent title="A new thread" subtitle="The first message starts it" onClick={() => onPick("new", "a new thread")} />}
+        {(!here || fromThread) && <Row icon="chat" accent title={tr`The chat itself`} subtitle={tr`Outside any thread`} onClick={() => onPick(null, tr`the chat itself`)} />}
+        {(events.length > 1 || !here) && <Row icon="threads" accent title={tr`A new thread`} subtitle={tr`The first message starts it`} onClick={() => onPick("new", tr`a new thread`)} />}
       </Section>
-      {threads.length > 0 && <Section title="Threads">{threads.map((t) => <Row key={t.id} icon="threads" title={t.name || truncate(summarize(t.root, target), 90)} subtitle={plural(t.count, "reply", "replies")} onClick={() => onPick(t.id, `the thread “${t.name || truncate(summarize(t.root, target), 50)}”`)} />)}</Section>}
-      {!threads.length && here && !fromThread && events.length < 2 && <p className="muted center">This chat has no other threads. Pick several messages to put them in a new one, or choose another chat.</p>}
+      {threads.length > 0 && <Section title={tr`Threads`}>{threads.map((t) => <Row key={t.id} icon="threads" title={t.name || truncate(summarize(t.root, target), 90)} subtitle={plural(t.count, "reply", "replies")} onClick={() => onPick(t.id, tr`the thread “${t.name || truncate(summarize(t.root, target), 50)}”`)} />)}</Section>}
+      {!threads.length && here && !fromThread && events.length < 2 && <p className="muted center">{tr`This chat has no other threads. Pick several messages to put them in a new one, or choose another chat.`}</p>}
     </SheetPage>
   );
 }
@@ -69,10 +70,10 @@ function ConfirmPage({ room, events, fromThread, chat, place, onBack }: { room: 
   const here = chat.roomId === room.roomId;
   const exposed = room.hasEncryptionStateEvent() && !chat.encrypted;
   const run = async () => {
-    setProgress("Moving…");
+    setProgress(tr`Moving…`);
     setError(null);
     try {
-      const { first, thread } = await moveMessages(room, events, { roomId: chat.roomId, thread: place.thread }, { fromThread, note, onProgress: (n, of) => setProgress(of > 1 ? `Moved ${n} of ${of}` : "Moving…") });
+      const { first, thread } = await moveMessages(room, events, { roomId: chat.roomId, thread: place.thread }, { fromThread, note, onProgress: (n, of) => setProgress(of > 1 ? tr`Moved ${n} of ${of}` : tr`Moving…`) });
       useUi.setState({ selection: null });
       closeModal();
       toast("Moved");
@@ -86,14 +87,14 @@ function ConfirmPage({ room, events, fromThread, chat, place, onBack }: { room: 
     }
   };
   return (
-    <SheetPage title="Move here?" onBack={progress ? undefined : onBack} action={<Button busy={!!progress} onClick={() => void run()}>Move</Button>}>
+    <SheetPage title={tr`Move here?`} onBack={progress ? undefined : onBack} action={<Button busy={!!progress} onClick={() => void run()}>{tr`Move`}</Button>}>
       <Section>
-        <Row icon="move" title={`${plural(events.length, "message")} to ${place.label}`} subtitle={here ? "In this chat" : `In ${chat.name}`} />
-        <Row icon="user" title="Sent again by you" subtitle="They show who wrote them and when, but they come after the messages that are there now." />
-        <Row icon="threads" title="Replies in their threads come along" subtitle="Reactions don't." />
-        {exposed && <Row icon="alert" danger title="That chat isn't encrypted" subtitle="These messages are encrypted now. After the move the server can read them." />}
+        <Row icon="move" title={tr`${plural(events.length, "message")} to ${place.label}`} subtitle={here ? tr`In this chat` : tr`In ${chat.name}`} />
+        <Row icon="user" title={tr`Sent again by you`} subtitle={tr`They show who wrote them and when, but they come after the messages that are there now.`} />
+        <Row icon="threads" title={tr`Replies in their threads come along`} subtitle={tr`Reactions don't.`} />
+        {exposed && <Row icon="alert" danger title={tr`That chat isn't encrypted`} subtitle={tr`These messages are encrypted now. After the move the server can read them.`} />}
       </Section>
-      <Section><ToggleRow title="Leave a note" subtitle="Says here that they were moved, with a link" checked={note} onChange={setNote} /></Section>
+      <Section><ToggleRow title={tr`Leave a note`} subtitle={tr`Says here that they were moved, with a link`} checked={note} onChange={setNote} /></Section>
       {progress && <p className="muted center" role="status">{progress}</p>}
       {error && <p className="error-text center" role="alert">{error}</p>}
     </SheetPage>

@@ -1,3 +1,4 @@
+import { plural, tr } from "@/i18n";
 import { EventType, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useState } from "react";
 import { getClient } from "@/matrix/client";
@@ -19,6 +20,7 @@ import { Sheet, SheetPage } from "@/ui/Sheet";
 import { attempt, closeMenu, closeModal, openMenu, openModal, toast, useUi, type MenuItem } from "@/ui/store";
 import { fullTime } from "@/ui/time";
 import { EmojiPicker } from "./EmojiPanel";
+import { remindItems } from "./remind";
 import { albumReactions, ReactionKey, type MessageContext } from "./Message";
 
 function ReactionBar({ onPick, onMore }: { onPick: (key: string) => void; onMore: () => void }) {
@@ -26,9 +28,9 @@ function ReactionBar({ onPick, onMore }: { onPick: (key: string) => void; onMore
   const first = useSettings((s) => s.quickReaction);
   const quick = [...new Set([first, ...recent, "👍", "❤️", "😂", "🔥", "🎉", "😢"])].slice(0, 7);
   return (
-    <div className="reaction-bar" role="group" aria-label="React">
-      {quick.map((e, i) => <button key={e} type="button" className="emoji" style={{ animationDelay: `${i * 18}ms` }} aria-label={`React ${e}`} onClick={() => onPick(e)}>{e}</button>)}
-      <button type="button" className="more" aria-label="More reactions" onClick={onMore}><Icon name="down" size={20} /></button>
+    <div className="reaction-bar" role="group" aria-label={tr`React`}>
+      {quick.map((e, i) => <button key={e} type="button" className="emoji" style={{ animationDelay: `${i * 18}ms` }} aria-label={tr`React ${e}`} onClick={() => onPick(e)}>{e}</button>)}
+      <button type="button" className="more" aria-label={tr`More reactions`} onClick={onMore}><Icon name="down" size={20} /></button>
     </div>
   );
 }
@@ -42,13 +44,13 @@ export function openMessageMenu(ev: MatrixEvent, ctx: MessageContext, at: { x: n
   const own = ev.getSender() === me;
   if (ev.status === "not_sent" || ev.status === "cancelled") {
     return openMenu([
-      { label: "Try again", icon: "refresh", onSelect: () => ctx.retry(ev) },
-      { label: "Delete", icon: "trash", danger: true, onSelect: () => attempt(() => deleteMessages([ev])) },
+      { label: tr`Try again`, icon: "refresh", onSelect: () => ctx.retry(ev) },
+      { label: tr`Delete`, icon: "trash", danger: true, onSelect: () => attempt(() => deleteMessages([ev])) },
     ], at, undefined, held);
   }
   if (ev.isSending()) {
     const text = plainBody(c);
-    return text ? openMenu([{ label: "Copy text", icon: "copy", onSelect: () => attempt(() => copyText(text), "Copied") }], at, undefined, held) : undefined;
+    return text ? openMenu([{ label: tr`Copy text`, icon: "copy", onSelect: () => attempt(() => copyText(text), tr`Copied`) }], at, undefined, held) : undefined;
   }
   const failed = ev.isDecryptionFailure();
   const isText = ev.getType() === EventType.RoomMessage;
@@ -65,31 +67,32 @@ export function openMessageMenu(ev: MatrixEvent, ctx: MessageContext, at: { x: n
   const items: MenuItem[] = [];
   const add = (cond: unknown, item: MenuItem) => cond && items.push(item);
 
-  add(canSend && !failed, { label: "Reply", icon: "reply", onSelect: () => ctx.reply(ev) });
-  add(canSend && isText && !failed && quote, { label: "Quote", icon: "quote", onSelect: () => ctx.reply(ev, quote) });
-  add(!ctx.threadId && canSend && !failed && !isCallEvent(ev), { label: threaded.getThread() ? "View thread" : "Reply in thread", icon: "chat", onSelect: () => useUi.getState().pushInfo({ type: "thread", roomId: room.roomId, threadId: threaded.threadRootId ?? threaded.getId()! }) });
-  add(own && canSend && isText && !failed && c.msgtype !== "m.location" && !("org.matrix.msc3245.voice" in c), { label: "Edit", icon: "edit", onSelect: () => ctx.edit(ev) });
-  add(canPin && !failed, { label: pinned ? "Unpin" : "Pin", icon: pinned ? "unpin" : "pin", onSelect: () => attempt(() => setPinnedMessage(room, id, !pinned)) });
-  add(isText && !failed && (selected || plainBody(c)), { label: selected ? "Copy selected text" : "Copy text", icon: "copy", onSelect: () => attempt(() => copyText(selected || plainBody(c)), "Copied") });
-  add(media && c.msgtype === "m.image" && album.length === 1, { label: "Copy picture", icon: "copy", onSelect: () => attempt(() => copyImage(downloadBlob(sourceOf(c)!, { mimetype: c.info?.mimetype })), "Picture copied") });
-  add(!failed, { label: "Copy link", icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, id)), "Link copied") });
-  add(media, { label: files.length > 1 ? "Save all" : "Save", icon: "download", onSelect: () => attempt(async () => {
+  add(canSend && !failed, { label: tr`Reply`, icon: "reply", onSelect: () => ctx.reply(ev) });
+  add(canSend && isText && !failed && quote, { label: tr`Quote`, icon: "quote", onSelect: () => ctx.reply(ev, quote) });
+  add(!ctx.threadId && canSend && !failed && !isCallEvent(ev), { label: threaded.getThread() ? tr`View thread` : tr`Reply in thread`, icon: "chat", onSelect: () => useUi.getState().pushInfo({ type: "thread", roomId: room.roomId, threadId: threaded.threadRootId ?? threaded.getId()! }) });
+  add(own && canSend && isText && !failed && c.msgtype !== "m.location" && !("org.matrix.msc3245.voice" in c), { label: tr`Edit`, icon: "edit", onSelect: () => ctx.edit(ev) });
+  add(!isCallEvent(ev) && !failed, { label: tr`Remind me`, icon: "clock", more: remindItems(room, ev), onSelect: () => undefined });
+  add(canPin && !failed, { label: pinned ? tr`Unpin` : tr`Pin`, icon: pinned ? "unpin" : "pin", onSelect: () => attempt(() => setPinnedMessage(room, id, !pinned)) });
+  add(isText && !failed && (selected || plainBody(c)), { label: selected ? tr`Copy selected text` : tr`Copy text`, icon: "copy", onSelect: () => attempt(() => copyText(selected || plainBody(c)), tr`Copied`) });
+  add(media && c.msgtype === "m.image" && album.length === 1, { label: tr`Copy picture`, icon: "copy", onSelect: () => attempt(() => copyImage(downloadBlob(sourceOf(c)!, { mimetype: c.info?.mimetype })), tr`Picture copied`) });
+  add(!failed, { label: tr`Copy link`, icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, id)), tr`Link copied`) });
+  add(media, { label: files.length > 1 ? tr`Save all` : tr`Save`, icon: "download", onSelect: () => attempt(async () => {
     for (const e of files) {
       const ec = e.getContent();
       await saveFile(await downloadBlob(sourceOf(ec)!, { mimetype: ec.info?.mimetype }), fileNameOf(ec));
     }
   }) });
-  add(ev.getType() === EventType.Sticker || (inlineMedia(ev) && c.msgtype === "m.image" && c.url), { label: "Add to stickers", icon: "sticker", onSelect: () => attempt(() => addToPersonalPack({ mxc: String(c.url), body: String(c.body ?? "sticker"), info: c.info }), "Added to your stickers") });
-  add(c.info?.mimetype === "image/gif", { label: "Save GIF", icon: "star", onSelect: () => attempt(async () => toast((await toggleSavedGif(c)) ? "GIF saved" : "GIF removed")) });
-  add(!failed && !isCallEvent(ev), { label: "Forward", icon: "forward", onSelect: () => useUi.setState({ forwarding: album }) });
-  add(canMove(room, album), { label: "Move", icon: "move", onSelect: () => openModal(<MoveDialog room={room} events={album} fromThread={ctx.threadId} />) });
-  add(!isCallEvent(ev), { label: "Select", icon: "ok", onSelect: () => useUi.setState({ selection: { roomId: room.roomId, ids: new Set(album.map((e) => e.getId()!)) } }) });
-  add(true, { label: "Info", icon: "info", separator: true, onSelect: () => openModal(<MessageInfo ev={ev} room={room} />) });
-  add(!own, { label: "Report", icon: "flag", danger: true, onSelect: () => promptDialog({
-    title: "Report message", label: "What's wrong with it?", confirm: "Report", text: "The report goes to your server's administrators. They may not be able to read encrypted messages.",
-    onSubmit: async (reason) => { await client.reportEvent(room.roomId, id, -100, reason); toast("Thanks. The report was sent."); },
+  add(ev.getType() === EventType.Sticker || (inlineMedia(ev) && c.msgtype === "m.image" && c.url), { label: tr`Add to stickers`, icon: "sticker", onSelect: () => attempt(() => addToPersonalPack({ mxc: String(c.url), body: String(c.body ?? "sticker"), info: c.info }), tr`Added to your stickers`) });
+  add(c.info?.mimetype === "image/gif", { label: tr`Save GIF`, icon: "star", onSelect: () => attempt(async () => toast((await toggleSavedGif(c)) ? tr`GIF saved` : tr`GIF removed`)) });
+  add(!failed && !isCallEvent(ev), { label: tr`Forward`, icon: "forward", onSelect: () => useUi.setState({ forwarding: album }) });
+  add(canMove(room, album), { label: tr`Move`, icon: "move", onSelect: () => openModal(<MoveDialog room={room} events={album} fromThread={ctx.threadId} />) });
+  add(!isCallEvent(ev), { label: tr`Select`, icon: "ok", onSelect: () => useUi.setState({ selection: { roomId: room.roomId, ids: new Set(album.map((e) => e.getId()!)) } }) });
+  add(true, { label: tr`Info`, icon: "info", separator: true, onSelect: () => openModal(<MessageInfo ev={ev} room={room} />) });
+  add(!own, { label: tr`Report`, icon: "flag", danger: true, onSelect: () => promptDialog({
+    title: tr`Report message`, label: tr`What's wrong with it?`, confirm: tr`Report`, text: tr`The report goes to your server's administrators. They may not be able to read encrypted messages.`,
+    onSubmit: async (reason) => { await client.reportEvent(room.roomId, id, -100, reason); toast(tr`Thanks. The report was sent.`); },
   }) });
-  add(canDelete, { label: "Delete", icon: "trash", danger: true, onSelect: () => confirmDelete(album) });
+  add(canDelete, { label: tr`Delete`, icon: "trash", danger: true, onSelect: () => confirmDelete(album) });
 
   const canReact = state.maySendEvent(EventType.Reaction, me) && !failed;
   const react = (key: string) => {
@@ -104,21 +107,21 @@ export function openMessageMenu(ev: MatrixEvent, ctx: MessageContext, at: { x: n
 }
 
 /** On a phone the whole list would cover the chat, so what people rarely need waits behind "More". */
-const RARE = new Set(["Move", "Copy link", "Info", "Report", "Add to stickers", "Save GIF"]);
+const RARE = new Set([tr`Remind me`, tr`Move`, tr`Copy link`, tr`Info`, tr`Report`, tr`Add to stickers`, tr`Save GIF`]);
 function shorter(items: MenuItem[]): MenuItem[] {
   const rare = items.filter((i) => RARE.has(i.label)).map((i) => ({ ...i, separator: false }));
-  const select = items.find((i) => i.label === "Select");
+  const select = items.find((i) => i.label === tr`Select`);
   const main = items.filter((i) => !RARE.has(i.label) && i !== select);
   if (rare.length < 2) return items;
-  return [...main, ...(select ? [{ ...select, separator: true }] : []), { label: "More", icon: "more", separator: !select, more: rare, onSelect: () => undefined }];
+  return [...main, ...(select ? [{ ...select, separator: true }] : []), { label: tr`More`, icon: "more", separator: !select, more: rare, onSelect: () => undefined }];
 }
 
 export function confirmDelete(events: MatrixEvent[], done?: () => void): void {
   const n = events.length;
   confirmDialog({
-    title: n === 1 ? "Delete message" : `Delete ${n} messages`,
-    text: `${n === 1 ? "It" : "They"} will be deleted for everyone in this chat.`,
-    confirm: "Delete",
+    title: n === 1 ? tr`Delete message` : tr`Delete ${plural(n, "message")}`,
+    text: n === 1 ? tr`It will be deleted for everyone in this chat.` : tr`They will be deleted for everyone in this chat.`,
+    confirm: tr`Delete`,
     danger: true,
     onConfirm: async () => {
       await deleteMessages(events);
@@ -129,7 +132,7 @@ export function confirmDelete(events: MatrixEvent[], done?: () => void): void {
 
 export function showReactors(room: Room, album: MatrixEvent[]): void {
   openModal(
-    <Dialog title="Reactions" actions={<Button variant="plain" onClick={closeModal}>Done</Button>}>
+    <Dialog title={tr`Reactions`} actions={<Button variant="plain" onClick={closeModal}>{tr`Done`}</Button>}>
       <div className="dialog-list">
         {albumReactions(room, album).flatMap(([key, list]) => list.map((e) => {
           const uid = e.getSender()!;
@@ -147,17 +150,17 @@ function MessageInfo({ ev, room }: { ev: MatrixEvent; room: Room }) {
   const readers = new Map<string, number>();
   if (from >= 0) for (const e of order.slice(from)) for (const r of room.getReceiptsForEvent(e)) if (r.userId !== ev.getSender() && r.userId !== room.myUserId) readers.set(r.userId, r.data.ts);
   return (
-    <Sheet><SheetPage title="Message info" action={<Button variant="plain" onClick={() => setSource(!source)}>{source ? "Details" : "View source"}</Button>}>
+    <Sheet><SheetPage title={tr`Message info`} action={<Button variant="plain" onClick={() => setSource(!source)}>{source ? tr`Details` : tr`View source`}</Button>}>
       {source ? <pre className="source">{JSON.stringify(ev.getEffectiveEvent(), null, 2)}</pre> : (
         <div>
           <Section>
-            <Row title="From" value={truncate(memberName(room, ev.getSender()), 30)} />
-            <Row title="Sent" value={fullTime(ev.getTs())} />
-            <Row title="Encryption" value={ev.isEncrypted() ? "End-to-end encrypted" : "Not encrypted"} />
-            {ev.replacingEventDate() && <Row title="Edited" value={fullTime(ev.replacingEventDate()!.getTime())} />}
+            <Row title={tr`From`} value={truncate(memberName(room, ev.getSender()), 30)} />
+            <Row title={tr`Sent`} value={fullTime(ev.getTs())} />
+            <Row title={tr`Encryption`} value={ev.isEncrypted() ? tr`End-to-end encrypted` : tr`Not encrypted`} />
+            {ev.replacingEventDate() && <Row title={tr`Edited`} value={fullTime(ev.replacingEventDate()!.getTime())} />}
           </Section>
           {readers.size > 0 && (
-            <Section title={`Seen by ${readers.size}`}>
+            <Section title={tr`Seen by ${readers.size}`}>
               {[...readers].map(([uid, ts]) => <Row key={uid} leading={<Avatar id={uid} name={memberName(room, uid)} mxc={room.getMember(uid)?.getMxcAvatarUrl()} size={36} />} title={memberName(room, uid)} subtitle={fullTime(ts)} />)}
             </Section>
           )}

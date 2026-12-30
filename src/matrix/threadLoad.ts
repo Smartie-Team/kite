@@ -2,6 +2,7 @@
  * The SDK loads a thread once, when it first hears of it. If that fails, for example without a network, the thread keeps only
  * what comes in by itself later: it opens without its first message, and counts what it doesn't have.
  */
+import { tr } from "@/i18n";
 import { ClientEvent, type MatrixClient } from "matrix-js-sdk";
 import { Thread } from "matrix-js-sdk/lib/models/thread";
 import { useClientStore } from "./client";
@@ -19,7 +20,7 @@ export async function loadThread(thread: Thread): Promise<void> {
     t.processRootEventPromise = undefined;
     t.initalEventFetchProm = undefined;
     await t.updateThreadMetadata();
-    if (!t.initialEventsFetched) throw new Error("Couldn't load this thread");
+    if (!t.initialEventsFetched) throw new Error(tr`Couldn't load this thread`);
   }
 }
 

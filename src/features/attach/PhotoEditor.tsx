@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { haptic } from "@/platform";
 import { useEvent, useModalFocus } from "@/ui/hooks";
@@ -9,7 +10,7 @@ import { dragFrame, framed, gripAt, turnRect, turnStroke, WHOLE, type Grip, type
 const MAX_SIDE = 2560;
 const COLORS = ["#ffffff", "#111111", "#ff3b30", "#ff9500", "#ffd60a", "#34c759", "#0a84ff", "#bf5af2"];
 const WIDTHS = [0.004, 0.009, 0.02];
-const SHAPES = [["Square", 1], ["4:3", 4 / 3], ["3:4", 3 / 4], ["16:9", 16 / 9]] as const;
+const SHAPES = [[tr`Square`, 1], ["4:3", 4 / 3], ["3:4", 3 / 4], ["16:9", 16 / 9]] as const;
 
 export const editable = (type: string) => /^image\/(png|jpe?g|webp|avif|heic|heif)$/.test(type);
 
@@ -123,7 +124,7 @@ export function PhotoEditor({ load, onDone, onClose }: { load: () => Promise<Fil
       // Screenshots stay sharp, and see-through parts stay so.
       const type = file.type === "image/png" ? "image/png" : "image/jpeg";
       const blob = await new Promise<Blob | null>((r) => c.toBlob(r, type, 0.93));
-      if (!blob) throw new Error("Couldn't save the photo");
+      if (!blob) throw new Error(tr`Couldn't save the photo`);
       onDone(new File([blob], file.name.replace(/\.\w+$/, "") + (type === "image/png" ? ".png" : ".jpg"), { type }), { w: c.width, h: c.height });
     } catch (e) {
       toast(errorText(e));
@@ -132,14 +133,14 @@ export function PhotoEditor({ load, onDone, onClose }: { load: () => Promise<Fil
   });
 
   return (
-    <div ref={root} className="editor" role="dialog" aria-modal="true" aria-label="Edit photo" tabIndex={-1} data-own-drag onMouseDown={(e) => e.stopPropagation()}>
+    <div ref={root} className="editor" role="dialog" aria-modal="true" aria-label={tr`Edit photo`} tabIndex={-1} data-own-drag onMouseDown={(e) => e.stopPropagation()}>
       <header>
-        <Button variant="plain" onClick={onClose}>Cancel</Button>
+        <Button variant="plain" onClick={onClose}>{tr`Cancel`}</Button>
         <div className="editor-modes" role="tablist">
-          <button type="button" role="tab" aria-selected={mode === "crop"} onClick={() => setMode("crop")}><Icon name="crop" size={19} />Crop</button>
-          <button type="button" role="tab" aria-selected={mode === "draw"} onClick={() => setMode("draw")}><Icon name="edit" size={18} />Draw</button>
+          <button type="button" role="tab" aria-selected={mode === "crop"} onClick={() => setMode("crop")}><Icon name="crop" size={19} />{tr`Crop`}</button>
+          <button type="button" role="tab" aria-selected={mode === "draw"} onClick={() => setMode("draw")}><Icon name="edit" size={18} />{tr`Draw`}</button>
         </div>
-        <Button variant="plain" busy={busy} disabled={!base} onClick={() => void done()}>Done</Button>
+        <Button variant="plain" busy={busy} disabled={!base} onClick={() => void done()}>{tr`Done`}</Button>
       </header>
       <div ref={stage} className="editor-stage" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {!base && <Spinner />}
@@ -153,15 +154,15 @@ export function PhotoEditor({ load, onDone, onClose }: { load: () => Promise<Fil
       <footer>
         {mode === "crop" ? (
           <>
-            <IconButton icon="rotate" label="Turn right" onClick={turn} />
+            <IconButton icon="rotate" label={tr`Turn right`} onClick={turn} />
             <div className="editor-choices">{base && SHAPES.map(([label, ratio]) => <button key={label} type="button" onClick={() => setFrame(framed(ratio, { w: base.width, h: base.height }))}>{label}</button>)}</div>
-            <button type="button" className="editor-reset" disabled={frame === WHOLE} onClick={() => setFrame(WHOLE)}>Reset</button>
+            <button type="button" className="editor-reset" disabled={frame === WHOLE} onClick={() => setFrame(WHOLE)}>{tr`Reset`}</button>
           </>
         ) : (
           <>
-            <IconButton icon="undo" label="Undo" disabled={!strokes.length} onClick={() => setStrokes((s) => s.slice(0, -1))} />
-            <div className="editor-choices">{COLORS.map((c) => <button key={c} type="button" className="editor-color" aria-label={`Colour ${c}`} aria-pressed={c === color} style={{ background: c }} onClick={() => setColor(c)} />)}</div>
-            <div className="editor-widths">{WIDTHS.map((w, i) => <button key={w} type="button" aria-label={["Thin", "Medium", "Thick"][i]} aria-pressed={w === width} onClick={() => setWidth(w)}><i style={{ width: 5 + i * 6, height: 5 + i * 6 }} /></button>)}</div>
+            <IconButton icon="undo" label={tr`Undo`} disabled={!strokes.length} onClick={() => setStrokes((s) => s.slice(0, -1))} />
+            <div className="editor-choices">{COLORS.map((c) => <button key={c} type="button" className="editor-color" aria-label={tr`Colour ${c}`} aria-pressed={c === color} style={{ background: c }} onClick={() => setColor(c)} />)}</div>
+            <div className="editor-widths">{WIDTHS.map((w, i) => <button key={w} type="button" aria-label={[tr`Thin`, tr`Medium`, tr`Thick`][i]} aria-pressed={w === width} onClick={() => setWidth(w)}><i style={{ width: 5 + i * 6, height: 5 + i * 6 }} /></button>)}</div>
           </>
         )}
       </footer>

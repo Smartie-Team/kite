@@ -1,5 +1,5 @@
 import type { SignInWithQRSecrets as SecretsBundleJson } from "matrix-js-sdk/lib/rendezvous";
-import { secureStore } from "@/platform";
+import { notifications, secureStore } from "@/platform";
 import { forgetSettingsSync } from "./settingsSync";
 import { forgetDrafts } from "@/drafts";
 import { forgetLock } from "@/lock";
@@ -9,6 +9,7 @@ import { forgetDraftSync } from "./draftSync";
 import { clearMediaCache } from "./media";
 import { forgetHistory } from "./offline";
 import { forgetHeld } from "./held";
+import { forgetSearch } from "./searchIndex";
 import { forgetThreads } from "./threadStore";
 
 /** What we remember about a signed-in account. Tokens are kept apart, in the platform secure store. */
@@ -144,12 +145,15 @@ export async function removeKept(account: Account): Promise<void> {
   await clearMediaCache().catch(() => undefined);
   await forgetThreads(account.userId).catch(() => undefined);
   await forgetHistory(account.userId).catch(() => undefined);
+  await forgetSearch(account.userId).catch(() => undefined);
   await forgetAccount(account.userId);
 }
 
 /** `keepNewKey`: the server ended the session, and nobody has saved the recovery key yet. It still opens the backup. */
 export async function forgetAccount(userId: string, keepNewKey = false): Promise<void> {
   forgetSettingsSync(userId);
+  const tag = listAccounts().find((a) => a.userId === userId)?.pushTag;
+  if (tag) await notifications.forgetReminders(tag).catch((e: unknown) => console.warn("Could not take back the reminders", e));
   const left = await loadLeft(userId).catch(() => []);
   await secureStore.remove(secretKey(userId));
   await secureStore.remove(leftName(userId));
@@ -162,6 +166,7 @@ export async function forgetAccount(userId: string, keepNewKey = false): Promise
   forgetDrafts(userId);
   forgetDraftSync(userId);
   localStorage.removeItem(`kite.receipts.${userId}`);
+  localStorage.removeItem(`kite.reminded.${userId}`);
   forgetHeld(userId);
   // Which chat was open, see background.ts.
   if (localStorage.getItem(PLACE)?.includes(JSON.stringify(userId))) localStorage.removeItem(PLACE);

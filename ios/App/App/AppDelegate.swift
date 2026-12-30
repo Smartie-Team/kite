@@ -31,7 +31,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // left there is nothing to look up. Otherwise the page finds out which chats were read.
         let left = (userInfo["aps"] as? [String: Any])?["badge"] as? Int
         // The push doesn't say whose count it is, so with several accounts the page has to find out.
-        if userInfo["event_id"] == nil, left == 0, accounts() == 1 { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
+        if userInfo["event_id"] == nil, left == 0, accounts() == 1 {
+            let center = UNUserNotificationCenter.current()
+            // Reminders stay. They're about messages that were read long ago.
+            center.getDeliveredNotifications { all in
+                center.removeDeliveredNotifications(withIdentifiers: all.map(\.request).filter { !$0.content.threadIdentifier.hasSuffix("#reminder") }.map(\.identifier))
+            }
+        }
         Background.pushed(left: userInfo["event_id"] == nil ? left : nil) { completionHandler(.newData) }
     }
 

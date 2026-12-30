@@ -13,6 +13,7 @@ import {
   type MatrixEvent,
   Room,
 } from "matrix-js-sdk";
+import { tr } from "@/i18n";
 import { create } from "zustand";
 import { KEYS } from "@/config";
 import { chatLevel, chosenLevel, setChatLevel, type ChatLevel } from "./chatNotify";
@@ -484,8 +485,8 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
   let preview = "";
   let previewSender: string | null = null;
   let lastOwn: SendState | null = null;
-  if (membership === "invite") preview = kind === "dm" || !inviter ? "Wants to chat with you" : `${memberName(room, inviter)} invited you`;
-  else if (membership === "knock") preview = "Waiting for approval";
+  if (membership === "invite") preview = kind === "dm" || !inviter ? tr`Wants to chat with you` : tr`${memberName(room, inviter)} invited you`;
+  else if (membership === "knock") preview = tr`Waiting for approval`;
   else if (last) {
     preview = summarize(last, room);
     const messageLike = isMessageLike(last);
@@ -495,7 +496,7 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
       lastOwn = previewInThread && state === "sent" ? null : state;
     }
     if (messageLike && kind === "group") {
-      previewSender = last.getSender() === me ? "You" : memberName(room, last.getSender());
+      previewSender = last.getSender() === me ? tr`You` : memberName(room, last.getSender());
       if (last.getSender()) askName(room, last.getSender()!);
     }
   }
@@ -519,7 +520,7 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
   const peer = peerId ? room.getMember(peerId) : null;
   return {
     roomId: room.roomId,
-    name: kind === "saved" ? "Saved Messages" : ((peerId && nameOfGone(client, room, peerId)) ?? room.name),
+    name: kind === "saved" ? tr`Saved Messages` : ((peerId && nameOfGone(client, room, peerId)) ?? room.name),
     avatarMxc: room.getMxcAvatarUrl() ?? (peerId ? (peer?.getMxcAvatarUrl() ?? room.getAvatarFallbackMember()?.getMxcAvatarUrl() ?? null) : null),
     kind,
     peerId,
@@ -752,7 +753,7 @@ async function surelyNone(find: () => string | null): Promise<string | null> {
   for (let ms = 0; ; ms += 100) {
     const id = find();
     if (id || caughtUp()) return id;
-    if (ms >= NEWS_MS) throw new Error("Kite isn't up to date yet. Try again once it is.");
+    if (ms >= NEWS_MS) throw new Error(tr`Kite isn't up to date yet. Try again once it is.`);
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -823,7 +824,7 @@ export function eventLevels(roomVersion: string, own: Record<string, number>): R
 }
 
 /** Said wherever someone is about to join a space. */
-export const SPACE_NOTE = "A space keeps groups and channels together. Joining it doesn't add you to its chats: you choose which to join.";
+export const SPACE_NOTE = tr`A space keeps groups and channels together. Joining it doesn't add you to its chats: you choose which to join.`;
 /** Lets everyone in these spaces join. */
 export const spaceRule = (spaceIds: string[]) => ({ join_rule: JoinRule.Restricted, allow: spaceIds.map((room_id) => ({ type: RestrictedAllowType.RoomMembership, room_id })) });
 /** The spaces a chat is listed in, as far as this account can see. */
@@ -888,7 +889,7 @@ export function spaceChildren(space: Room): string[] {
 /** The server has made the chat, but this device hasn't heard of it. Trying again would make a second one. */
 export class RoomLate extends Error {
   constructor(readonly roomId: string) {
-    super("It's created, but the server is slow to show it. It will appear in your chats.");
+    super(tr`It's created, but the server is slow to show it. It will appear in your chats.`);
   }
 }
 /** With `encrypted` the chat is only there once it's known to be, so that nobody writes in it before. */

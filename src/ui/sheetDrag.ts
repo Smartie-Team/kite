@@ -41,7 +41,7 @@ export function useSheetDrag(ref: RefObject<HTMLElement | null>, close: () => vo
       start = from = null;
       el.style.transition = "none";
       if (e.type === "touchend" && v > -0.1 && dy + v * 180 > el.clientHeight * 0.35) return close();
-      el.style.transition = "transform 0.3s var(--ease)";
+      el.style.transition = `transform 0.3s var(--ease)`;
       el.style.transform = "";
     };
     el.addEventListener("touchstart", down, { passive: true });

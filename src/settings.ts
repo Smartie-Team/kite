@@ -17,6 +17,8 @@ export interface Settings {
   wallpaperPattern: boolean;
   /** Message text size in px. */
   textSize: number;
+  /** On an iPhone: as large as the text in other apps, and the interface along with it. */
+  systemTextSize: boolean;
   /** Tabs the person took off the bar. Chats and Settings always stay. */
   hiddenTabs: OptionalTab[];
   /** Chats whose threads are folded away in the inbox. */
@@ -73,6 +75,7 @@ export const DEFAULTS: Settings = {
   hiddenTabs: [],
   foldedInbox: [],
   textSize: 16,
+  systemTextSize: true,
   bubbleRadius: 16,
   reduceMotion: false,
   time24h: null,
@@ -105,10 +108,12 @@ export const DEFAULTS: Settings = {
 
 export const useSettings = create<Settings>()(persist(() => DEFAULTS, {
   name: "kite.settings",
-  version: 2,
+  version: 3,
   // Every setting is stored, also the ones nobody touched. Whoever still has the first colours gets the new ones.
   migrate: (stored, version) => {
     const s = { ...DEFAULTS, ...(stored as Partial<Settings>) };
+    // Whoever has chosen a size keeps it.
+    if (version < 3) s.systemTextSize = s.textSize === DEFAULTS.textSize;
     return version >= 2 ? s : { ...s, accent: s.accent === "#3390ec" ? DEFAULTS.accent : s.accent, wallpaper: s.wallpaper === "meadow" ? DEFAULTS.wallpaper : s.wallpaper };
   },
 }));

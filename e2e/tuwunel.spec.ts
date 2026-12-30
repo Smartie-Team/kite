@@ -3,6 +3,7 @@ import { message, newPage, PASSWORD, send, uniqueName, openMenuOf } from "./help
 import { fakeCamera, openLinkDevice, openQrOnNewDevice, pointCamera } from "./qr";
 import { canLeave, threadWhileAway } from "./cameBack";
 import { cutOff, type Cut } from "./cutOff";
+import { hearsSomeone } from "./heard";
 import { longAgo } from "./longAgo";
 import { SCENES, setScene } from "./scenes";
 import { startRandomSession } from "./session";
@@ -115,6 +116,7 @@ test("signs in, chats and calls on a Tuwunel server", async ({ browser }) => {
     await expect(p.locator(".group-call header")).toContainText("2 participants");
     await expect(p.locator(".group-call header")).toContainText("encrypted");
     await expect.poll(() => p.locator(".group-call video").evaluateAll((v) => v.filter((x) => (x as HTMLVideoElement).videoWidth > 0 && (x as HTMLVideoElement).currentTime > 1).length), { timeout: 30_000 }).toBe(2);
+    await hearsSomeone(p);
   }
   for (const p of [b, a]) await p.getByRole("button", { name: "Leave" }).last().click();
 
@@ -130,6 +132,7 @@ test("signs in, chats and calls on a Tuwunel server", async ({ browser }) => {
   await expect(a.locator(".call-peer")).toContainText("Ringing", { timeout: 15_000 });
   await b.getByRole("button", { name: "Accept" }).click({ timeout: 20_000 });
   for (const p of [a, b]) await expect.poll(() => p.locator(".group-call video").evaluateAll((v) => v.filter((x) => (x as HTMLVideoElement).currentTime > 1).length), { timeout: 30_000 }).toBe(2);
+  for (const p of [a, b]) await hearsSomeone(p);
   await b.getByRole("button", { name: "End", exact: true }).click();
   for (const p of [a, b]) await expect(p.locator(".call-screen")).toHaveCount(0, { timeout: 10_000 });
   await expect(a.locator(".call-body").last()).toContainText("Outgoing video call");

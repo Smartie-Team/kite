@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { activeAccount, listAccounts } from "./matrix/session";
@@ -238,7 +239,7 @@ export async function setCode(slot: Slot, code: string, kind: Kind = useLock.get
     const salt = crypto.randomUUID();
     return store({ salt, main: await hashPasscode(code, salt), own: {} }, { kind });
   }
-  if (!now) throw new Error("Set a passcode first");
+  if (!now) throw new Error(tr`Set a passcode first`);
   const hash = await hashPasscode(code, now.salt);
   const rest = without(now, slot);
   await store(slot.for === "main" ? { ...rest, main: hash } : slot.for === "own" ? { ...rest, own: { ...rest.own, [slot.userId]: hash } }

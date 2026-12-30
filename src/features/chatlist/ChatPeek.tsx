@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useClient } from "@/matrix/client";
 import type { Chat } from "@/matrix/rooms";
@@ -35,7 +36,7 @@ export function ChatPeek({ chat, thread }: { chat: Chat; thread?: { id: string; 
     else useUi.getState().openRoom(chat.roomId);
   };
   return (
-    <div className="chat-peek" role="group" aria-label={`Preview of ${thread?.name ?? chat.name}`} onClickCapture={open} onDoubleClickCapture={stop} onContextMenuCapture={stop}>
+    <div className="chat-peek" role="group" aria-label={tr`Preview of ${thread?.name ?? chat.name}`} onClickCapture={open} onDoubleClickCapture={stop} onContextMenuCapture={stop}>
       <header><Avatar id={chat.peerId ?? chat.roomId} name={chat.name} mxc={chat.avatarMxc} kind={chat.kind === "saved" ? "saved" : undefined} size={32} /><span><b dir="auto">{thread?.name ?? chat.name}</b>{thread && <small dir="auto">{chat.name}</small>}</span></header>
       <div className="chat" data-wallpaper={wallpaper} data-pattern={pattern || undefined}>
         {ready && <Timeline room={room} threadId={thread?.id ?? null} ctx={ctx} focusEventId={null} focusNonce={0} peek />}

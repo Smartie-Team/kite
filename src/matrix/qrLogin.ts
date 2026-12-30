@@ -2,6 +2,7 @@
  * Signing in with a QR code (MSC4108). Either device may show the code and the other scans it.
  * The new device gets its own session through OAuth, and the encryption secrets travel over an encrypted channel.
  */
+import { tr } from "@/i18n";
 import { createClient, OAuthGrantType, type MatrixClient } from "matrix-js-sdk";
 import {
   ClientRendezvousFailureReason as Client,
@@ -30,21 +31,21 @@ export interface QrUi {
 }
 
 const MESSAGES: Partial<Record<RendezvousFailureReason, string>> = {
-  [Client.Expired]: "The code expired. Start again.",
-  [Client.HomeserverLacksSupport]: "This homeserver doesn't offer sign-in with a QR code",
-  [Client.InsecureChannelDetected]: "The connection between your devices isn't private. Start again, and don't scan codes other people send you.",
-  [Client.OtherDeviceNotSignedIn]: "The other device isn't signed in",
-  [Client.OtherDeviceAlreadySignedIn]: "The other device is already signed in",
-  [Client.UserDeclined]: "The other device declined",
-  [Client.ETagMissing]: "Something in this browser, such as a privacy extension, blocks sign-in with a QR code",
-  [Proto.AuthorizationExpired]: "The approval took too long. Start again.",
-  [Proto.DeviceNotFound]: "The new device didn't finish signing in",
-  [Proto.UnsupportedProtocol]: "This homeserver doesn't offer sign-in with a QR code",
-  [Proto.UserCancelled]: "The other device cancelled",
+  [Client.Expired]: tr`The code expired. Start again.`,
+  [Client.HomeserverLacksSupport]: tr`This homeserver doesn't offer sign-in with a QR code`,
+  [Client.InsecureChannelDetected]: tr`The connection between your devices isn't private. Start again, and don't scan codes other people send you.`,
+  [Client.OtherDeviceNotSignedIn]: tr`The other device isn't signed in`,
+  [Client.OtherDeviceAlreadySignedIn]: tr`The other device is already signed in`,
+  [Client.UserDeclined]: tr`The other device declined`,
+  [Client.ETagMissing]: tr`Something in this browser, such as a privacy extension, blocks sign-in with a QR code`,
+  [Proto.AuthorizationExpired]: tr`The approval took too long. Start again.`,
+  [Proto.DeviceNotFound]: tr`The new device didn't finish signing in`,
+  [Proto.UnsupportedProtocol]: tr`This homeserver doesn't offer sign-in with a QR code`,
+  [Proto.UserCancelled]: tr`The other device cancelled`,
 };
 export function qrErrorText(e: unknown): string {
   const code = (e as { code?: RendezvousFailureReason }).code;
-  return (code && MESSAGES[code]) || (e instanceof Error && !code ? e.message : "The devices couldn't connect. Start again.");
+  return (code && MESSAGES[code]) || (e instanceof Error && !code ? e.message : tr`The devices couldn't connect. Start again.`);
 }
 
 interface Scanned {
@@ -64,9 +65,9 @@ async function openScanned(bytes: Uint8Array, client: MatrixClient | undefined, 
     url = code.intentData.msc4108?.rendezvousUrl;
     serverName = code.intentData.msc4108?.serverName ?? undefined;
   } catch {
-    throw new Error("That isn't a sign-in code. Open Devices on the other device and choose Link a device.");
+    throw new Error(tr`That isn't a sign-in code. Open Devices on the other device and choose Link a device.`);
   }
-  if (!url || !(new URL(url).protocol === "https:" || ["localhost", "127.0.0.1"].includes(new URL(url).hostname))) throw new Error("That code comes from an app Kite can't connect to");
+  if (!url || !(new URL(url).protocol === "https:" || ["localhost", "127.0.0.1"].includes(new URL(url).hostname))) throw new Error(tr`That code comes from an app Kite can't connect to`);
   // Two new devices, or two signed-in ones, have nothing to give each other.
   if (client && intent !== wasm.QrCodeIntent.Login) throw Object.assign(new Error(), { code: Client.OtherDeviceAlreadySignedIn });
   if (!client && intent !== wasm.QrCodeIntent.Reciprocate) throw Object.assign(new Error(), { code: Client.OtherDeviceNotSignedIn });
@@ -140,7 +141,7 @@ export function signInWithQr(start: { scanned: Uint8Array } | { baseUrl: string 
     const { userCode } = await flow.deviceAuthorizationGrant({ metadata: server.oauth, clientId, deviceId });
     ui.waitForApproval(userCode);
     const tokens = await flow.completeLoginOnNewDevice({ clientId });
-    if (!tokens) throw new Error("The sign-in wasn't approved");
+    if (!tokens) throw new Error(tr`The sign-in wasn't approved`);
     ui.waiting();
     const who = await createClient({ baseUrl: server.baseUrl, accessToken: tokens.access_token }).whoami();
     // Without the secrets the user is still signed in, and can verify this device another way.

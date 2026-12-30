@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hold, message, newPage, send, signIn, signUp, startChat, uniqueName, openMenuOf } from "./helpers";
+import { hearsSomeone } from "./heard";
 
 test("two people chat, call and verify, and a new device recovers the history", { tag: "@microphone" }, async ({ browser }) => {
   const [aName, bName] = [uniqueName("alice"), uniqueName("bob")];
@@ -349,6 +350,7 @@ test("a group has mentions, scheduled messages and encrypted calls", { tag: "@mi
       await expect(p.locator(".group-call header")).toContainText("2 participants");
       await expect(p.locator(".group-call header")).toContainText("encrypted");
       await expect.poll(() => p.locator(".group-call video").evaluateAll((v) => v.filter((x) => (x as HTMLVideoElement).videoWidth > 0 && (x as HTMLVideoElement).currentTime > 1).length), { timeout: 30_000 }).toBe(2);
+      await hearsSomeone(p);
     }
     await b.getByRole("button", { name: "Leave" }).last().click();
     await b.getByRole("button", { name: "Join", exact: true }).click({ timeout: 20_000 });
@@ -382,6 +384,25 @@ test("by touch: hold to record, and tap twice to react", async ({ browser }) => 
   await a.getByRole("button", { name: "Discard recording" }).click();
   await hold(mic, 60);
   await expect(mic).toHaveAccessibleName("Record video message");
+  await hold(mic, 1800);
+  for (const page of [a, b]) {
+    const round = page.locator(".message .round-video");
+    await expect(round).toHaveCount(1, { timeout: 20_000 });
+    const video = round.locator("video");
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth > 0 && !v.paused && v.currentTime > 0), { timeout: 15_000 }).toBe(true);
+    // It plays where people can see it. Once the blurred picture lay on top of it.
+    await round.scrollIntoViewIfNeeded();
+    expect(await round.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return document.elementsFromPoint(left + width / 2, top + height / 3)[0]!.tagName;
+    })).toBe("VIDEO");
+    // A tap plays it once with sound. Then it goes on without.
+    await round.click();
+    await expect(round.locator(".round-progress")).toBeVisible();
+    await expect(round.locator(".round-progress")).toHaveCount(0, { timeout: 15_000 });
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.muted && !v.paused)).toBe(true);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/round-${page === a ? "own" : "other"}.png` });
+  }
   await hold(mic, 60);
   await expect(mic).toHaveAccessibleName("Record voice message");
   await expect(voices).toHaveCount(1);

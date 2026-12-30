@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 /** Runs Telegram's tinyasr and tinylid (GPL-3.0-or-later). Audio never leaves this worker. */
+import { tr } from "@/i18n";
 import { BASE, MODELS, SPOKEN, modelFor, urlOf, type ModelFile } from "./models";
 import type { Needs, Reply, Request, Word } from "./protocol";
 
@@ -7,7 +8,7 @@ const RATE = 16_000;
 const send = (r: Reply) => postMessage(r);
 class Missing extends Error {
   constructor(readonly needs: Needs) {
-    super("A speech model is missing");
+    super(tr`A speech model is missing`);
   }
 }
 
@@ -61,19 +62,19 @@ async function installed(): Promise<string[]> {
 
 async function fetchFile(f: ModelFile, onBytes: (n: number) => void): Promise<void> {
   const res = await fetch(urlOf(f), { credentials: "omit", referrerPolicy: "no-referrer" });
-  if (!res.ok || !res.body) throw new Error(`The download failed (${res.status})`);
+  if (!res.ok || !res.body) throw new Error(tr`The download failed (${res.status})`);
   const data = new Uint8Array(f.bytes);
   let at = 0;
   for (const reader = res.body.getReader(); ; ) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (at + value.length > data.length) throw new Error("The download doesn't match the official file");
+    if (at + value.length > data.length) throw new Error(tr`The download doesn't match the official file`);
     data.set(value, at);
     at += value.length;
     onBytes(value.length);
   }
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (hash !== f.sha256) throw new Error("The download doesn't match the official file");
+  if (hash !== f.sha256) throw new Error(tr`The download doesn't match the official file`);
   await store("readwrite", (s) => s.put(data.buffer, f.sha256));
 }
 const downloads = new Map<string, Promise<void>>();
@@ -101,7 +102,7 @@ function download(model: string): Promise<void> {
 }
 async function unpacked(f: ModelFile): Promise<Uint8Array> {
   const data = await store<ArrayBuffer>("readonly", (s) => s.get(f.sha256) as IDBRequest<ArrayBuffer>);
-  if (!data) throw new Error("A speech file is missing");
+  if (!data) throw new Error(tr`A speech file is missing`);
   return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 
@@ -124,7 +125,7 @@ class Engine {
     const e = new Engine(instance.exports as never);
     const [vad, lid] = [await unpacked(BASE.vad), await unpacked(BASE.lid)];
     e.lid = e.pass(lid, (p) => e.x.tinylid_load!(p, lid.length));
-    if (!e.lid) throw new Error("Couldn't start language detection");
+    if (!e.lid) throw new Error(tr`Couldn't start language detection`);
     e.pass(vad, (p) => e.x.tinylid_set_vad!(e.lid, p, vad.length));
     return e;
   }
@@ -156,7 +157,7 @@ class Engine {
     this.model = null;
     const [asr, vad, para] = [await unpacked(m), await unpacked(BASE.vad), await unpacked(BASE.para)];
     const ptr = this.pass(asr, (a) => this.pass(vad, (v) => this.x.tinyasr_load!(a, asr.length, v, vad.length, this.err, 512)));
-    if (!ptr) throw new Error(this.read(this.err) || "Couldn't load the speech model");
+    if (!ptr) throw new Error(this.read(this.err) || tr`Couldn't load the speech model`);
     this.pass(para, (p) => this.x.tinyasr_set_para!(ptr, p, para.length, this.err, 512));
     this.model = { id, ptr };
   }
@@ -176,7 +177,7 @@ class Engine {
   }
 
   private ready(ptr: number, title: string, kind: "file" | "session"): number {
-    if (!ptr) throw new Error(this.read(this.err) || "Couldn't start writing");
+    if (!ptr) throw new Error(this.read(this.err) || tr`Couldn't start writing`);
     // The chat's name helps to spell names right.
     if (title) this.str(title, (t) => (this.x[`tinyasr_${kind}_set_context`] as unknown as (...a: number[]) => void)(ptr, t, 0, 0, 0));
     return ptr;
@@ -255,7 +256,7 @@ async function load(e: Engine, lang: string, own: string[]): Promise<string> {
   const missing = await missingFor(lang, own);
   if (missing) throw new Missing(missing);
   const m = modelFor(lang, await installed(), own);
-  if (!m) throw new Error("This language isn't supported yet");
+  if (!m) throw new Error(tr`This language isn't supported yet`);
   await e.use(m.id);
   return m.langs.find((l) => l === lang) ?? m.langs.find((l) => l.split(/[-_]/)[0] === lang.split(/[-_]/)[0])!;
 }

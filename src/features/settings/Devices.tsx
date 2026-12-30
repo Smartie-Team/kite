@@ -1,3 +1,4 @@
+import { plural, tr } from "@/i18n";
 import type { IMyDevice } from "matrix-js-sdk";
 import { useClient } from "@/matrix/client";
 import { onDevicesChanged, startDeviceVerification, startSelfVerification, useCryptoStore } from "@/matrix/crypto";
@@ -34,9 +35,9 @@ export function Devices() {
     // Servers with OAuth sign-in only end sessions from their own page.
     if (oauth?.account_management_uri) return void openExternal(ids.length === 1 ? manageUrl("org.matrix.device_delete", ids[0]) : manageUrl("org.matrix.devices_list"));
     confirmDialog({
-      title: ids.length === 1 ? "Sign out this device?" : `Sign out ${ids.length} devices?`, text: <>{status !== "ready" && <p><b>This device can't restore your older messages by itself yet.</b> If no other device has them, they're lost. Finish Settings, Encryption first.</p>}<p>{ids.length === 1 ? "It loses" : "They lose"} access to your account and {ids.length === 1 ? "its" : "their"} copy of your messages.</p></>, confirm: "Sign out", danger: true,
+      title: ids.length === 1 ? tr`Sign out this device?` : tr`Sign out ${plural(ids.length, "device")}?`, text: <>{status !== "ready" && <p><b>{tr`This device can't restore your older messages by itself yet.`}</b> {tr`If no other device has them, they're lost. Finish Settings, Encryption first.`}</p>}<p>{ids.length === 1 ? tr`It loses access to your account and its copy of your messages.` : tr`They lose access to your account and their copy of your messages.`}</p></>, confirm: tr`Sign out`, danger: true,
       onConfirm: async () => {
-        await withPasswordAuth(client, "Confirm your password to sign out devices", (auth) => client.deleteMultipleDevices(ids, auth));
+        await withPasswordAuth(client, tr`Confirm your password to sign out devices`, (auth) => client.deleteMultipleDevices(ids, auth));
         reload();
       },
     });
@@ -48,25 +49,25 @@ export function Devices() {
   const row = ({ d, encrypted, verified }: (typeof data)[number], current: boolean) => {
     const name = d.display_name || d.device_id;
     const menu = (at: { x: number; y: number }) => {
-      const items: MenuItem[] = [{ label: "Rename", icon: "edit", onSelect: () => promptDialog({ title: "Rename device", label: "Name", initial: d.display_name ?? "", onSubmit: async (v) => (await client.setDeviceDetails(d.device_id, { display_name: v }), reload()) }) }];
-      if (!verified && encrypted && !current) items.push({ label: "Verify", icon: "shield-ok", onSelect: () => attempt(() => startDeviceVerification(client, d.device_id)) });
-      if (!verified && current) items.push({ label: "Verify this device", icon: "shield-ok", onSelect: () => attempt(() => startSelfVerification(client)) });
-      if (!current) items.push({ label: "Sign out", icon: "logout", danger: true, separator: true, onSelect: () => remove([d.device_id]) });
+      const items: MenuItem[] = [{ label: tr`Rename`, icon: "edit", onSelect: () => promptDialog({ title: tr`Rename device`, label: tr`Name`, initial: d.display_name ?? "", onSubmit: async (v) => (await client.setDeviceDetails(d.device_id, { display_name: v }), reload()) }) }];
+      if (!verified && encrypted && !current) items.push({ label: tr`Verify`, icon: "shield-ok", onSelect: () => attempt(() => startDeviceVerification(client, d.device_id)) });
+      if (!verified && current) items.push({ label: tr`Verify this device`, icon: "shield-ok", onSelect: () => attempt(() => startSelfVerification(client)) });
+      if (!current) items.push({ label: tr`Sign out`, icon: "logout", danger: true, separator: true, onSelect: () => remove([d.device_id]) });
       openMenu(items, at);
     };
     return (
       <div key={d.device_id} onClick={(e) => menu(e.detail ? { x: e.clientX, y: e.clientY } : (({ right, bottom }) => ({ x: right - 200, y: bottom }))(e.currentTarget.getBoundingClientRect()))}>
-        <Row icon={iconFor(d)} tile={verified ? "#34a853" : encrypted ? "#ff9500" : "#8e8e93"} title={name} subtitle={<>{verified ? "Verified" : encrypted ? "Not verified" : "No encryption"} · {current ? "online now" : d.last_seen_ts ? fullTime(d.last_seen_ts) : "never seen"}{d.last_seen_ip && ` · ${d.last_seen_ip}`}</>} chevron onClick={() => undefined} />
+        <Row icon={iconFor(d)} tile={verified ? "#34a853" : encrypted ? "#ff9500" : "#8e8e93"} title={name} subtitle={<>{verified ? tr`Verified` : encrypted ? tr`Not verified` : tr`No encryption`} · {current ? tr`online now` : d.last_seen_ts ? fullTime(d.last_seen_ts) : tr`never seen`}{d.last_seen_ip && ` · ${d.last_seen_ip}`}</>} chevron onClick={() => undefined} />
       </div>
     );
   };
   const stale = others.filter((x) => (x.d.last_seen_ts ?? 0) < Date.now() - INACTIVE);
   return (
     <>
-      {linkable && <Section footer="Sign in on a new device by scanning a code. It gets your encrypted history too."><Row icon="qr" accent title="Link a device" onClick={() => openModal(<QrLoginDialog client={client} onDone={reload} />)} /></Section>}
-      {mine && <Section title="This device">{row(mine, true)}{others.length > 0 && <Row icon="logout" danger title="Sign out all other devices" onClick={() => remove(others.map((x) => x.d.device_id))} />}</Section>}
-      {others.length > 0 && <Section title="Other devices" footer="Verify devices you recognise. Sign out any you don't.">{others.map((x) => row(x, false))}</Section>}
-      {stale.length > 1 && <Section><Row icon="clock" danger title={`Sign out ${stale.length} devices unused for 90 days`} onClick={() => remove(stale.map((x) => x.d.device_id))} /></Section>}
+      {linkable && <Section footer={tr`Sign in on a new device by scanning a code. It gets your encrypted history too.`}><Row icon="qr" accent title={tr`Link a device`} onClick={() => openModal(<QrLoginDialog client={client} onDone={reload} />)} /></Section>}
+      {mine && <Section title={tr`This device`}>{row(mine, true)}{others.length > 0 && <Row icon="logout" danger title={tr`Sign out all other devices`} onClick={() => remove(others.map((x) => x.d.device_id))} />}</Section>}
+      {others.length > 0 && <Section title={tr`Other devices`} footer={tr`Verify devices you recognise. Sign out any you don't.`}>{others.map((x) => row(x, false))}</Section>}
+      {stale.length > 1 && <Section><Row icon="clock" danger title={tr`Sign out ${plural(stale.length, "device")} unused for 90 days`} onClick={() => remove(stale.map((x) => x.d.device_id))} /></Section>}
     </>
   );
 }

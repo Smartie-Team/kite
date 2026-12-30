@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { create } from "zustand";
 import { useLocked, type Slot } from "@/lock";
 import { activeAccount, listAccounts, type Account } from "@/matrix/session";
@@ -23,8 +24,8 @@ export function choose(slot: Slot, title: string, text?: string, then: Step[] = 
   usePages.setState({ choosing: { slot, title, text, opens }, then });
   openSettings("newPasscode");
 }
-export const chooseWipe = (then?: Step[]) => choose({ for: "wipe" }, "Delete everything", "Whoever enters this passcode deletes all accounts, messages and keys from this device, at once and without asking. Without your recovery key you can't read your encrypted messages again.", then);
-export const chooseOnly = (a: Account, then?: Step[]) => choose({ for: "only", userId: a.userId }, `Keep only ${nameOf(a)}`, `Whoever enters this passcode opens ${a.userId} and deletes every other account from this device, with its messages and keys. Kite does it at once, without asking. If you sign out of this account, the passcode deletes everything.`, then);
+export const chooseWipe = (then?: Step[]) => choose({ for: "wipe" }, tr`Delete everything`, tr`Whoever enters this passcode deletes all accounts, messages and keys from this device, at once and without asking. Without your recovery key you can't read your encrypted messages again.`, then);
+export const chooseOnly = (a: Account, then?: Step[]) => choose({ for: "only", userId: a.userId }, tr`Keep only ${nameOf(a)}`, tr`Whoever enters this passcode opens ${a.userId} and deletes every other account from this device, with its messages and keys. Kite does it at once, without asking. If you sign out of this account, the passcode deletes everything.`, then);
 
 /** The first passcode, and one for each of the other accounts if someone wants that. The main one opens the account that's open now. */
 export async function setUp(each: boolean): Promise<void> {
@@ -32,8 +33,8 @@ export async function setUp(each: boolean): Promise<void> {
   const now = activeAccount();
   const several = listAccounts().length > 1;
   const others = each ? listAccounts().filter((a) => a.userId !== now?.userId) : [];
-  choose({ for: "main" }, several ? "Main passcode" : "Set a passcode", !several ? undefined : each ? "You also need it to change your passcodes." : "It opens the account you used last.", [
-    ...others.map((a): Step => ({ slot: { for: "own", userId: a.userId }, title: "Another passcode" })),
+  choose({ for: "main" }, several ? tr`Main passcode` : tr`Set a passcode`, !several ? undefined : each ? tr`You also need it to change your passcodes.` : tr`It opens the account you used last.`, [
+    ...others.map((a): Step => ({ slot: { for: "own", userId: a.userId }, title: tr`Another passcode` })),
     ...(face ? ["face" as const] : []),
     "how",
   ], several && each ? now?.userId : undefined);
@@ -47,6 +48,6 @@ export function advance(): void {
   else if (next) choose(next.slot, next.title, next.text, then, next.opens);
   else {
     openSettings("passcode");
-    toast("Passcode set");
+    toast(tr`Passcode set`);
   }
 }

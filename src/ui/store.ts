@@ -1,3 +1,5 @@
+import { isCancelled } from "@/cancelled";
+import { tr } from "@/i18n";
 import type { MatrixEvent } from "matrix-js-sdk";
 import type { ReactNode } from "react";
 import { create } from "zustand";
@@ -118,7 +120,7 @@ export function toast(text: string, action?: Toast["action"]): void {
 export function errorText(e: unknown): string {
   const data = (e as { data?: { error?: string } } | null)?.data;
   if (data?.error) return data.error;
-  return e instanceof Error ? e.message : "Something went wrong";
+  return e instanceof Error ? e.message : tr`Something went wrong`;
 }
 /** Runs an action from a click handler, reporting failure to the user. */
 /** Someone who changes their mind makes `run` answer false. That is neither a success nor an error. */
@@ -126,7 +128,7 @@ export function attempt(run: () => Promise<unknown>, success?: string): void {
   run().then(
     (done) => success && done !== false && toast(success),
     (e: unknown) => {
-      if (e instanceof Error && e.message === "Cancelled") return;
+      if (isCancelled(e)) return;
       console.error(e);
       toast(errorText(e));
     },

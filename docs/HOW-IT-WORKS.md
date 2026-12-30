@@ -49,6 +49,8 @@ The number on the icon counts for every account, though only one runs at a time.
 
 When the message is a call ([`IncomingCall.swift`](../ios/App/Notify/IncomingCall.swift)), the extension turns the notification into a ringing one. It plays the iPhone's ringtone and vibrates for up to 30 seconds, and a tap answers. This works in encrypted chats without telling the server anything new. If iOS wakes Kite in the meantime, the call screen takes over and the notification goes quiet. If Kite stays closed, the notification rings on for its 30 seconds even when the caller gives up earlier.
 
+The iPhone's call screen only rings ([`CallCentre.swift`](../ios/App/App/CallCentre.swift)). It closes a second after someone answers there, and calls made from Kite never show it. While that screen has a call going, iOS keeps the sound for the app's own process. The call runs in WebKit's processes, which then get picture but no sound. The price is that the lock screen has no buttons to mute or end a call. Element X does the same for its web calls.
+
 - It never renews the access token. Doing that behind the app's back would sign you out.
 - In an encrypted chat it ignores plain messages, because only the server could have made those up.
 - It checks that a message belongs to the chat it claims to be from.
@@ -164,6 +166,14 @@ Older messages come from this copy first. That matters most in chats where peopl
 
 Without a network the copy is all there is. The SDK continues from there with a marker instead of the server's own bookmark. Once the network is back, Kite asks the server for the place next to the last message shown and goes on without a hole. If you were away so long that the server left a gap, the copy starts again from the newer side, since two parts with something missing in between would look like one conversation.
 
+## Searching encrypted chats
+
+A server can't look into encrypted messages, so Kite searches them itself ([`searchIndex.ts`](../src/matrix/searchIndex.ts)). It begins with what the device has. While you wait for more results it reads further back, all chats at the same pace, and says how far it got. A chat is read once. What was read is kept as text, up to 20,000 messages per chat, encrypted with the same key as drafts.
+
+[`searchBook.ts`](../src/matrix/searchBook.ts) has the rules. Edits replace the old words also when the edit was read first, deleted messages go out of the text, a gap in the chat gets filled in later, and messages without a key wait for it.
+
+The server does get the words you type. The same search field also looks for people, public chats and messages in chats without encryption, and only the server can answer that.
+
 ## Messages that are on their way
 
 iOS can stop an app at any moment, also while it sends something. After a start the SDK takes everything that was on its way for failed, even what had arrived, and while anything in a chat has failed it refuses to send whatever comes next, down to a reaction. [`unsent.ts`](../src/matrix/unsent.ts) and [`sdkFixes.ts`](../src/matrix/sdkFixes.ts) change that:
@@ -175,6 +185,20 @@ iOS can stop an app at any moment, also while it sends something. After a start 
 ## Settings on all devices
 
 [`settingsSync.ts`](../src/matrix/settingsSync.ts) keeps personal settings in the account's data on the server, see [MATRIX.md](MATRIX.md). A change without a network waits on the device and goes out later. The first time, a device brings along what someone had changed on it, unless another device has already set it. Every value from the server is checked before Kite uses it.
+
+## Reminders
+
+"Remind me" writes down which message and when, in the account's data ([`reminders.ts`](../src/matrix/reminders.ts)). So every device has the same list, and ticking one off anywhere takes it away everywhere. The server learns the ids and the time, not the words.
+
+An iPhone gets all coming reminders in advance and shows them by itself, also with Kite closed. If you change a reminder on another device, the iPhone hears of it the next time Kite runs there. On the Mac and in a browser Kite has to be running. A reminder you've missed waits at the top of the inbox.
+
+The iPhone keeps the text of a coming reminder. So Kite writes it anew when the message is edited, takes it back when the message is deleted or the account leaves the device, and leaves the words out for every account while there's a passcode or message previews are off.
+
+## Words on the screen
+
+The source has its texts in English, as `` tr`Delete ${name}?` ``. [`uk.ts`](../src/uk.ts) has the Ukrainian ones under the same words with numbers for what changes: `Delete {0}?`. [`i18n.ts`](../src/i18n.ts) puts them together and knows that Ukrainian counts in three forms. What the apps say without the page, such as notifications, is in `uk.lproj`. A test reads the source and fails if a text has no translation, so a new language is one more file.
+
+On an iPhone the language is chosen for Kite in the iPhone's settings, and the text size comes from there too ([`theme.ts`](../src/theme.ts)). Sizes in the styles are multiplied by `--ui`, and bars grow less than lists do.
 
 ## Drafts on all devices
 

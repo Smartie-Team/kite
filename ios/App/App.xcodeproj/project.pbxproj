@@ -34,6 +34,10 @@
 		5A4ED0012F00000100C1E001 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4ED0022F00000100C1E001 /* Shared.swift */; };
 		5A4ED0102F00000100C1E001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4ED0202F00000100C1E001 /* ShareViewController.swift */; };
 		5A4ED0132F00000100C1E001 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A4ED0232F00000100C1E001 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1A9600012F00000100C1E001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1A9600102F00000100C1E001 /* Localizable.strings */; };
+		1A9600022F00000100C1E001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1A9600112F00000100C1E001 /* InfoPlist.strings */; };
+		1A9600032F00000100C1E001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1A9600102F00000100C1E001 /* Localizable.strings */; };
+		1A9600042F00000100C1E001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1A9600102F00000100C1E001 /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -101,6 +105,8 @@
 		5A4ED0232F00000100C1E001 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A4ED0242F00000100C1E001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5A4ED0252F00000100C1E001 /* Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
+		1A9600202F00000100C1E001 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
+		1A9600212F00000100C1E001 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -157,6 +163,8 @@
 				F11ECE522F00000100C1E001 /* PrivacyInfo.xcprivacy */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				1A9600102F00000100C1E001 /* Localizable.strings */,
+				1A9600112F00000100C1E001 /* InfoPlist.strings */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
@@ -218,6 +226,7 @@
 			buildConfigurationList = 4071F0402F00000100C1E001 /* Build configuration list for PBXNativeTarget "Notify" */;
 			buildPhases = (
 				4071F0332F00000100C1E001 /* Sources */,
+				1A9600302F00000100C1E001 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -233,6 +242,7 @@
 			buildConfigurationList = 5A4ED0402F00000100C1E001 /* Build configuration list for PBXNativeTarget "Share" */;
 			buildPhases = (
 				5A4ED0332F00000100C1E001 /* Sources */,
+				1A9600312F00000100C1E001 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -266,6 +276,7 @@
 			knownRegions = (
 				en,
 				Base,
+				uk,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -294,6 +305,24 @@
 				F11ECE512F00000100C1E001 /* PrivacyInfo.xcprivacy in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				1A9600012F00000100C1E001 /* Localizable.strings in Resources */,
+				1A9600022F00000100C1E001 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A9600302F00000100C1E001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A9600032F00000100C1E001 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A9600312F00000100C1E001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A9600042F00000100C1E001 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -360,6 +389,22 @@
 				504EC3111FED79650016851F /* Base */,
 			);
 			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		1A9600102F00000100C1E001 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				1A9600202F00000100C1E001 /* uk */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		1A9600112F00000100C1E001 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				1A9600212F00000100C1E001 /* uk */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
@@ -485,7 +530,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = 0.5.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix;
@@ -508,7 +553,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = 0.5.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -532,7 +577,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Notify;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -555,7 +600,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Notify;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -578,7 +623,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -601,7 +646,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kite.matrix.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

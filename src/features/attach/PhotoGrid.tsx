@@ -1,3 +1,4 @@
+import { tr, translate } from "@/i18n";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { photoUrl, type LibraryItem } from "@/platform/photos";
 import { useEvent } from "@/ui/hooks";
@@ -107,7 +108,7 @@ export function PhotoGrid({ library, edited, chosen, onToggle, onOpen, onCamera,
   if (width) {
     for (let slot = rows.from * cols; slot < Math.min((rows.to + 1) * cols, total + first); slot++) {
       const place = { width: size, height: size, transform: `translate(${(slot % cols) * step}px, ${Math.floor(slot / cols) * step}px)` };
-      if (slot < first) cells.push(<button key="camera" type="button" className="pick pick-camera" style={place} aria-label="Camera" onClick={onCamera}>{live && <LiveCamera />}<Icon name="camera" size={34} stroke={1.6} /></button>);
+      if (slot < first) cells.push(<button key="camera" type="button" className="pick pick-camera" style={place} aria-label={tr`Camera`} onClick={onCamera}>{live && <LiveCamera />}<Icon name="camera" size={34} stroke={1.6} /></button>);
       else {
         const item = library.at(slot - first);
         cells.push(<Cell key={item?.id ?? slot} own={item && edited.get(item.id)?.url} index={slot - first} item={item} n={item && chosen.get(item.id)} x={place.transform} size={size} onToggle={toggle} onOpen={show} />);
@@ -122,16 +123,16 @@ export function PhotoGrid({ library, edited, chosen, onToggle, onOpen, onCamera,
 }
 
 const Cell = memo(function Cell({ index, item, own, n, x, size, onToggle, onOpen }: { index: number; item?: LibraryItem; own?: string; n?: number; x: string; size: number; onToggle: (item: LibraryItem, on: boolean) => void; onOpen: (index: number, cell: Element) => void }) {
-  const what = `${item?.video ? "video" : "photo"} ${index + 1}`;
+  const what = item?.video ? "video" : "photo";
   return (
     <div className="pick" data-id={item?.id} data-on={n ? true : undefined} style={{ width: size, height: size, transform: x }}>
       {item && (
         <>
-          <button type="button" className="pick-open" aria-label={`Open ${what}`} onClick={(e) => onOpen(index, e.currentTarget)}>
+          <button type="button" className="pick-open" aria-label={`${translate(`Open ${what}`)} ${index + 1}`} onClick={(e) => onOpen(index, e.currentTarget)}>
             <img src={own ?? photoUrl(item.id, Math.min(600, Math.ceil(size * devicePixelRatio)))} alt="" decoding="async" draggable={false} />
             {item.video && <span className="pick-time"><Icon name="video" size={13} />{duration(item.seconds * 1000)}</span>}
           </button>
-          <Choice n={n} label={`Choose ${what}`} onClick={() => onToggle(item, !n)} />
+          <Choice n={n} label={`${translate(`Choose ${what}`)} ${index + 1}`} onClick={() => onToggle(item, !n)} />
         </>
       )}
     </div>

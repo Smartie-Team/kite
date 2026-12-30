@@ -1,4 +1,5 @@
 /** Speech to text on this device. The audio and the words never leave it. */
+import { tr } from "@/i18n";
 import { create } from "zustand";
 import { systemLanguages } from "@/platform";
 import { getSettings, setSettings } from "@/settings";
@@ -25,7 +26,7 @@ const ownLangs = () => [...new Set([getSettings().lastSpeechLang, ...deviceLangs
 /** Carries what is missing, so the interface can offer to download it. */
 export class NeedsModel extends Error {
   constructor(readonly needs: Needs) {
-    super("A speech model is missing");
+    super(tr`A speech model is missing`);
   }
 }
 
@@ -68,7 +69,7 @@ function wake(): Worker {
     worker = null;
     const all = [...jobs.values()];
     jobs.clear();
-    all.forEach((j) => j.reject(new Error("Speech recognition stopped")));
+    all.forEach((j) => j.reject(new Error(tr`Speech recognition stopped`)));
   };
   return worker;
 }
@@ -144,9 +145,9 @@ async function toPcm(blob: Blob): Promise<Float32Array> {
   try {
     sound = await new OfflineAudioContext(1, 1, 16_000).decodeAudioData(await blob.arrayBuffer());
   } catch {
-    throw new Error("This device can't read the recording");
+    throw new Error(tr`This device can't read the recording`);
   }
-  if (sound.duration > MAX_SECONDS) throw new Error("This recording is too long to write out");
+  if (sound.duration > MAX_SECONDS) throw new Error(tr`This recording is too long to write out`);
   const mono = sound.getChannelData(0).slice();
   for (let c = 1; c < sound.numberOfChannels; c++) {
     const other = sound.getChannelData(c);

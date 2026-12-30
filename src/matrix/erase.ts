@@ -10,6 +10,7 @@ import { forgetHistory } from "./offline";
 import { forgetPushText } from "./pushText";
 import { useChats } from "./rooms";
 import { activeAccount, databasesOf, deleteDatabases, forgetAccount, leftName, listAccounts, loadSecrets, newKeyName, orphans, secretKey, setActiveAccount, type Account, type Secrets } from "./session";
+import { forgetSearch } from "./searchIndex";
 import { forgetThreads } from "./threadStore";
 
 /**
@@ -30,7 +31,7 @@ interface Order {
 }
 const ORDER = "kite.erasing";
 /** What belongs to the device, or is kept apart for each account. The rest goes. */
-const SHARED = ["accounts", "active", "settings", "lock", "drafts", "scheduledTexts", "draftSync", "settingsSync", "sidebar", "info", "pushWorkedAt", "codes", "tries", "sealKey", "erasing"].map((k) => `kite.${k}`);
+const SHARED = ["accounts", "active", "settings", "lock", "drafts", "scheduledTexts", "draftSync", "settingsSync", "sidebar", "info", "pushWorkedAt", "codes", "tries", "sealKey", "erasing", "language"].map((k) => `kite.${k}`);
 const LOGOUT_MS = 4000;
 /** A page with nothing open can delete everything. If it still can't after this many starts, another one won't help. */
 const STARTS = 4;
@@ -60,7 +61,7 @@ async function sweep({ gone, keep, codes, orphans = [] }: Order, busy: string[] 
     setActiveAccount(keep.userId);
     for (const a of gone) {
       done.push(await within(3000, forgetAccount(a.userId)));
-      await within(2000, Promise.all([forgetThreads(a.userId), forgetHistory(a.userId)]));
+      done.push(await within(2000, Promise.all([forgetThreads(a.userId), forgetHistory(a.userId), forgetSearch(a.userId)])));
     }
     setSettings({ foldedInbox: [] }); // Names chats of any account.
   }
@@ -70,7 +71,7 @@ async function sweep({ gone, keep, codes, orphans = [] }: Order, busy: string[] 
   }
   forgetRounds();
   sessionStorage.clear();
-  const safe = [...busy, ...(keep ? [...databasesOf(keep), "kite-threads", "kite-history", "kite-speech"] : [])];
+  const safe = [...busy, ...(keep ? [...databasesOf(keep), "kite-threads", "kite-history", "kite-search", "kite-speech"] : [])];
   // Also its message keys from an earlier sign-in, which may still have to move over.
   const mine = keep && `kite-crypto-${keep.userId}-`;
   const databases = (await indexedDB.databases()).map((d) => d.name!).filter((name) => !safe.includes(name) && !(mine && name.startsWith(mine)));

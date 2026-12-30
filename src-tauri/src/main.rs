@@ -60,45 +60,48 @@ mod secure {
     }
 }
 
-/// Item ids are the command names in src/shortcuts.ts.
-fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let item = |id: &str, label: &str, key: Option<&str>| MenuItem::with_id(app, id, label, true, key);
+type Words = std::collections::HashMap<String, String>;
+/// Item ids are the command names in src/shortcuts.ts. The menu starts in English. The page then sends its own words, see src/shortcuts.ts.
+fn build_menu(app: &AppHandle, words: &Words) -> tauri::Result<Menu<Wry>> {
+    let said = |text: &str| words.get(text).map(String::as_str);
+    let item = |id: &str, label: &str, key: Option<&str>| MenuItem::with_id(app, id, said(label).unwrap_or(label), true, key);
+    let title = |text: &'static str| said(text).unwrap_or(text).to_string();
     let line = || PredefinedMenuItem::separator(app);
     Menu::with_items(
         app,
         &[
             &Submenu::with_items(app, "Kite", true, &[
-                &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,
+                &PredefinedMenuItem::about(app, said("About Kite"), Some(AboutMetadata::default()))?,
                 &line()?,
                 &item("settings", "Settings…", Some("Cmd+,"))?,
                 &item("lock", "Lock Kite", Some("Cmd+L"))?,
                 &line()?,
-                &PredefinedMenuItem::services(app, None)?,
+                &PredefinedMenuItem::services(app, said("Services"))?,
                 &line()?,
-                &PredefinedMenuItem::hide(app, None)?,
-                &PredefinedMenuItem::hide_others(app, None)?,
-                &PredefinedMenuItem::show_all(app, None)?,
+                &PredefinedMenuItem::hide(app, said("Hide Kite"))?,
+                &PredefinedMenuItem::hide_others(app, said("Hide Others"))?,
+                &PredefinedMenuItem::show_all(app, said("Show All"))?,
                 &line()?,
-                &PredefinedMenuItem::quit(app, None)?,
+                &PredefinedMenuItem::quit(app, said("Quit Kite"))?,
             ])?,
-            &Submenu::with_items(app, "File", true, &[
+            &Submenu::with_items(app, title("File"), true, &[
                 &item("new-chat", "New Message", Some("Cmd+N"))?,
                 &line()?,
-                &PredefinedMenuItem::close_window(app, None)?,
+                &PredefinedMenuItem::close_window(app, said("Close Window"))?,
             ])?,
-            &Submenu::with_items(app, "Edit", true, &[
-                &PredefinedMenuItem::undo(app, None)?,
-                &PredefinedMenuItem::redo(app, None)?,
+            &Submenu::with_items(app, title("Edit"), true, &[
+                &PredefinedMenuItem::undo(app, said("Undo"))?,
+                &PredefinedMenuItem::redo(app, said("Redo"))?,
                 &line()?,
-                &PredefinedMenuItem::cut(app, None)?,
-                &PredefinedMenuItem::copy(app, None)?,
-                &PredefinedMenuItem::paste(app, None)?,
-                &PredefinedMenuItem::select_all(app, None)?,
+                &PredefinedMenuItem::cut(app, said("Cut"))?,
+                &PredefinedMenuItem::copy(app, said("Copy"))?,
+                &PredefinedMenuItem::paste(app, said("Paste"))?,
+                &PredefinedMenuItem::select_all(app, said("Select All"))?,
                 &line()?,
                 &item("search", "Search Chats", Some("Cmd+K"))?,
                 &item("search-chat", "Find in Chat", Some("Cmd+F"))?,
             ])?,
-            &Submenu::with_items(app, "Go", true, &[
+            &Submenu::with_items(app, title("Go"), true, &[
                 &item("chats", "Chats", Some("Cmd+1"))?,
                 &item("contacts", "Contacts", Some("Cmd+2"))?,
                 &item("calls", "Calls", Some("Cmd+3"))?,
@@ -109,14 +112,19 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 &line()?,
                 &item("info", "Chat Info", Some("Cmd+Shift+I"))?,
             ])?,
-            &Submenu::with_items(app, "Window", true, &[
-                &PredefinedMenuItem::minimize(app, None)?,
-                &PredefinedMenuItem::maximize(app, None)?,
-                &PredefinedMenuItem::fullscreen(app, None)?,
+            &Submenu::with_items(app, title("Window"), true, &[
+                &PredefinedMenuItem::minimize(app, said("Minimize"))?,
+                &PredefinedMenuItem::maximize(app, said("Zoom"))?,
+                &PredefinedMenuItem::fullscreen(app, said("Full Screen"))?,
             ])?,
-            &Submenu::with_items(app, "Help", true, &[&item("shortcuts", "Keyboard Shortcuts", None)?])?,
+            &Submenu::with_items(app, title("Help"), true, &[&item("shortcuts", "Keyboard Shortcuts", None)?])?,
         ],
     )
+}
+
+#[tauri::command]
+fn menu_words(app: AppHandle, words: Words) -> Result<(), String> {
+    build_menu(&app, &words).and_then(|menu| app.set_menu(menu)).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn show_main(app: &AppHandle) {
@@ -135,8 +143,8 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![languages, clock, secure::secure_get, secure::secure_set, secure::secure_remove, location::location_start, location::location_stop, model::model_state, model::model_download, model::model_cancel, model::model_remove, model::model_run, notify::notify_permission, notify::notify_show, notify::notify_clear, notify::notify_clicked, notify::notify_answers, notify::notify_answered])
-        .menu(build_menu)
+        .invoke_handler(tauri::generate_handler![menu_words, languages, clock, secure::secure_get, secure::secure_set, secure::secure_remove, location::location_start, location::location_stop, model::model_state, model::model_download, model::model_cancel, model::model_remove, model::model_run, notify::notify_permission, notify::notify_show, notify::notify_clear, notify::notify_clicked, notify::notify_answers, notify::notify_answered])
+        .menu(|app| build_menu(app, &Words::new()))
         .on_menu_event(|app, event| {
             show_main(app);
             let _ = app.emit("menu", event.id().as_ref());

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import jsQR from "jsqr";
 import QRCode from "qrcode";
 import { VerificationPhase, VerificationRequestEvent, VerifierEvent, type ShowQrCodeCallbacks, type ShowSasCallbacks, type VerificationRequest, type Verifier } from "matrix-js-sdk/lib/crypto-api";
@@ -51,43 +52,43 @@ function VerificationDialog({ request }: { request: VerificationRequest }) {
     useCryptoStore.setState({ request: null });
   };
   const guard = (p: Promise<unknown>) => void p.catch((e: unknown) => setError(errorText(e)));
-  const who = request.isSelfVerification ? "your other device" : request.otherUserId;
+  const who = request.isSelfVerification ? tr`your other device` : request.otherUserId;
   const { phase } = request;
 
-  let title = request.isSelfVerification ? "Verify device" : "Verify contact";
+  let title = request.isSelfVerification ? tr`Verify device` : tr`Verify contact`;
   let body: React.ReactNode;
-  let actions: React.ReactNode = <Button variant="plain" onClick={close}>Cancel</Button>;
+  let actions: React.ReactNode = <Button variant="plain" onClick={close}>{tr`Cancel`}</Button>;
   if (error || phase === VerificationPhase.Cancelled) {
-    title = "Not verified";
-    body = <p className="dialog-text">{error ?? (request.cancellationCode === "m.mismatched_sas" ? "The emoji didn't match, so the connection may not be private." : request.cancellationCode === "m.timeout" ? "The request timed out." : "Verification was cancelled.")}</p>;
-    actions = <Button onClick={close}>Close</Button>;
+    title = tr`Not verified`;
+    body = <p className="dialog-text">{error ?? (request.cancellationCode === "m.mismatched_sas" ? tr`The emoji didn't match, so the connection may not be private.` : request.cancellationCode === "m.timeout" ? tr`The request timed out.` : tr`Verification was cancelled.`)}</p>;
+    actions = <Button onClick={close}>{tr`Close`}</Button>;
   } else if (phase === VerificationPhase.Done) {
-    title = "Verified";
-    body = <div className="verify-done"><Icon name="shield-ok" size={72} stroke={1.4} /><p>{request.isSelfVerification ? "This device is trusted. Older encrypted messages will appear as their keys arrive." : `Messages with ${request.otherUserId} are confirmed private.`}</p></div>;
-    actions = <Button onClick={close}>Done</Button>;
+    title = tr`Verified`;
+    body = <div className="verify-done"><Icon name="shield-ok" size={72} stroke={1.4} /><p>{request.isSelfVerification ? tr`This device is trusted. Older encrypted messages will appear as their keys arrive.` : tr`Messages with ${request.otherUserId} are confirmed private.`}</p></div>;
+    actions = <Button onClick={close}>{tr`Done`}</Button>;
   } else if (reciprocate) {
-    body = <p className="dialog-text">Does {who} show a tick?</p>;
-    actions = <><Button variant="danger" onClick={() => reciprocate.cancel()}>No</Button><Button onClick={() => (reciprocate.confirm(), setReciprocate(null), setConfirmed(true))}>Yes</Button></>;
+    body = <p className="dialog-text">{tr`Does ${who} show a tick?`}</p>;
+    actions = <><Button variant="danger" onClick={() => reciprocate.cancel()}>{tr`No`}</Button><Button onClick={() => (reciprocate.confirm(), setReciprocate(null), setConfirmed(true))}>{tr`Yes`}</Button></>;
   } else if (sas) {
     body = (
       <>
-        <p className="dialog-text">Check that {who} shows the same emoji in the same order.</p>
+        <p className="dialog-text">{tr`Check that ${who} shows the same emoji in the same order.`}</p>
         <div className="sas">{sas.sas.emoji?.map(([emoji, name], i) => <span key={i}><b className="emoji">{emoji}</b><small>{name}</small></span>) ?? <b className="sas-numbers">{sas.sas.decimal?.join("  ")}</b>}</div>
-        {confirmed && <p className="muted center"><Spinner size={16} /> Waiting for the other side…</p>}
+        {confirmed && <p className="muted center"><Spinner size={16} /> {tr`Waiting for the other side…`}</p>}
       </>
     );
-    actions = <><Button variant="danger" disabled={confirmed} onClick={() => sas.mismatch()}>They don't match</Button><Button disabled={confirmed} onClick={() => (setConfirmed(true), guard(sas.confirm()))}>They match</Button></>;
+    actions = <><Button variant="danger" disabled={confirmed} onClick={() => sas.mismatch()}>{tr`They don't match`}</Button><Button disabled={confirmed} onClick={() => (setConfirmed(true), guard(sas.confirm()))}>{tr`They match`}</Button></>;
   } else if (phase === VerificationPhase.Requested && !request.initiatedByMe) {
-    body = <p className="dialog-text">{request.isSelfVerification ? "Another device signed in to your account wants to be verified. Only accept if it was you." : `${request.otherUserId} wants to verify that your chats are private.`}</p>;
-    actions = <><Button variant="plain" onClick={close}>Decline</Button><Button busy={request.accepting} onClick={() => guard(request.accept())}>Accept</Button></>;
+    body = <p className="dialog-text">{request.isSelfVerification ? tr`Another device signed in to your account wants to be verified. Only accept if it was you.` : tr`${request.otherUserId} wants to verify that your chats are private.`}</p>;
+    actions = <><Button variant="plain" onClick={close}>{tr`Decline`}</Button><Button busy={request.accepting} onClick={() => guard(request.accept())}>{tr`Accept`}</Button></>;
   } else if (phase === VerificationPhase.Ready && scanning) {
     body = <QrScanner onCode={(data) => (setScanning(false), guard(request.scanQRCode(data).then(run)))} onError={(m) => (setScanning(false), setError(m))} />;
-    actions = <Button variant="plain" onClick={() => setScanning(false)}>Back</Button>;
+    actions = <Button variant="plain" onClick={() => setScanning(false)}>{tr`Back`}</Button>;
   } else if (phase === VerificationPhase.Ready) {
     body = <ReadyBody request={request} onScan={() => setScanning(true)} />;
-    actions = <><Button variant="plain" onClick={close}>Cancel</Button>{request.otherPartySupportsMethod(SAS) && <Button onClick={() => guard(request.startVerification(SAS).then(run))}>Compare emoji</Button>}</>;
+    actions = <><Button variant="plain" onClick={close}>{tr`Cancel`}</Button>{request.otherPartySupportsMethod(SAS) && <Button onClick={() => guard(request.startVerification(SAS).then(run))}>{tr`Compare emoji`}</Button>}</>;
   } else {
-    body = <div className="center"><Spinner /><p className="muted">{phase === VerificationPhase.Started ? "Connecting…" : `Accept the request on ${request.isSelfVerification ? "your other device" : "their device"}.`}</p></div>;
+    body = <div className="center"><Spinner /><p className="muted">{phase === VerificationPhase.Started ? tr`Connecting…` : request.isSelfVerification ? tr`Accept the request on your other device.` : tr`Accept the request on their device.`}</p></div>;
   }
   return <Dialog title={title} onClose={close} actions={actions}>{body}</Dialog>;
 }
@@ -106,9 +107,9 @@ function ReadyBody({ request, onScan }: { request: VerificationRequest; onScan: 
   const canScan = request.otherPartySupportsMethod(QR_SHOW) && !!navigator.mediaDevices?.getUserMedia;
   return (
     <div className="verify-ready">
-      <canvas ref={canvas} hidden={!shown} aria-label="Verification QR code" />
-      <p className="dialog-text">{shown ? "Scan this code with the other device, or compare emoji." : "Compare a short list of emoji on both devices."}</p>
-      {canScan && <Button variant="tinted" onClick={onScan}><Icon name="qr" size={18} />Scan their code</Button>}
+      <canvas ref={canvas} hidden={!shown} aria-label={tr`Verification QR code`} />
+      <p className="dialog-text">{shown ? tr`Scan this code with the other device, or compare emoji.` : tr`Compare a short list of emoji on both devices.`}</p>
+      {canScan && <Button variant="tinted" onClick={onScan}><Icon name="qr" size={18} />{tr`Scan their code`}</Button>}
     </div>
   );
 }
@@ -141,7 +142,7 @@ export function QrScanner({ onCode, onError }: { onCode: (data: Uint8ClampedArra
         void video.current!.play();
         tick();
       },
-      () => live && onError("Allow camera access to scan the code"),
+      () => live && onError(tr`Allow camera access to scan the code`),
     );
     return () => {
       live = false;

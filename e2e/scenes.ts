@@ -315,6 +315,27 @@ export const SCENES: Record<string, (s: Start) => Promise<void>> = {
     expect(seen, "whether the row had the deleted text, and since when").toEqual(["false 0"]);
     await expectTruth(page, world, "after a restart");
   },
+  "an old message deleted in a gap leaves no text on the device": async ({ page, world, room }) => {
+    const [ann, bob] = world.others as [World["me"], World["me"]];
+    const id = await world.say(room, bob, "My secret bakery");
+    for (let i = 1; i <= 80; i++) await world.say(room, i % 2 ? ann : bob, `Line ${i}`);
+    await expectTruth(page, world, "before");
+    const kept = () => keptIn(page, "My secret bakery");
+    await expect.poll(kept, { timeout: 40_000 }).toContain("kite-history/rooms");
+    // After a start only the newest messages are in memory. The deleted one isn't.
+    await page.reload();
+    await expectTruth(page, world, "after a start");
+    await page.waitForTimeout(4000);
+    mayLoseConnection(page);
+    await page.context().setOffline(true);
+    await world.remove(room, (await world.said(room)).find((m) => m.id === id)!);
+    for (let i = 81; i <= 120; i++) await world.say(room, i % 2 ? ann : bob, `Line ${i}`);
+    room.gap = true;
+    await page.waitForTimeout(3000);
+    await page.context().setOffline(false);
+    await expect(page.locator(`.chat-row[data-id="${room.id}"]`)).toContainText("Line 120", { timeout: 30_000 });
+    await expect.poll(kept, { timeout: 45_000 }).toEqual([]);
+  },
   ...Object.fromEntries([0, 14].map((between) => [`what the device kept doesn't bring back a reply that was deleted meanwhile${between ? ", further up" : ""}`, async ({ page, world, room }: Start) => {
     const [ann, bob] = world.others as [World["me"], World["me"]];
     const root = await world.say(room, ann, "Who brings bread?");

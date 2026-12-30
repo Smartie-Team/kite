@@ -2,6 +2,7 @@
  * Several photos and videos in one message, as Element X sends them (MSC4274). The rest of Kite works with messages
  * that have one file, so each file here is handed out as a message of its own that never leaves the device.
  */
+import { plural, tr } from "@/i18n";
 import { MatrixEvent } from "matrix-js-sdk";
 
 type Content = Record<string, any>;
@@ -48,10 +49,9 @@ export function galleryName(content: Content): string {
   const items = galleryItems(content);
   const n = items.length;
   const only = (type: string) => items.every((i) => i.msgtype === type);
-  const s = n === 1 ? "" : "s";
-  if (!n) return "🖼 Album";
-  if (only("m.image")) return `🖼 ${n} photo${s}`;
-  if (only("m.video")) return `📹 ${n} video${s}`;
-  if (items.every((i) => i.msgtype === "m.image" || i.msgtype === "m.video")) return `🖼 ${n} photos and videos`;
-  return `📎 ${n} file${s}`;
+  if (!n) return tr`🖼 Album`;
+  if (only("m.image")) return `🖼 ${plural(n, "photo")}`;
+  if (only("m.video")) return `📹 ${plural(n, "video")}`;
+  if (items.every((i) => i.msgtype === "m.image" || i.msgtype === "m.video")) return tr`🖼 ${n} photos and videos`;
+  return `📎 ${plural(n, "file")}`;
 }

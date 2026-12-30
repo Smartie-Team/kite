@@ -81,7 +81,7 @@ test("a tap on the notification of a ringing call answers it, also when the tap 
     call_id: id, party_id: "bot", version: "1", lifetime: 60_000, offer: { type: "offer", sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=rtpmap:111 opus/48000/2\r\na=mid:0\r\na=sendrecv\r\na=rtcp-mux\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\na=fingerprint:sha-256 " + Array(32).fill("AB").join(":") + "\r\na=setup:actpass\r\n" },
   });
   const started = async () => (await asked(a, "callStart")).map((o) => o.id);
-  const answered = async () => (await asked(a, "callUpdate")).filter((o) => o.answered).map((o) => o.id);
+  const answered = async () => (await asked(a, "callEnd")).filter((o) => o.reason === "answered").map((o) => o.id);
   const hangUp = (id: string) => call("PUT", `/rooms/${encodeURIComponent(room_id!)}/send/m.call.hangup/bye${n++}`, bot!, { call_id: id, party_id: "bot", version: "1", reason: "user_hangup" });
 
   // Nobody tapped, so it only rings.

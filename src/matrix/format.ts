@@ -1,4 +1,5 @@
 /** Markdown in, safe HTML out. All HTML shown in the app goes through sanitizeHtml. */
+import { tr } from "@/i18n";
 import DOMPurify from "dompurify";
 import { Marked, type TokenizerAndRendererExtension } from "marked";
 import { parseMatrixLink, userLink } from "./links";
@@ -102,7 +103,7 @@ purifier.addHook("afterSanitizeAttributes", (node) => {
     el.className = "spoiler";
     el.setAttribute("role", "button");
     el.setAttribute("tabindex", "0");
-    el.setAttribute("aria-label", "Hidden text. Activate to reveal.");
+    el.setAttribute("aria-label", tr`Hidden text. Activate to reveal.`);
   } else if (el.tagName === "CODE") {
     const lang = [...el.classList].find((c) => c.startsWith("language-"));
     el.className = lang ?? "";

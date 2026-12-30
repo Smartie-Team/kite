@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { ClientEvent, MatrixEventEvent, RoomEvent, SyncState, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { APP_NAME } from "@/config";
 import { isAppFocused, notifications, onReturn, platform } from "@/platform";
@@ -50,7 +51,7 @@ export function watchNotifications(client: MatrixClient): () => void {
     const sender = memberName(room, ev.getSender());
     // What a passcode hides shouldn't show up on the lock screen either.
     const preview = settings.notifyPreview && !useLocked.getState().locked;
-    const text = preview ? summarize(ev, room) : "New message";
+    const text = preview ? summarize(ev, room) : tr`New message`;
     const threadId = ev.threadRootId && ev.threadRootId !== id ? ev.threadRootId : undefined;
     const show = () => void notifications.show({
       title: preview ? (chat?.name ?? room.name) : APP_NAME,

@@ -128,6 +128,46 @@ test("a chat marked as read stays so with all its threads, also while someone sc
   await restart("a new reply in the other one");
 });
 
+test("a chat marked as read stays so when the server first says that nothing is unread, and only then why", async ({ browser }) => {
+  const { page, world, room, ann, bob, row, is, restart } = await start(await newPage(browser, { serviceWorkers: "block" }));
+  // Synapse does this now and then. Here it always does: what it says about receipts comes one answer later.
+  let late: unknown[] = [];
+  let marking = false;
+  let parts = 0;
+  await page.route(/\/sync(\?|$)/, async (route) => {
+    if (route.request().method() === "OPTIONS") return route.continue();
+    try {
+      if (late.length) {
+        const since = new URL(route.request().url()).searchParams.get("since");
+        const join = { [room.id]: { timeline: { events: [], limited: false, prev_batch: since }, ephemeral: { events: late }, unread_notifications: { notification_count: 0, highlight_count: 0 } } };
+        late = [];
+        return await route.fulfill({ json: { next_batch: since, rooms: { join } }, headers: { "Access-Control-Allow-Origin": "*" } });
+      }
+      const response = await route.fetch({ timeout: 60_000 });
+      const news = await response.json();
+      const here = news.rooms?.join?.[room.id];
+      if (marking && here?.unread_notifications?.notification_count === 0) {
+        parts++;
+        late = here.ephemeral?.events?.filter((e: { type: string }) => e.type === "m.receipt") ?? [];
+        if (late.length) here.ephemeral.events = [];
+      }
+      await route.fulfill({ response, json: news });
+    } catch { /* The page has gone, or gave up on the request. */ }
+  });
+  const [bread, salt] = [await world.say(room, ann, "Who brings bread?"), await world.say(room, ann, "Who brings salt?")];
+  await world.say(room, bob, "I do", { thread: bread });
+  await world.say(room, bob, "Not me", { thread: salt, mention: true });
+  for (let i = 1; i <= 30; i++) await world.say(room, i % 2 ? ann : bob, `Line ${i}`);
+  await is("a lot unread");
+  marking = true;
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark as read" }).click();
+  await world.allRead(room);
+  await is("marked as read");
+  expect(parts).toBeGreaterThan(0);
+  await restart("marked as read");
+});
+
 test("an app that knows nothing of threads reads them along with the chat, up to where it got", async ({ browser }) => {
   const { world, room, ann, bob, is, restart } = await start(await newPage(browser));
   const bread = await world.say(room, ann, "Who brings bread?");

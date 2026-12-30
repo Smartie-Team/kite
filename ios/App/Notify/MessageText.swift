@@ -9,27 +9,27 @@ enum MessageText {
         // With a file name next to it, the text is a caption. Without one, it is the file name.
         let caption = name != nil && name != content["body"] as? String ? words(content) : nil
         switch type {
-        case "m.sticker": return "\(content["body"] as? String ?? "") Sticker".trimmingCharacters(in: .whitespaces)
+        case "m.sticker": return "\(content["body"] as? String ?? "") \(String(localized: "Sticker"))".trimmingCharacters(in: .whitespaces)
         case "m.reaction":
-            return ((content["m.relates_to"] as? [String: Any])?["key"] as? String).map { "Reacted \($0)" }
+            return ((content["m.relates_to"] as? [String: Any])?["key"] as? String).map { String(localized: "Reacted \($0)") }
         case "m.poll.start", "org.matrix.msc3381.poll.start":
             let poll = content["m.poll"] as? [String: Any] ?? content["org.matrix.msc3381.poll.start"] as? [String: Any]
-            return "📊 \(text(of: poll?["question"]) ?? "Poll")"
-        case "m.beacon_info", "org.matrix.msc3672.beacon_info": return "📍 Live location"
-        case "m.call.invite", "m.rtc.notification", "org.matrix.msc4075.rtc.notification", "m.call.notify", "org.matrix.msc4075.call.notify": return "📞 Call"
+            return "📊 \(text(of: poll?["question"]) ?? String(localized: "Poll"))"
+        case "m.beacon_info", "org.matrix.msc3672.beacon_info": return String(localized: "📍 Live location")
+        case "m.call.invite", "m.rtc.notification", "org.matrix.msc4075.rtc.notification", "m.call.notify", "org.matrix.msc4075.call.notify": return String(localized: "📞 Call")
         case "m.room.message": break
         default: return nil
         }
         switch content["msgtype"] as? String {
         case "dm.filament.gallery", "m.gallery": return words(content).map { "🖼 \($0)" } ?? gallery(content)
-        case "m.image": return caption.map { "🖼 \($0)" } ?? (info?["mimetype"] as? String == "image/gif" ? "GIF" : "🖼 Photo")
-        case "m.video" where content["app.kite.round_video"] as? Bool == true: return "🎥 Video message"
-        case "m.video": return caption.map { "📹 \($0)" } ?? "📹 Video"
+        case "m.image": return caption.map { "🖼 \($0)" } ?? (info?["mimetype"] as? String == "image/gif" ? "GIF" : String(localized: "🖼 Photo"))
+        case "m.video" where content["app.kite.round_video"] as? Bool == true: return String(localized: "🎥 Video message")
+        case "m.video": return caption.map { "📹 \($0)" } ?? String(localized: "📹 Video")
         case "m.audio":
             let voice = content["org.matrix.msc3245.voice"] != nil || content["m.voice"] != nil
-            return voice ? "🎤 \(caption ?? "Voice message")" : "🎵 \(name ?? content["body"] as? String ?? "Audio")"
-        case "m.file": return "📎 \(caption ?? name ?? content["body"] as? String ?? "File")"
-        case "m.location": return "📍 Location"
+            return voice ? "🎤 \(caption ?? String(localized: "Voice message"))" : "🎵 \(name ?? content["body"] as? String ?? String(localized: "Audio"))"
+        case "m.file": return "📎 \(caption ?? name ?? content["body"] as? String ?? String(localized: "File"))"
+        case "m.location": return String(localized: "📍 Location")
         case "m.emote": return words(content).map { "\(sender) \($0)" }
         default: return words(content)
         }
@@ -44,12 +44,12 @@ enum MessageText {
     private static func gallery(_ content: [String: Any]) -> String {
         let known: Set = ["m.image", "m.video", "m.audio", "m.file"]
         let kinds = ((content["itemtypes"] as? [Any]) ?? []).prefix(100).compactMap { ($0 as? [String: Any])?["itemtype"] as? String }.filter(known.contains)
-        let n = kinds.count, s = n == 1 ? "" : "s"
-        if n == 0 { return "🖼 Album" }
-        if kinds.allSatisfy({ $0 == "m.image" }) { return "🖼 \(n) photo\(s)" }
-        if kinds.allSatisfy({ $0 == "m.video" }) { return "📹 \(n) video\(s)" }
-        if kinds.allSatisfy({ $0 == "m.image" || $0 == "m.video" }) { return "🖼 \(n) photos and videos" }
-        return "📎 \(n) file\(s)"
+        let n = kinds.count
+        if n == 0 { return String(localized: "🖼 Album") }
+        if kinds.allSatisfy({ $0 == "m.image" }) { return n == 1 ? String(localized: "🖼 1 photo") : String(localized: "🖼 \(n) photos") }
+        if kinds.allSatisfy({ $0 == "m.video" }) { return n == 1 ? String(localized: "📹 1 video") : String(localized: "📹 \(n) videos") }
+        if kinds.allSatisfy({ $0 == "m.image" || $0 == "m.video" }) { return String(localized: "🖼 \(n) photos and videos") }
+        return n == 1 ? String(localized: "📎 1 file") : String(localized: "📎 \(n) files")
     }
 
     private static func words(_ content: [String: Any]) -> String? {

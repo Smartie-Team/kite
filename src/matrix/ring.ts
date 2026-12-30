@@ -2,10 +2,11 @@
  * Ringing for LiveKit calls. Element rings this way in direct chats, and so does Kite when the server has LiveKit.
  * The SDK can check these events too, but it drops the ones from Element versions that don't announce a call slot.
  */
+import { tr } from "@/i18n";
 import { EventType, MatrixEventEvent, RelationType, RoomEvent, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { getCallNotificationExpiry, MatrixRTCSessionEvent } from "matrix-js-sdk/lib/matrixrtc";
 import { create } from "zustand";
-import { isAppFocused, notifications, systemCalls } from "@/platform";
+import { isAppFocused, notifications, systemCalls, type RingEnd } from "@/platform";
 import { startRinging } from "@/sounds";
 import { toast } from "@/ui/store";
 import { getClient } from "./client";
@@ -42,15 +43,13 @@ export function wasTapped(callId: string): boolean {
   return yes;
 }
 
-type EndReason = Parameters<typeof systemCalls.end>[1];
 let cleanup: (() => void) | null = null;
-/** Stops the ringing. Without a reason the call goes on, so the iPhone's call screen stays. */
-function stop(reason?: EndReason): void {
+async function stop(reason: RingEnd): Promise<void> {
   const { ring } = useRing.getState();
   cleanup?.();
   cleanup = null;
   useRing.setState({ ring: null });
-  if (ring && reason && systemCalls.available) void systemCalls.end(ring.callId, reason);
+  if (ring && systemCalls.available) await systemCalls.end(ring.callId, reason).catch(() => undefined);
 }
 
 const sendDecline = (roomId: string, eventId: string) =>
@@ -79,7 +78,7 @@ async function start(client: MatrixClient, room: Room, ev: MatrixEvent, busy: ()
   const here = (userId: string) => session.memberships.some((m) => m.sender === userId && !m.isExpired());
   const declined = room.getLiveTimeline().getEvents().some((e) => declines(e, eventId) && e.getSender() === me);
   if (!until || here(me) || declined || useGroupCall.getState().roomId === room.roomId) return;
-  if (busy() || useRing.getState().ring) return void sendDecline(room.roomId, eventId).catch(() => undefined);
+  if (busy() || answering || useRing.getState().ring) return void sendDecline(room.roomId, eventId).catch(() => undefined);
 
   const sender = ev.getSender()!;
   const video = isVideoRing(ev);
@@ -87,15 +86,15 @@ async function start(client: MatrixClient, room: Room, ev: MatrixEvent, busy: ()
   useRing.setState({ ring: { roomId: room.roomId, eventId, sender, video, callId } });
   let seen = here(sender);
   const onMembers = () => {
-    if (here(me)) stop("elsewhere");
+    if (here(me)) void stop("elsewhere");
     else if (here(sender)) seen = true;
-    else if (seen) stop("remote");
+    else if (seen) void stop("remote");
   };
   session.on(MatrixRTCSessionEvent.MembershipsChanged, onMembers);
   const offDecline = onDecline(client, eventId, (id) => id === me, () => stop("elsewhere"));
   const expiry = setTimeout(() => stop("unanswered"), until - Date.now());
   // The caller hung up before we even heard about the call.
-  const absent = setTimeout(() => !seen && stop("remote"), 10_000);
+  const absent = setTimeout(() => void (!seen && stop("remote")), 10_000);
   let stopSound = () => {};
   cleanup = () => {
     session.off(MatrixRTCSessionEvent.MembershipsChanged, onMembers);
@@ -106,30 +105,32 @@ async function start(client: MatrixClient, room: Room, ev: MatrixEvent, busy: ()
   };
   // iOS rings and shows the call. When it refuses, for example in a Focus mode, Kite stays quiet too.
   if (systemCalls.available) {
-    await systemCalls.start({ id: callId, name: room.name, video, incoming: true }).catch(() => undefined);
+    await systemCalls.ring({ id: callId, name: room.name, video }).catch(() => undefined);
     if (wasTapped(callId)) await answerRing(video);
     return;
   }
   stopSound = startRinging("incoming");
-  if (!isAppFocused()) void notifications.show({ title: room.name, body: video ? "Incoming video call" : "Incoming call", roomId: room.roomId, onClick: () => undefined });
+  if (!isAppFocused()) void notifications.show({ title: room.name, body: video ? tr`Incoming video call` : tr`Incoming call`, roomId: room.roomId, onClick: () => undefined });
 }
 
-export async function answerRing(video: boolean, fromSystem = false): Promise<void> {
+/** Between the ring and the call. Nobody else gets through then either. */
+let answering = false;
+export const isAnswering = () => answering;
+export async function answerRing(video: boolean): Promise<void> {
   const { ring } = useRing.getState();
   if (!ring) return;
-  stop();
-  if (systemCalls.available && !fromSystem) void systemCalls.update({ id: ring.callId, answered: true });
+  answering = true;
   try {
+    await stop("answered");
     await joinGroupCall(ring.roomId, video, { callId: ring.callId });
-  } catch (e) {
-    if (systemCalls.available) void systemCalls.end(ring.callId, "failed");
-    throw e;
+  } finally {
+    answering = false;
   }
 }
 export function declineRing(): void {
   const { ring } = useRing.getState();
   if (!ring) return;
-  stop("local");
+  void stop("local");
   void sendDecline(ring.roomId, ring.eventId).catch((e) => console.warn("Couldn't tell the caller", e));
 }
 
@@ -140,13 +141,13 @@ export function watchRings(client: MatrixClient, busy: () => boolean): () => voi
     const room = client.getRoom(ev.getRoomId());
     if (!id || !room || seen.has(id) || room.getMyMembership() !== "join" || !ringsUntil(ev, client.getSafeUserId())) return;
     seen.add(id);
-    void start(client, room, ev, busy).catch((e) => toast(e instanceof Error ? e.message : "The call failed"));
+    void start(client, room, ev, busy).catch((e) => toast(e instanceof Error ? e.message : tr`The call failed`));
   };
   client.on(RoomEvent.Timeline, consider);
   client.on(MatrixEventEvent.Decrypted, consider);
   return () => {
     client.off(RoomEvent.Timeline, consider);
     client.off(MatrixEventEvent.Decrypted, consider);
-    stop("failed");
+    void stop("failed");
   };
 }

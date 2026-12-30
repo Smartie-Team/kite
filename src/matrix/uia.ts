@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { AuthDict, MatrixClient } from "matrix-js-sdk";
 import { create } from "zustand";
 
@@ -15,12 +16,6 @@ export function requestPassword(message: string): Promise<string> {
   }).finally(() => usePasswordPrompt.setState({ prompt: null }));
 }
 
-export class CancelledError extends Error {
-  constructor() {
-    super("Cancelled");
-  }
-}
-
 /** Runs a request that may need interactive password confirmation. */
 export async function withPasswordAuth<T>(client: MatrixClient, message: string, run: (auth?: AuthDict) => Promise<T>): Promise<T> {
   try {
@@ -29,7 +24,7 @@ export async function withPasswordAuth<T>(client: MatrixClient, message: string,
     const data = (e as { data?: { session?: string; flows?: { stages: string[] }[] } }).data;
     if (!data?.flows) throw e;
     if (!data.flows.some((f) => f.stages.includes("m.login.password"))) {
-      throw new Error("Your server handles this on its own account page.");
+      throw new Error(tr`Your server handles this on its own account page.`);
     }
     const password = await requestPassword(message);
     return run({

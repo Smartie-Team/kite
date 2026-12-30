@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { MatrixEvent } from "matrix-js-sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getClient } from "@/matrix/client";
@@ -81,7 +82,7 @@ export function AttachSheet({ target, initialCaption, mentions, tabs, schedulabl
   const leave = useEvent(() => {
     if (editing || later) return;
     if (!count) return closeModal();
-    confirmDialog({ title: "Discard what you chose?", confirm: "Discard", danger: true, onConfirm: closeModal });
+    confirmDialog({ title: tr`Discard what you chose?`, confirm: tr`Discard`, danger: true, onConfirm: closeModal });
   });
   useModalFocus(sheet, leave);
   const resting = useRestingSheet(sheet, closeModal, () => {
@@ -90,7 +91,7 @@ export function AttachSheet({ target, initialCaption, mentions, tabs, schedulabl
   });
 
   const toggle = useEvent((item: LibraryItem, on: boolean) => {
-    if (on && chosen.length >= LIMIT) return toast(`You can send ${LIMIT} at a time`);
+    if (on && chosen.length >= LIMIT) return toast(tr`You can send ${LIMIT} at a time`);
     haptic("selection");
     setChosen((s) => (on ? [...s.filter((c) => c.id !== item.id), item] : s.filter((c) => c.id !== item.id)));
   });
@@ -105,7 +106,7 @@ export function AttachSheet({ target, initialCaption, mentions, tabs, schedulabl
       const own = edited.get(item.id);
       return {
         id: crypto.randomUUID(),
-        file: own?.file ?? new File([], item.video ? "Video" : "Photo"),
+        file: own?.file ?? new File([], item.video ? tr`Video` : tr`Photo`),
         as: files ? "file" : item.video ? "video" : "photo",
         previewUrl: files ? undefined : own?.url ?? photoUrl(item.id, 1000),
         spoiler: item.spoiler,
@@ -116,19 +117,19 @@ export function AttachSheet({ target, initialCaption, mentions, tabs, schedulabl
 
   const hidden = chosen.length > 0 && chosen.every((c) => c.spoiler);
   const options = (e: React.MouseEvent) => openMenuFrom(e.currentTarget, [
-    { label: chosen.length > 1 ? "Send as files" : "Send as a file", icon: "file", onSelect: () => send(chosen, true) },
-    { label: "Hide with a spoiler", icon: "eye-off", checked: hidden, onSelect: () => setChosen((s) => s.map((c) => ({ ...c, spoiler: !hidden }))) },
+    { label: chosen.length > 1 ? tr`Send as files` : tr`Send as a file`, icon: "file", onSelect: () => send(chosen, true) },
+    { label: tr`Hide with a spoiler`, icon: "eye-off", checked: hidden, onSelect: () => setChosen((s) => s.map((c) => ({ ...c, spoiler: !hidden }))) },
   ]);
   const pickAlbum = (e: React.MouseEvent) => openMenuFrom(e.currentTarget, [
-    { label: "Recents", icon: "image", checked: !album, onSelect: () => setAlbum(null) },
+    { label: tr`Recents`, icon: "image", checked: !album, onSelect: () => setAlbum(null) },
     ...albums.map((a, i): MenuItem => ({ label: a.title, icon: "folder", separator: i === 0, checked: album?.id === a.id, onSelect: () => setAlbum(a) })),
   ]);
   const manage = (e: React.MouseEvent) => openMenuFrom(e.currentTarget, [
-    { label: "Choose more photos", icon: "plus", onSelect: chooseMorePhotos },
-    { label: "Change in Settings", icon: "settings", onSelect: openSystemSettings },
+    { label: tr`Choose more photos`, icon: "plus", onSelect: chooseMorePhotos },
+    { label: tr`Change in Settings`, icon: "settings", onSelect: openSystemSettings },
   ]);
 
-  const title = page === "files" ? "Files" : page === "chosen" ? plural(chosen.length, chosen.every((c) => c.video) ? "video" : chosen.some((c) => c.video) ? "item" : "photo") : album?.title ?? "Recents";
+  const title = page === "files" ? tr`Files` : page === "chosen" ? plural(chosen.length, chosen.every((c) => c.video) ? "video" : chosen.some((c) => c.video) ? "item" : "photo") : album?.title ?? tr`Recents`;
   const back = page === "chosen" ? () => setPage("photos") : asFiles && page === "photos" ? () => (setChosen([]), setAsFiles(false), setPage("files")) : null;
   const go = (to: "photos" | "files") => {
     setAsFiles(false);
@@ -138,38 +139,38 @@ export function AttachSheet({ target, initialCaption, mentions, tabs, schedulabl
   return (
     <>
       <div className="dialog-scrim" data-sheet onMouseDown={(e) => e.target === e.currentTarget && leave()}>
-        <div ref={sheet} className="dialog sheet attach-sheet" role="dialog" aria-modal="true" aria-label="Attach" tabIndex={-1}>
+        <div ref={sheet} className="dialog sheet attach-sheet" role="dialog" aria-modal="true" aria-label={tr`Attach`} tabIndex={-1}>
           <div className="sheet-page">
             <header className="sheet-head">
-              <IconButton icon={back ? "back" : "close"} size={back ? 26 : 22} label={back ? "Back" : "Close"} onClick={back ?? leave} />
-              <h2>{page === "photos" && albums.length > 0 ? <button type="button" className="album-title" aria-label={`Album: ${title}`} onClick={pickAlbum}>{title}<Icon name="down" size={18} /></button> : title}</h2>
+              <IconButton icon={back ? "back" : "close"} size={back ? 26 : 22} label={back ? tr`Back` : tr`Close`} onClick={back ?? leave} />
+              <h2>{page === "photos" && albums.length > 0 ? <button type="button" className="album-title" aria-label={tr`Album: ${title}`} onClick={pickAlbum}>{title}<Icon name="down" size={18} /></button> : title}</h2>
               <div className="sheet-action">
-                {page === "photos" && chosen.length > 0 && <button type="button" className="chosen-count" aria-label={`Show the ${chosen.length} chosen`} onClick={() => setPage("chosen")}><Icon name="ok" size={17} /><b key={chosen.length}>{chosen.length}</b></button>}
-                {page !== "files" && chosen.length > 0 && !asFiles && <IconButton icon="more" label="Options" onClick={options} />}
+                {page === "photos" && chosen.length > 0 && <button type="button" className="chosen-count" aria-label={tr`Show the ${chosen.length} chosen`} onClick={() => setPage("chosen")}><Icon name="ok" size={17} /><b key={chosen.length}>{chosen.length}</b></button>}
+                {page !== "files" && chosen.length > 0 && !asFiles && <IconButton icon="more" label={tr`Options`} onClick={options} />}
               </div>
             </header>
             {page === "files" ? <FilesPage chosen={again} onChoose={setAgain} onGallery={() => (setAgain([]), setAsFiles(true), setPage("photos"))} onFiles={() => onPick("files")} />
               : page === "chosen" ? <ChosenPage edited={edited} chosen={chosen} caption={caption} onChange={setChosen} />
               : (
                 <>
-                  {access === "some" && <div className="limited"><span>Kite sees only the photos you allowed.</span><button type="button" className="link" onClick={manage}>Manage</button></div>}
+                  {access === "some" && <div className="limited"><span>{tr`Kite sees only the photos you allowed.`}</span><button type="button" className="link" onClick={manage}>{tr`Manage`}</button></div>}
                   {visible ? <PhotoGrid key={album?.id ?? ""} library={library} edited={edited} chosen={places} onToggle={toggle} onCamera={!album && !asFiles ? () => onPick("camera") : undefined} onOpen={(i) => setPreview(i)} live={preview === null && !editing} />
                     : access === "none" ? (
                       <div className="no-access">
                         <Icon name="image" size={46} stroke={1.4} />
-                        <h3>Your photos, right here</h3>
-                        <p>Allow Kite to see your photos in the Settings app. You can also choose just one or two without that.</p>
-                        <Button onClick={openSystemSettings}>Open Settings</Button>
-                        <Button variant="plain" onClick={() => onPick("photos")}>Choose without access</Button>
-                        <Button variant="plain" onClick={() => onPick("camera")}>Camera</Button>
+                        <h3>{tr`Your photos, right here`}</h3>
+                        <p>{tr`Allow Kite to see your photos in the Settings app. You can also choose just one or two without that.`}</p>
+                        <Button onClick={openSystemSettings}>{tr`Open Settings`}</Button>
+                        <Button variant="plain" onClick={() => onPick("photos")}>{tr`Choose without access`}</Button>
+                        <Button variant="plain" onClick={() => onPick("camera")}>{tr`Camera`}</Button>
                       </div>
                     ) : <div className="no-access"><Spinner /></div>}
                 </>
               )}
             <div className="sheet-foot attach-foot" data-dock data-choosing={count > 0 || undefined}>
-              <nav className="attach-tabs" aria-label="Attach" inert={count > 0}>
-                <button type="button" aria-current={page !== "files" || undefined} onClick={() => go("photos")}><Icon name="image" size={24} /><span>Gallery</span></button>
-                <button type="button" aria-current={page === "files" || undefined} onClick={() => go("files")}><Icon name="file" size={24} /><span>File</span></button>
+              <nav className="attach-tabs" aria-label={tr`Attach`} inert={count > 0}>
+                <button type="button" aria-current={page !== "files" || undefined} onClick={() => go("photos")}><Icon name="image" size={24} /><span>{tr`Gallery`}</span></button>
+                <button type="button" aria-current={page === "files" || undefined} onClick={() => go("files")}><Icon name="file" size={24} /><span>{tr`File`}</span></button>
                 {tabs.map((t) => <button key={t.label} type="button" onClick={() => (closeModal(), t.run())}><Icon name={t.icon} size={24} /><span>{t.label}</span></button>)}
               </nav>
               <div className="attach-caption" inert={!count}>{caption_(chosen)}</div>
@@ -268,8 +269,8 @@ function ChosenPage({ chosen, edited, caption, onChange }: { edited: Map<string,
                   n += 1;
                   return (
                     <div key={c.id} className="chosen-tile" data-tile-id={c.id} data-held={held === c.id || undefined}>
-                      <img src={edited.get(c.id)?.url ?? photoUrl(c.id, 600)} alt={`${c.video ? "Video" : "Photo"} ${n}`} data-spoiler={c.spoiler || undefined} draggable={false} />
-                      <IconButton className="attach-drop" icon="close" size={16} label={`Remove ${n}`} onClick={() => onChange(chosen.filter((x) => x.id !== c.id))} />
+                      <img src={edited.get(c.id)?.url ?? photoUrl(c.id, 600)} alt={`${c.video ? tr`Video` : tr`Photo`} ${n}`} data-spoiler={c.spoiler || undefined} draggable={false} />
+                      <IconButton className="attach-drop" icon="close" size={16} label={tr`Remove ${n}`} onClick={() => onChange(chosen.filter((x) => x.id !== c.id))} />
                     </div>
                   );
                 })}
@@ -279,7 +280,7 @@ function ChosenPage({ chosen, edited, caption, onChange }: { edited: Map<string,
           {k === groups.length - 1 && caption.trim() && <div className="caption">{caption}</div>}
         </div>
       ))}
-      {chosen.length > 1 && <p className="attach-note">Hold a photo to move it.</p>}
+      {chosen.length > 1 && <p className="attach-note">{tr`Hold a photo to move it.`}</p>}
     </div>
   );
 }
@@ -290,11 +291,11 @@ function FilesPage({ chosen, onChoose, onGallery, onFiles }: { chosen: MatrixEve
   return (
     <div className="sheet-body files-page" data-list>
       <Section>
-        <Row icon="image" title="Choose from the gallery" subtitle="In full quality, as files" onClick={onGallery} />
-        <Row icon="folder" title="Choose from Files" onClick={onFiles} />
+        <Row icon="image" title={tr`Choose from the gallery`} subtitle={tr`In full quality, as files`} onClick={onGallery} />
+        <Row icon="folder" title={tr`Choose from Files`} onClick={onFiles} />
       </Section>
       {recent.length > 0 && (
-        <Section title="Recently sent">
+        <Section title={tr`Recently sent`}>
           {recent.map((ev) => {
             const c = ev.getContent();
             const on = chosen.includes(ev);

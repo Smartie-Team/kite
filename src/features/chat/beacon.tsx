@@ -1,4 +1,5 @@
 /** Live location sharing (MSC3672 beacons). */
+import { tr } from "@/i18n";
 import { BeaconEvent, M_BEACON, type Beacon, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { makeBeaconContent, makeBeaconInfoContent } from "matrix-js-sdk/lib/content-helpers";
 import { useEffect, useReducer } from "react";
@@ -78,9 +79,9 @@ export function BeaconBody({ ev, room }: { ev: MatrixEvent; room: Room }) {
   const left = current ? Math.max(1, Math.round(((current.beaconInfo.timestamp ?? 0) + current.beaconInfo.timeout - Date.now()) / 60_000)) : 0;
   return (
     <div className="location" onClick={(e) => e.stopPropagation()}>
-      {geo && live ? <AskedMap {...geo} /> : <LocationBodyFrom label={live ? "Waiting for a position…" : "Live location ended"} />}
-      <div className="location-foot"><b>Live location</b><span>{live ? `${plural(left, "minute")} left` : "Ended"}</span>
-        {live && mine && <button type="button" className="link" onClick={() => attempt(async () => (await stopLiveLocation(room.roomId), toast("Stopped sharing")))}>Stop sharing</button>}
+      {geo && live ? <AskedMap {...geo} /> : <LocationBodyFrom label={live ? tr`Waiting for a position…` : tr`Live location ended`} />}
+      <div className="location-foot"><b>{tr`Live location`}</b><span>{live ? tr`${plural(left, "minute")} left#time` : tr`Ended`}</span>
+        {live && mine && <button type="button" className="link" onClick={() => attempt(async () => (await stopLiveLocation(room.roomId), toast(tr`Stopped sharing`)))}>{tr`Stop sharing#place`}</button>}
       </div>
     </div>
   );

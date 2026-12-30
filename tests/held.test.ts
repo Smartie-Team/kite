@@ -23,6 +23,7 @@ const thread = {
 };
 const room = {
   roomId: "!r:hs", myUserId: ME,
+  getLiveTimeline: () => ({ getEvents: () => [ev("$root", 1), ev("$chat", 30)] }),
   getThread: () => (loaded ? thread : null),
   getReadReceiptForUserId: () => null, getLastUnthreadedReceiptFor: () => (wholeChat ? { ts: wholeChat } : undefined),
   get cachedThreadReadReceipts() { return new Map([["$root", aside]]); },
@@ -61,6 +62,17 @@ it("ends with a receipt for the whole chat, but not with an older one", () => {
   wholeChat = 31;
   expect(left()).toBe(0);
 });
+it("ends with a receipt for the whole chat although the thread isn't loaded", () => {
+  [loaded, aside, wholeChat] = [false, [{ userId: ME, eventId: "$a" }], 15];
+  forgetHeld(ME);
+  hold(room, "$root", 2, 1);
+  expect(left()).toBe(2);
+  // Another app had only got this far.
+  wholeChat = 20;
+  expect(left()).toBe(2);
+  wholeChat = 31;
+  expect(left()).toBe(0);
+});
 it("waits until enough is loaded to tell", () => {
   [events, newest] = [[ev("$root", 1)], ev("$c", 30)];
   expect(left()).toBe(2);
@@ -73,7 +85,7 @@ it("waits until enough is loaded to tell", () => {
   expect(left()).toBe(0);
 });
 it("is written down until it's let go", () => {
-  expect(JSON.parse(localStorage.getItem(heldKey(ME))!)).toEqual({ "!r:hs": { $root: { n: 2, mentions: 1, receipt: "$a" } } });
+  expect(JSON.parse(localStorage.getItem(heldKey(ME))!)).toEqual({ "!r:hs": { $root: { n: 2, mentions: 1, receipt: "$a", newest: 30 } } });
   release(room);
   expect(heldThreads(room)).toEqual([]);
   expect(localStorage.getItem(heldKey(ME))).toBeNull();

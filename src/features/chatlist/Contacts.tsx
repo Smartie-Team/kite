@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useRef, useState } from "react";
 import { useClient } from "@/matrix/client";
 import { userLink } from "@/matrix/links";
@@ -25,13 +26,13 @@ export function Contacts() {
   };
   return (
     <div className="pane">
-      <header className="list-header" data-tauri-drag-region><h1>Contacts</h1><IconButton icon="user-plus" label="Add contact" onClick={() => openModal(<NewChatDialog />)} /><div className="list-search"><SearchField value={q} onChange={setQ} placeholder="Search people" /></div></header>
+      <header className="list-header" data-tauri-drag-region><h1>{tr`Contacts`}</h1><IconButton icon="user-plus" label={tr`Add contact`} onClick={() => openModal(<NewChatDialog />)} /><div className="list-search"><SearchField value={q} onChange={setQ} placeholder={tr`Search people`} /></div></header>
       <div className="scroll">
-        {!q && <Section><Row icon="share" accent title="Invite friends" onClick={() => attempt(async () => (await shareText(`Chat with me on Matrix: ${userLink(client.getSafeUserId())}`)) === "copied" && toast("Invite link copied"))} /></Section>}
+        {!q && <Section><Row icon="share" accent title={tr`Invite friends`} onClick={() => attempt(async () => (await shareText(`Chat with me on Matrix: ${userLink(client.getSafeUserId())}`)) === "copied" && toast(tr`Invite link copied`))} /></Section>}
         {sorted.length > 0 && <Section>{sorted.map((p) => <Row key={p.userId} leading={<Avatar id={p.userId} name={p.name} mxc={p.avatarMxc} size={46} online={p.online} />} title={p.name} subtitle={status(p.userId)} onClick={() => startChat(p.userId)} />)}</Section>}
-        {others.length > 0 && <Section title="More people">{others.map((p) => <Row key={p.userId} leading={<Avatar id={p.userId} name={p.name} mxc={p.avatarMxc} size={46} />} title={p.name} subtitle={p.userId} onClick={() => startChat(p.userId)} />)}</Section>}
+        {others.length > 0 && <Section title={tr`More people`}>{others.map((p) => <Row key={p.userId} leading={<Avatar id={p.userId} name={p.name} mxc={p.avatarMxc} size={46} />} title={p.name} subtitle={p.userId} onClick={() => startChat(p.userId)} />)}</Section>}
         {loading && <div className="center"><Spinner size={22} /></div>}
-        {!sorted.length && !others.length && !loading && <Empty icon="user" title={q ? "Nobody found" : "No contacts yet"}>{q ? "Try a full address like @name:server.org." : "People you chat with appear here."}</Empty>}
+        {!sorted.length && !others.length && !loading && <Empty icon="user" title={q ? tr`Nobody found` : tr`No contacts yet`}>{q ? tr`Try a full address like @name:server.org.` : tr`People you chat with appear here.`}</Empty>}
       </div>
     </div>
   );
@@ -51,18 +52,18 @@ export function Calls() {
     const calls = (id === "missed" ? all.filter((x) => x.s.missed) : all).slice(0, 100);
     return (
       <div className="scroll">
-        {calls.length > 0 && <Section footer="Shows calls from the part of each chat that's loaded on this device.">{calls.map(({ c, ev, s }) => (
+        {calls.length > 0 && <Section footer={tr`Shows calls from the part of each chat that's loaded on this device.`}>{calls.map(({ c, ev, s }) => (
           <Row key={ev.getId()} leading={<Avatar id={c.peerId ?? c.roomId} name={c.name} mxc={c.avatarMxc} size={46} />} title={<span data-missed={s.missed || undefined}>{c.name}</span>} subtitle={s.text}
-            value={<span className="call-row-end">{listTime(ev.getTs())}<IconButton icon={s.video ? "video" : "phone"} label={`Call ${c.name}`} onClick={(e) => (e.stopPropagation(), attempt(() => startCall(c.roomId, s.video)))} /></span>} />
+            value={<span className="call-row-end">{listTime(ev.getTs())}<IconButton icon={s.video ? "video" : "phone"} label={tr`Call ${c.name}`} onClick={(e) => (e.stopPropagation(), attempt(() => startCall(c.roomId, s.video)))} /></span>} />
         ))}</Section>}
-        {!calls.length && <Empty icon="phone" title={id === "missed" ? "No missed calls" : "No recent calls"}>{id === "all" && "Call someone from the top of their chat."}</Empty>}
+        {!calls.length && <Empty icon="phone" title={id === "missed" ? tr`No missed calls` : tr`No recent calls`}>{id === "all" && tr`Call someone from the top of their chat.`}</Empty>}
       </div>
     );
   };
   return (
     <div className="pane">
-      <header className="list-header" data-tauri-drag-region><h1>Calls</h1>
-        <div ref={strip} className="segmented" role="tablist"><TabMark /><button type="button" role="tab" aria-selected={!missedOnly} onClick={() => setMissedOnly(false)}>All</button><button type="button" role="tab" aria-selected={missedOnly} onClick={() => setMissedOnly(true)}>Missed</button></div>
+      <header className="list-header" data-tauri-drag-region><h1>{tr`Calls`}</h1>
+        <div ref={strip} className="segmented" role="tablist"><TabMark /><button type="button" role="tab" aria-selected={!missedOnly} onClick={() => setMissedOnly(false)}>{tr`All`}</button><button type="button" role="tab" aria-selected={missedOnly} onClick={() => setMissedOnly(true)}>{tr`Missed`}</button></div>
       </header>
       <Pager ids={["all", "missed"] as const} current={missedOnly ? "missed" : "all"} onChange={(id) => setMissedOnly(id === "missed")} page={page} strip={strip} />
     </div>

@@ -9,6 +9,7 @@ import {
   type SSOFlow,
   type ValidatedAuthMetadata,
 } from "matrix-js-sdk";
+import { tr } from "@/i18n";
 import { APP_HOMEPAGE, APP_NAME } from "@/config";
 import { authRedirectUrl, isNative, isTouch, platform, runWebAuth } from "@/platform";
 import { keptDevice, saveSession } from "./session";
@@ -48,7 +49,7 @@ export async function registerApp(oauth: ValidatedAuthMetadata, more: OAuthGrant
   } catch { /* Some refusals are plain text. A whole web page isn't worth showing. */ }
   if (res.ok && body.client_id) return body.client_id;
   const why = body.error_description ?? body.error ?? (/^\s*[<{]/.test(text) ? "" : text.trim().slice(0, 200));
-  throw new Error(`The server didn't accept ${APP_NAME}${why ? `: ${why}` : ` (${res.status})`}`);
+  throw new Error(tr`The server didn't accept ${APP_NAME}${why ? `: ${why}` : ` (${res.status})`}`);
 }
 
 const DEVICE_NAME = `${APP_NAME} ${platform === "ios" ? "iPhone" : platform === "mac" ? "Mac" : isTouch ? "Mobile Web" : "Web"}`;
@@ -62,7 +63,7 @@ export function domainFromInput(input: string): string {
 
 export async function discoverServer(input: string): Promise<ServerInfo> {
   const domain = domainFromInput(input);
-  if (!domain) throw new Error("Enter a homeserver");
+  if (!domain) throw new Error(tr`Enter a homeserver`);
   let baseUrl: string;
   if (/^https?:\/\//.test(domain)) {
     baseUrl = domain;
@@ -73,14 +74,14 @@ export async function discoverServer(input: string): Promise<ServerInfo> {
     const hs = config["m.homeserver"];
     if (hs.state === AutoDiscoveryAction.SUCCESS && hs.base_url) baseUrl = hs.base_url;
     else if (hs.state === AutoDiscoveryAction.PROMPT) baseUrl = `https://${domain}`;
-    else throw new Error(`Can't find a Matrix server at ${domain}`);
+    else throw new Error(tr`Can't find a Matrix server at ${domain}`);
   }
 
   const probe = createClient({ baseUrl });
   try {
     await probe.getVersions();
   } catch {
-    throw new Error(`Can't reach a Matrix server at ${domain}`);
+    throw new Error(tr`Can't reach a Matrix server at ${domain}`);
   }
   const [oauth, flows] = await Promise.all([
     probe.getAuthMetadata().catch(() => undefined),
@@ -163,7 +164,7 @@ export async function register(
         initial_device_display_name: DEVICE_NAME,
         auth: auth as never,
       });
-      if (!res.access_token || !res.device_id) throw new Error("The server created the account but did not sign in. Please log in.");
+      if (!res.access_token || !res.device_id) throw new Error(tr`The server created the account but did not sign in. Please log in.`);
       recentPassword = { value: password, at: Date.now() };
       await storeLogin(server, { user_id: res.user_id, access_token: res.access_token, device_id: res.device_id } as LoginResponse);
       return "done";
@@ -191,7 +192,7 @@ export async function register(
       auth = { type: stage, session: uia.session, ...(stage === "m.login.registration_token" ? { token: answers.token } : {}) };
     }
   }
-  throw new Error("The server kept asking for more steps. Try another homeserver.");
+  throw new Error(tr`The server kept asking for more steps. Try another homeserver.`);
 }
 
 const PENDING = "kite.pendingAuth";
@@ -242,8 +243,8 @@ export async function completeBrowserLogin(callbackUrl: string): Promise<boolean
   if (!raw) return false;
   const pending = JSON.parse(raw) as PendingAuth;
   // The state proves this callback belongs to the sign-in we started, not one an attacker crafted.
-  if (params.get("state") !== pending.state) throw new Error("Sign-in could not be verified. Please try again.");
-  if (error) throw new Error(params.get("error_description") ?? "Sign-in was cancelled");
+  if (params.get("state") !== pending.state) throw new Error(tr`Sign-in could not be verified. Please try again.`);
+  if (error) throw new Error(params.get("error_description") ?? tr`Sign-in was cancelled`);
 
   if (pending.kind === "sso" && loginToken) {
     const client = createClient({ baseUrl: pending.server.baseUrl });
@@ -275,21 +276,21 @@ export function authErrorMessage(e: unknown): string {
   if (e instanceof MatrixError) {
     switch (e.errcode) {
       case "M_FORBIDDEN":
-        return "Wrong username or password";
+        return tr`Wrong username or password`;
       case "M_USER_DEACTIVATED":
-        return "This account has been deactivated";
+        return tr`This account has been deactivated`;
       case "M_LIMIT_EXCEEDED":
-        return "Too many attempts. Wait a moment and try again.";
+        return tr`Too many attempts. Wait a moment and try again.`;
       case "M_USER_IN_USE":
-        return "That username is taken";
+        return tr`That username is taken`;
       case "M_INVALID_USERNAME":
-        return "Usernames can contain only a-z, 0-9 and . _ = - /";
+        return tr`Usernames can contain only a-z, 0-9 and . _ = - /`;
       case "M_EXCLUSIVE":
-        return "That username is reserved";
+        return tr`That username is reserved`;
       case "M_WEAK_PASSWORD":
-        return "Choose a stronger password";
+        return tr`Choose a stronger password`;
     }
     return e.data.error ?? e.message;
   }
-  return e instanceof Error ? e.message : "Something went wrong";
+  return e instanceof Error ? e.message : tr`Something went wrong`;
 }

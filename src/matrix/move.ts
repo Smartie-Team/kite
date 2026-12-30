@@ -2,6 +2,7 @@
  * Moving messages to another chat or thread. Matrix can't: a message belongs to its room for good, and an edit can't change
  * its thread. So each one is sent again in the new place, with who wrote it and when, and then deleted in the old one.
  */
+import { tr } from "@/i18n";
 import { retried } from "./unsent";
 import { Direction, EventStatus, EventType, MatrixError, TimelineWindow, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { KEYS } from "@/config";
@@ -48,9 +49,9 @@ export async function gather(room: Room, events: MatrixEvent[], fromThread: bool
   const parts = [];
   for (const root of [...events].sort((a, b) => a.getTs() - b.getTs())) parts.push({ root, replies: fromThread ? [] : await repliesTo(room, root) });
   const replies = parts.flatMap((p) => p.replies);
-  if (replies.some((e) => !sendable(e))) throw new Error("A thread of these messages has something that can't be moved, such as a poll or a message this device can't read");
-  if (replies.some((e) => !mayDelete(room, e))) throw new Error("Other people replied in these threads. Only a moderator can move their replies.");
-  if (parts.length + replies.length > MOST) throw new Error(`That's more than ${MOST} messages. Move fewer at a time.`);
+  if (replies.some((e) => !sendable(e))) throw new Error(tr`A thread of these messages has something that can't be moved, such as a poll or a message this device can't read`);
+  if (replies.some((e) => !mayDelete(room, e))) throw new Error(tr`Other people replied in these threads. Only a moderator can move their replies.`);
+  if (parts.length + replies.length > MOST) throw new Error(tr`That's more than ${MOST} messages. Move fewer at a time.`);
   return parts;
 }
 
@@ -84,7 +85,7 @@ async function deliver(room: Room, send: (txnId: string) => Promise<{ event_id: 
 
 export class MoveStopped extends Error {
   constructor(readonly moved: number, readonly total: number, cause: unknown) {
-    super(`Moved ${moved} of ${total}. The rest is still in its old place. ${cause instanceof Error ? cause.message : ""}`.trim());
+    super(tr`Moved ${moved} of ${total}. The rest is still in its old place. ${cause instanceof Error ? cause.message : ""}`.trim());
   }
 }
 

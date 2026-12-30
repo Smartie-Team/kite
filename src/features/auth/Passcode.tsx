@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, isTaken, keepsOthers, LENGTH, setCode, useCodes, useLock, useTries, type Answer, type Kind, type Slot } from "@/lock";
 import { haptic, isTouch } from "@/platform";
@@ -19,11 +20,11 @@ function Keypad({ onKey, onDelete, extra, disabled }: { onKey: (digit: string) =
   });
   const key = (d: string) => <button key={d} type="button" {...on(() => onKey(d))}>{d}</button>;
   return (
-    <div className="keypad" role="group" aria-label="Digits">
+    <div className="keypad" role="group" aria-label={tr`Digits`}>
       {KEYS.map(key)}
       <span>{extra}</span>
       {key("0")}
-      <button type="button" className="key-delete" aria-label="Delete" {...on(onDelete)}><Icon name="backspace" size={28} /></button>
+      <button type="button" className="key-delete" aria-label={tr`Delete`} {...on(onDelete)}><Icon name="backspace" size={28} /></button>
     </div>
   );
 }
@@ -40,10 +41,10 @@ function useWait(): number {
   });
   return left;
 }
-const span = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : "1 hour");
+const span = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? tr`${Math.floor(s / 60)} min ${s % 60} s` : tr`1 hour`);
 
 /** Dots for a code of digits, which goes by itself with the last one. A field for any other. `onCode` says what was wrong. */
-export function CodeEntry({ label, kind, button = "Continue", asks, extra, onCode }: { label: string; kind: Kind; button?: string; /** Someone could be guessing. */ asks?: boolean; extra?: ReactNode; onCode: (code: string) => Promise<string | void> }) {
+export function CodeEntry({ label, kind, button = tr`Continue`, asks, extra, onCode }: { label: string; kind: Kind; button?: string; /** Someone could be guessing. */ asks?: boolean; extra?: ReactNode; onCode: (code: string) => Promise<string | void> }) {
   const length = LENGTH[kind];
   const [code, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,7 @@ export function CodeEntry({ label, kind, button = "Continue", asks, extra, onCod
     return () => window.removeEventListener("keydown", onKey);
   }, [length]);
 
-  const says = wait ? `Too many attempts. Try again in ${span(wait)}.` : error?.text;
+  const says = wait ? tr`Too many attempts. Try again in ${span(wait)}.` : error?.text;
   if (!length) {
     return (
       <form className="code-text" onSubmit={(e) => (e.preventDefault(), void (code && submit(code)))}>
@@ -103,14 +104,14 @@ export function CodeEntry({ label, kind, button = "Continue", asks, extra, onCod
 /** Asks for a passcode Kite knows. Those that delete something do it here as well, without another word. */
 export function AskCode({ button, extra, onAnswer }: { button?: string; extra?: ReactNode; onAnswer: (a: Extract<Answer, { is: "main" | "own" }>) => Promise<string | void> }) {
   const kind = useLock((s) => s.kind);
-  return <CodeEntry asks label="Passcode" kind={kind} button={button} extra={extra} onCode={async (code) => {
+  return <CodeEntry asks label={tr`Passcode`} kind={kind} button={button} extra={extra} onCode={async (code) => {
     const answer = await ask(code);
-    if (answer.is === "wrong") return "Wrong passcode";
+    if (answer.is === "wrong") return tr`Wrong passcode`;
     return answer.is === "wipe" || answer.is === "only" ? enter(answer) : onAnswer(answer);
   }} />;
 }
 
-const KINDS: [string, Kind][] = [["6 digits", "six"], ["4 digits", "four"], ["Letters and digits", "text"]];
+const KINDS: [string, Kind][] = [[tr`6 digits`, "six"], [tr`4 digits`, "four"], [tr`Letters and digits`, "text"]];
 /** Asks twice for a new passcode. `text` says what this one does. */
 export function NewCode({ slot, account, text, onDone }: { slot: Slot; /** Which one it opens. */ account?: ReactNode; text?: ReactNode; onDone: () => void }) {
   const current = useLock((s) => s.kind);
@@ -119,24 +120,24 @@ export function NewCode({ slot, account, text, onDone }: { slot: Slot; /** Which
   const [first, setFirst] = useState<string | null>(null);
   const onCode = async (code: string): Promise<string | void> => {
     if (first === null) {
-      if (code.length < 4) return "Use at least 4 characters";
-      if (await isTaken(slot, code, kind)) return "Kite already uses this passcode for something else";
+      if (code.length < 4) return tr`Use at least 4 characters`;
+      if (await isTaken(slot, code, kind)) return tr`Kite already uses this passcode for something else`;
       return setFirst(code);
     }
     setFirst(null);
-    if (code !== first) return "The passcodes don't match. Start again.";
+    if (code !== first) return tr`The passcodes don't match. Start again.`;
     await setCode(slot, code, kind);
     onDone();
   };
   return (
     <div className="code-page">
       {account}
-      <h3>{first === null ? "Choose a passcode" : "Enter it again"}</h3>
+      <h3>{first === null ? tr`Choose a passcode` : tr`Enter it again`}</h3>
       {text && first === null && <p>{text}</p>}
-      {others && !keepsOthers(kind) && <p>Your other passcodes go, because all of them have to look the same.</p>}
-      <CodeEntry label={first === null ? "New passcode" : "Repeat passcode"} kind={kind} button={first === null ? "Continue" : "Save"} onCode={onCode} />
+      {others && !keepsOthers(kind) && <p>{tr`Your other passcodes go, because all of them have to look the same.`}</p>}
+      <CodeEntry label={first === null ? tr`New passcode` : tr`Repeat passcode`} kind={kind} button={first === null ? tr`Continue` : tr`Save`} onCode={onCode} />
       {/* Keeps its place, or the keys would move under the finger. */}
-      {slot.for === "main" && <Button variant="plain" style={first === null ? undefined : { visibility: "hidden" }} onClick={(e) => openMenu(KINDS.map(([label, k]) => ({ label, checked: k === kind, onSelect: () => setKind(k) })), anchorOf(e))}>Passcode options</Button>}
+      {slot.for === "main" && <Button variant="plain" style={first === null ? undefined : { visibility: "hidden" }} onClick={(e) => openMenu(KINDS.map(([label, k]) => ({ label, checked: k === kind, onSelect: () => setKind(k) })), anchorOf(e))}>{tr`Passcode options`}</Button>}
     </div>
   );
 }

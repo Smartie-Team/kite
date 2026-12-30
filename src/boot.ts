@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { watchReceipts } from "./matrix/receipts";
 import { forgetPlace, restorePlace, watchPlace } from "./background";
 import { carryOut } from "./matrix/answers";
@@ -13,11 +14,13 @@ import { parseMatrixLink } from "./matrix/links";
 import { watchChats } from "./matrix/rooms";
 import { watchArchive } from "./matrix/archive";
 import { keepHistory } from "@/matrix/offline";
+import { watchSearch } from "@/matrix/searchIndex";
 import { mendThreads } from "./matrix/threadLoad";
 import { watchThreads } from "./matrix/threads";
 import { watchThreadMarks } from "./matrix/threadMarks";
 import { syncDrafts } from "./matrix/draftSync";
 import { syncSettings } from "./matrix/settingsSync";
+import { watchReminders } from "./matrix/reminders";
 import { watchUnsent } from "./matrix/unsent";
 import { activeAccount, listAccounts, setActiveAccount } from "./matrix/session";
 import { moveSavedGifs } from "./matrix/stickers";
@@ -85,7 +88,7 @@ export async function startActiveAccount(): Promise<void> {
     await startSession(account);
   } catch (e) {
     console.error("Could not start", e);
-    useClientStore.setState({ phase: "error", error: e instanceof Error ? e.message : "Something went wrong" });
+    useClientStore.setState({ phase: "error", error: e instanceof Error ? e.message : tr`Something went wrong` });
   }
 }
 
@@ -111,7 +114,7 @@ let cleanups: (() => void)[] = [];
 useClientStore.subscribe((s, prev) => {
   if (s.phase === "ready" && prev.phase !== "ready" && s.client) {
     const { client } = s;
-    cleanups = [watchChats(client), syncSettings(client), syncDrafts(client), watchThreadMarks(client), watchThreads(client), mendThreads(client), keepHistory(client), watchArchive(client), watchCrypto(client), watchUnsent(client), watchReceipts(client), watchNotifications(client), watchPushText(client, activeAccount()!.baseUrl), watchPresence(client), watchCalls(client)];
+    cleanups = [watchChats(client), syncSettings(client), syncDrafts(client), watchThreadMarks(client), watchThreads(client), mendThreads(client), keepHistory(client), watchSearch(client), watchArchive(client), watchCrypto(client), watchUnsent(client), watchReceipts(client), watchNotifications(client), watchReminders(client), watchPushText(client, activeAccount()!.baseUrl), watchPresence(client), watchCalls(client)];
     const limit = getSettings().cacheLimitMb;
     void moveSavedGifs(client).catch((e) => console.warn("Could not move saved GIFs", e));
     if (limit) void trimMediaCache(limit * 1024 * 1024);

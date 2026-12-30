@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { Component, type ReactNode } from "react";
 import { copyText } from "@/platform";
 import { Button } from "./kit";
@@ -11,10 +12,10 @@ export class ErrorScreen extends Component<{ children: ReactNode }, { error: Err
     if (!error) return this.props.children;
     return (
       <div className="auth"><div className="auth-card" role="alert">
-        <h1>Something broke</h1>
-        <p>Your messages are safe. Reload to carry on.</p>
-        <Button onClick={() => location.reload()}>Reload</Button>
-        <Button variant="plain" onClick={() => void copyText(`${error.message}\n${error.stack ?? ""}`)}>Copy error details</Button>
+        <h1>{tr`Something broke`}</h1>
+        <p>{tr`Your messages are safe. Reload to carry on.`}</p>
+        <Button onClick={() => location.reload()}>{tr`Reload`}</Button>
+        <Button variant="plain" onClick={() => void copyText(`${error.message}\n${error.stack ?? ""}`)}>{tr`Copy error details`}</Button>
       </div></div>
     );
   }

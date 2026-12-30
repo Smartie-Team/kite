@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useRef, useState } from "react";
 import { useClient } from "@/matrix/client";
 import { useGlobalTick } from "@/matrix/hub";
@@ -33,17 +34,17 @@ export function Stickers() {
   };
   return (
     <>
-      <Section title="Yours" footer="Pick any picture. Transparent PNGs work best. Tap a sticker to remove it.">
-        {own && <div className="pack">{own.images.map((i) => <PackThumb key={i.shortcode} img={i} onClick={() => confirmDialog({ title: `Remove “${i.body}”?`, confirm: "Remove", danger: true, onConfirm: () => removeFromPersonalPack(i.shortcode) })} />)}</div>}
-        <Row icon="sticker" accent title="Add a sticker" onClick={() => add("sticker")} value={busy && usage === "sticker" ? <Spinner size={18} /> : undefined} />
-        <Row icon="smile" accent title="Add a custom emoji" onClick={() => add("emoticon")} value={busy && usage === "emoticon" ? <Spinner size={18} /> : undefined} />
+      <Section title={tr`Yours`} footer={tr`Pick any picture. Transparent PNGs work best. Tap a sticker to remove it.`}>
+        {own && <div className="pack">{own.images.map((i) => <PackThumb key={i.shortcode} img={i} onClick={() => confirmDialog({ title: tr`Remove “${i.body}”?`, confirm: tr`Remove`, danger: true, onConfirm: () => removeFromPersonalPack(i.shortcode) })} />)}</div>}
+        <Row icon="sticker" accent title={tr`Add a sticker`} onClick={() => add("sticker")} value={busy && usage === "sticker" ? <Spinner size={18} /> : undefined} />
+        <Row icon="smile" accent title={tr`Add a custom emoji`} onClick={() => add("emoticon")} value={busy && usage === "emoticon" ? <Spinner size={18} /> : undefined} />
       </Section>
       <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => {
         const files = [...(e.target.files ?? [])];
         e.target.value = "";
         create(files, usage);
       }} />
-      <Section title="From your chats" footer={seen.size ? "Switched-on packs work in every chat." : "Packs that groups share will show up here."}>
+      <Section title={tr`From your chats`} footer={seen.size ? tr`Switched-on packs work in every chat.` : tr`Packs that groups share will show up here.`}>
         {[...seen.values()].map((p) => <div key={p.id}><ToggleRow title={p.name} subtitle={plural(p.images.length, "image")} checked={isPackEverywhere(client, p.id)} onChange={(v) => attempt(() => togglePackEverywhere(p.id, v))} /><div className="pack">{p.images.slice(0, 8).map((i) => <PackThumb key={i.shortcode} img={i} />)}</div></div>)}
       </Section>
     </>

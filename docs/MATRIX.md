@@ -72,6 +72,7 @@ This is account data, which only your own devices get. The server stores it in r
 | `app.kite.folders` | Chat folders: name, rules, and chats that are always in or out. `order` is the order of the tabs: the ids of folders, and `space:` with the room id for spaces |
 | `app.kite.settings` | Settings that are the same on all devices: the quick reaction, colours, background, tabs, time format, what others see, link previews and maps, and what a recording sends. Your server can read them. Theme, text size, notifications and downloads stay on each device |
 | `app.kite.draft`, between your own devices | An encrypted to-device message: `room_id`, `thread_id` for a thread, `text`, and `at`, when it changed. Empty text removes the draft |
+| `app.kite.reminders` | `items`: for each event id the `room`, the `thread` if it's in one, and `at`, when to come back to it. Your server can read when and where, not what |
 | `app.kite.saved_messages` | The `room_id` of Saved Messages, an ordinary encrypted room with only you in it |
 | `app.kite.saved_gifs` | Saved GIFs from unencrypted chats. Those from encrypted chats stay on the device, because the server would get their keys |
 | `app.kite.archived`, per chat | `after`: the time of the newest message when you archived the chat. A newer one brings it back. Muted chats stay |

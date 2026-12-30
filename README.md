@@ -24,7 +24,7 @@ Most of Kite is what you'd expect from a messenger. These parts aren't.
 
 - **Full threads on the phone.** On an iPhone a thread opens as its own screen, with its own history, draft and unread count. You can write, send photos and record voice messages there as in any chat. A notification about a reply opens the thread itself.
 - **Threads you can name and finish.** A thread gets a name and a "done" mark, like topics in Zulip. Matrix has neither. Names follow an open proposal, "done" is Kite's own, and there's a plan for when a standard arrives. Each thread can also have its own notifications, louder or quieter than its chat. [Format and rules](docs/THREADS.md)
-- **An inbox.** One tab holds everything unread: people first, then each group with its threads. A click on a number, or a swipe, marks it as read without opening it. Next to it are the latest threads of every chat, a line for each, with a search. The arrow keys, J and K move through both lists. The idea is Zulip's, the code isn't.
+- **An inbox.** One tab holds everything unread: people first, then each group with its threads. A click on a number, or a swipe, marks it as read without opening it. Next to it are the latest threads of every chat, a line for each, with a search, and every message that mentions you. A message you want to come back to turns up here at the time you choose. The arrow keys, J and K move through both lists. The idea is Zulip's, the code isn't.
 - **One finger gets you around.** On a phone, a swipe moves to the next folder, and after the last folder to the next section. The inbox, calls, shared media and the emoji panel work the same way. A swipe from the edge of a chat shows its buttons.
 - **Voice and text in one message.** Kite writes out a recording while you speak and sends both together, with the time of every word. Other apps see a voice message with a caption.
 - **AI that stays on the device.** Speech recognition runs on all three platforms. On iPhone and Mac a small language model suggests names for threads. Nothing you say or write leaves the device for either.
@@ -39,14 +39,15 @@ Most of Kite is what you'd expect from a messenger. These parts aren't.
 
 ## Everything else
 
-- **Messages.** Replies, edits, reactions, forwards, pins, formatting, spoilers, mentions, polls, drafts that follow you to your other devices, scheduled messages, search and read receipts.
+- **Messages.** Replies, edits, reactions, forwards, pins, formatting, spoilers, mentions, polls, drafts that follow you to your other devices, scheduled messages, reminders, read receipts, and a search that also covers encrypted chats.
 - **Media.** Photos, albums as one message like in Element X, sharing from other iPhone apps, an editor to cut, turn and draw on a photo, video, files, voice messages, round video messages, stickers, custom emoji, saved GIFs, and fixed or live location.
 - **Chats.** Direct chats, groups, channels, spaces shown as folder tabs, your own folders, both in the order you drag them into, archive, pinning, notifications for all messages, only mentions or nothing, Saved Messages, and a preview that doesn't mark anything as read.
 - **Group admin.** Roles, permissions, bans, invite links and auto-delete.
 - **Calls.** One-to-one voice and video, group calls and screen sharing. With LiveKit on the homeserver, direct calls ring the way Element's do. Otherwise they go from device to device.
 - **Security.** End-to-end encryption, emoji and QR verification, recovery key, key export and import, and a device list. The passcode lock has 6 digits, 4 digits or letters. Each account can have its own passcode. Another one can delete everything on the device, or everything but one account.
 - **Accounts.** Several at once. Sign in with a password, in the browser or with a QR code from a device you already use.
-- **Screens.** A phone shows one screen at a time, also on its side. A tablet or an unfolded iPhone Duo shows the list next to the chat. The Duo is tested only at its screen sizes, not on a real one.
+- **Languages.** English and Ukrainian.
+- **Screens.** On an iPhone, text is as large as you've set it for all apps. A phone shows one screen at a time, also on its side. A tablet or an unfolded iPhone Duo shows the list next to the chat. The Duo is tested only at its screen sizes, not on a real one.
 
 ## Try it
 

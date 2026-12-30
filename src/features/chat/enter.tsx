@@ -2,6 +2,7 @@
  * Goes to a chat that may have to be made or joined first. Someone who taps sees at once that it's on its way, can't start
  * it twice, and can't write into the chat they were leaving.
  */
+import { tr } from "@/i18n";
 import { EventType } from "matrix-js-sdk";
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -22,7 +23,7 @@ export function enter(find: () => Promise<string>, o: { label?: string; space?: 
   const current = () => useOpening.getState().id === id;
   const timer = setTimeout(() => {
     if (!current()) return;
-    useOpening.setState({ label: o.label ?? "Opening…" });
+    useOpening.setState({ label: o.label ?? tr`Opening…` });
     // Typing would go into the chat that's still open underneath.
     (document.activeElement as HTMLElement | null)?.blur();
   }, PATIENCE_MS);

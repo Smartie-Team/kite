@@ -1,3 +1,5 @@
+import { tr, translate } from "@/i18n";
+import { trx } from "@/ui/trx";
 import type { MatrixClient } from "matrix-js-sdk";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
@@ -48,7 +50,7 @@ export function QrLoginDialog({ client, baseUrl, onDone }: Props) {
       askApproval: (url) => step((next) => ({ kind: "approve", url, next })),
       // A device that scanned still has to show its two digits until they are typed.
       waitForApproval: (userCode) => signal.aborted || setStage((s) => (s.kind === "check" ? { ...s, userCode } : { kind: "wait-approval", userCode })),
-      waiting: () => set({ kind: "loading", text: client ? "Waiting for the new device…" : "Fetching your encryption keys…" }),
+      waiting: () => set({ kind: "loading", text: client ? tr`Waiting for the new device…` : tr`Fetching your encryption keys…` }),
     };
     set({ kind: "loading" });
     void (async () => {
@@ -75,44 +77,44 @@ export function QrLoginDialog({ client, baseUrl, onDone }: Props) {
   const close = () => (closeModal(), stage.kind === "done" && onDone());
   const other = client ? "new device" : "signed-in device";
   const choosing = stage.kind === "scan" || stage.kind === "show";
-  let actions = <Button variant="plain" onClick={close}>Cancel</Button>;
-  if (stage.kind === "done") actions = <Button onClick={close}>Done</Button>;
-  if (stage.kind === "error") actions = <><Button variant="plain" onClick={close}>Close</Button><Button onClick={() => setRound(round + 1)}>Try again</Button></>;
-  if (stage.kind === "approve") actions = <><Button variant="plain" onClick={close}>Cancel</Button><Button onClick={() => (void openExternal(stage.url), stage.next())}>Continue</Button></>;
+  let actions = <Button variant="plain" onClick={close}>{tr`Cancel`}</Button>;
+  if (stage.kind === "done") actions = <Button onClick={close}>{tr`Done`}</Button>;
+  if (stage.kind === "error") actions = <><Button variant="plain" onClick={close}>{tr`Close`}</Button><Button onClick={() => setRound(round + 1)}>{tr`Try again`}</Button></>;
+  if (stage.kind === "approve") actions = <><Button variant="plain" onClick={close}>{tr`Cancel`}</Button><Button onClick={() => (void openExternal(stage.url), stage.next())}>{tr`Continue`}</Button></>;
   return (
-    <Dialog title={client ? "Link a device" : "Sign in with a QR code"} onClose={close} actions={actions}>
+    <Dialog title={client ? tr`Link a device` : tr`Sign in with a QR code`} onClose={close} actions={actions}>
       <div className="qr-login">
         {choosing && canShow && canScan && (
           <div className="qr-tabs">
-            <Button variant={mode === "show" ? "tinted" : "plain"} aria-pressed={mode === "show"} onClick={() => setMode("show")}>Show a code</Button>
-            <Button variant={mode === "scan" ? "tinted" : "plain"} aria-pressed={mode === "scan"} onClick={() => setMode("scan")}>Scan a code</Button>
+            <Button variant={mode === "show" ? "tinted" : "plain"} aria-pressed={mode === "show"} onClick={() => setMode("show")}>{tr`Show a code`}</Button>
+            <Button variant={mode === "scan" ? "tinted" : "plain"} aria-pressed={mode === "scan"} onClick={() => setMode("scan")}>{tr`Scan a code`}</Button>
           </div>
         )}
         {stage.kind === "scan" && (canScan ? (
           <>
             <QrScanner onCode={(data) => start(new Uint8Array(data))} onError={(message) => setStage({ kind: "error", message })} />
-            <p className="dialog-text">{client ? "On the new device, open Kite, choose Sign in with a QR code and show its code." : "On a device where you're signed in, open Settings, Devices, Link a device."}</p>
+            <p className="dialog-text">{client ? tr`On the new device, open Kite, choose Sign in with a QR code and show its code.` : tr`On a device where you're signed in, open Settings, Devices, Link a device.`}</p>
           </>
-        ) : <p className="dialog-text">This device has no camera. Choose a homeserver first, then come back to show a code instead.</p>)}
-        {stage.kind === "show" && <><Code data={stage.data} /><p className="dialog-text">{client ? "On the new device, choose Sign in with a QR code and scan this." : "On your signed-in device, open Settings, Devices, Link a device and scan this."}</p></>}
+        ) : <p className="dialog-text">{tr`This device has no camera. Choose a homeserver first, then come back to show a code instead.`}</p>)}
+        {stage.kind === "show" && <><Code data={stage.data} /><p className="dialog-text">{client ? tr`On the new device, choose Sign in with a QR code and scan this.` : tr`On your signed-in device, open Settings, Devices, Link a device and scan this.`}</p></>}
         {stage.kind === "loading" && <div className="center"><Spinner />{stage.text && <p className="muted">{stage.text}</p>}</div>}
-        {stage.kind === "check" && <><p className="dialog-text">Type this number on the {other}.</p><b className="qr-digits" data-testid="digits">{stage.digits}</b>{stage.userCode && <UserCode code={stage.userCode} />}</>}
-        {stage.kind === "ask" && <AskDigits key={stage.digits} other={other} digits={stage.digits} onRight={() => (setStage({ kind: "loading" }), stage.next())} onWrong={() => (abort.current?.abort(), setStage({ kind: "error", message: "The numbers don't match, so the connection may not be private. Start again." }))} />}
-        {stage.kind === "approve" && <p className="dialog-text">Your homeserver opens a page where you approve the new device. Only continue if you're holding it now.</p>}
-        {stage.kind === "wait-approval" && <div className="center"><Spinner /><p className="muted">Approve the sign-in on your other device.</p>{stage.userCode && <UserCode code={stage.userCode} />}</div>}
-        {stage.kind === "done" && <div className="verify-done"><Icon name="shield-ok" size={72} stroke={1.4} /><p>The new device is signed in, and your message keys are on their way to it. Check that it shows your older messages before you sign out of this one.</p></div>}
+        {stage.kind === "check" && <><p className="dialog-text">{translate(`Type this number on the ${other}.`)}</p><b className="qr-digits" data-testid="digits">{stage.digits}</b>{stage.userCode && <UserCode code={stage.userCode} />}</>}
+        {stage.kind === "ask" && <AskDigits key={stage.digits} other={other} digits={stage.digits} onRight={() => (setStage({ kind: "loading" }), stage.next())} onWrong={() => (abort.current?.abort(), setStage({ kind: "error", message: tr`The numbers don't match, so the connection may not be private. Start again.` }))} />}
+        {stage.kind === "approve" && <p className="dialog-text">{tr`Your homeserver opens a page where you approve the new device. Only continue if you're holding it now.`}</p>}
+        {stage.kind === "wait-approval" && <div className="center"><Spinner /><p className="muted">{tr`Approve the sign-in on your other device.`}</p>{stage.userCode && <UserCode code={stage.userCode} />}</div>}
+        {stage.kind === "done" && <div className="verify-done"><Icon name="shield-ok" size={72} stroke={1.4} /><p>{tr`The new device is signed in, and your message keys are on their way to it. Check that it shows your older messages before you sign out of this one.`}</p></div>}
         {stage.kind === "error" && <p className="error-text" role="alert">{stage.message}</p>}
       </div>
     </Dialog>
   );
 }
 
-const UserCode = ({ code }: { code: string }) => <p className="dialog-text">If the approval page asks for a code, enter <b className="mono" data-testid="user-code">{code}</b></p>;
+const UserCode = ({ code }: { code: string }) => <p className="dialog-text">{trx`If the approval page asks for a code, enter ${<b className="mono" data-testid="user-code">{code}</b>}`}</p>;
 
 function Code({ data }: { data: Uint8Array }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => void QRCode.toCanvas(canvas.current!, [{ data, mode: "byte" }], { width: 240, margin: 2, errorCorrectionLevel: "Q" }), [data]);
-  return <canvas ref={canvas} aria-label="Sign-in QR code" />;
+  return <canvas ref={canvas} aria-label={tr`Sign-in QR code`} />;
 }
 
 function AskDigits({ other, digits, onRight, onWrong }: { other: string; digits: string; onRight: () => void; onWrong: () => void }) {
@@ -125,8 +127,8 @@ function AskDigits({ other, digits, onRight, onWrong }: { other: string; digits:
   };
   return (
     <>
-      <p className="dialog-text">Type the number the {other} shows.</p>
-      <Field label="Two-digit number" inputMode="numeric" autoComplete="off" autoFocus value={value} onChange={(e) => change(e.target.value)} />
+      <p className="dialog-text">{translate(`Type the number the ${other} shows.`)}</p>
+      <Field label={tr`Two-digit number`} inputMode="numeric" autoComplete="off" autoFocus value={value} onChange={(e) => change(e.target.value)} />
     </>
   );
 }

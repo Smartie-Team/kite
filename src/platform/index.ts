@@ -2,6 +2,8 @@
  * The only module that knows which shell we are running in.
  * Every native capability has a browser fallback, so features never branch on platform themselves.
  */
+import { language, tr } from "@/i18n";
+import { MENU } from "@/uk";
 import { pullKeyboard, setKeyboard, slideKeyboard } from "./keyboard";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { APP_NAME, URL_SCHEME } from "@/config";
@@ -46,9 +48,8 @@ interface KiteNative {
   answered(o: { id: string }): Promise<void>;
   /** What another app has shared to Kite, once. */
   takeShared(): Promise<{ files?: { path: string; name: string; type: string }[]; text?: string }>;
-  callStart(o: { id: string; name: string; video: boolean; incoming: boolean }): Promise<{ shown: boolean }>;
-  callUpdate(o: { id: string; answered?: boolean; connected?: boolean; muted?: boolean; video?: boolean }): Promise<void>;
-  callEnd(o: { id: string; reason: "local" | "remote" | "failed" | "unanswered" | "elsewhere" }): Promise<void>;
+  callStart(o: { id: string; name: string; video: boolean }): Promise<{ shown: boolean }>;
+  callEnd(o: { id: string; reason: RingEnd }): Promise<void>;
   addListener(event: "filesChosen", cb: () => void): Promise<{ remove(): Promise<void> }>;
   addListener(event: "callAction", cb: (a: SystemCallAction) => void): Promise<{ remove(): Promise<void> }>;
   watchLocation(o: object, cb: (p: Position | null, error?: { code?: string }) => void): Promise<string>;
@@ -115,7 +116,7 @@ export const biometrics = {
   },
   async authenticate(): Promise<boolean> {
     if (platform !== "ios") return false;
-    return (await KiteNative.authenticate({ reason: `Unlock ${APP_NAME}` }).catch(() => ({ ok: false }))).ok;
+    return (await KiteNative.authenticate({ reason: tr`Unlock ${APP_NAME}` }).catch(() => ({ ok: false }))).ok;
   },
 };
 
@@ -216,7 +217,7 @@ export async function runWebAuth(url: string): Promise<string | null> {
       let stop: (() => void) | undefined;
       const timer = setTimeout(() => {
         stop?.();
-        reject(new Error("Sign-in timed out. Please try again."));
+        reject(new Error(tr`Sign-in timed out. Please try again.`));
       }, 10 * 60_000);
       void onOpenUrl((urls) => {
         const hit = urls.find((u) => u.startsWith(`${URL_SCHEME}:/auth`));
@@ -280,7 +281,7 @@ export async function copyImage(image: Promise<Blob>): Promise<void> {
     const bitmap = await createImageBitmap(blob);
     const canvas = Object.assign(document.createElement("canvas"), { width: bitmap.width, height: bitmap.height });
     canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-    return new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not copy the picture"))), "image/png"));
+    return new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tr`Could not copy the picture`))), "image/png"));
   });
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }
@@ -289,7 +290,7 @@ function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve((reader.result as string).split(",")[1] ?? "");
-    reader.onerror = () => reject(reader.error ?? new Error("Could not read file"));
+    reader.onerror = () => reject(reader.error ?? new Error(tr`Could not read file`));
     reader.readAsDataURL(blob);
   });
 }
@@ -316,11 +317,32 @@ export async function setBadge(count: number): Promise<void> {
 
 export type NotificationPermissionState = "granted" | "denied" | "default";
 /** What a notification is about. The thread is only there if it was known when the notification was made. */
-export interface Notified { roomId: string; eventId?: string; threadId?: string; /** The ringing call it was about. */ callId?: string }
+export interface Notified { roomId: string; eventId?: string; threadId?: string; /** The ringing call it was about. */ callId?: string; /** Leads to the message itself, not to what's unread. */ reminder?: boolean }
+/** Reminders are told apart from messages, so reading the chat doesn't take them away. */
+export const reminderTag = (eventId: string) => `${eventId}#reminder`;
 /** A reply typed into a notification, or its "Mark as read". `account` is the push tag, for notifications that came as a push. */
 export interface Answer { id: string; kind: "reply" | "read"; text?: string; /** When it was given. */ at: number; about: Notified; account?: string }
 const shownHere = new Map<string, Notification>();
 let asking: Promise<NotificationPermissionState> | null = null;
+/** iOS wants a number for each notification. The same message always gets the same one. */
+/** What an iPhone keeps with a reminder, enough to set it again. */
+interface Coming extends Notified { account: string; at: number; sound: boolean }
+const asReminder = (r: Coming, { title, body }: { title: string; body: string }) => ({
+  // Two accounts can have one about the same message.
+  id: numberOf(`${r.account} ${r.eventId}`), title, body, threadIdentifier: reminderTag(r.eventId!), schedule: { at: new Date(r.at) }, ...(r.sound ? { sound: "default" } : {}), extra: r,
+});
+const remindersComing = async (): Promise<{ id: number; extra: Coming }[]> => {
+  const { LocalNotifications } = await import("@capacitor/local-notifications");
+  return (await LocalNotifications.getPending()).notifications.flatMap(({ id, extra }) => ((extra as Partial<Coming> | undefined)?.reminder ? [{ id, extra: extra as Coming }] : []));
+};
+/** One change of the reminders after another, or an earlier one could bring back what a later one took away. */
+let reminding: Promise<unknown> = Promise.resolve();
+const afterOthers = (f: () => Promise<void>): Promise<void> => {
+  const next = reminding.then(f);
+  reminding = next.catch(() => undefined);
+  return next;
+};
+const numberOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 2_147_483_647, 7);
 export const notifications = {
   async permission(): Promise<NotificationPermissionState> {
     if (platform === "ios") {
@@ -343,8 +365,9 @@ export const notifications = {
     }
     return "Notification" in window ? Notification.requestPermission() : "denied";
   },
-  async show(o: { title: string; body: string; icon?: string; roomId: string; eventId?: string; threadId?: string; sound?: boolean; /** What can be done on it without opening Kite. A reply includes marking as read. */ answer?: Answer["kind"]; onClick: () => void }): Promise<void> {
-    const about: Notified = { roomId: o.roomId, eventId: o.eventId, threadId: o.threadId };
+  async show(o: { title: string; body: string; icon?: string; roomId: string; eventId?: string; threadId?: string; sound?: boolean; reminder?: boolean; /** What can be done on it without opening Kite. A reply includes marking as read. */ answer?: Answer["kind"]; onClick: () => void }): Promise<void> {
+    const about: Notified = { roomId: o.roomId, eventId: o.eventId, threadId: o.threadId, reminder: o.reminder };
+    const group = o.reminder ? reminderTag(o.eventId!) : o.roomId;
     let allowed = await this.permission();
     // Versions before this one never asked on a Mac, so nobody was told that it's needed.
     if (platform === "mac" && allowed === "default") allowed = await (asking ??= this.request().finally(() => (asking = null)));
@@ -353,26 +376,54 @@ export const notifications = {
       const { LocalNotifications } = await import("@capacitor/local-notifications");
       await LocalNotifications.schedule({
         notifications: [
-          { id: Date.now() % 2_000_000_000, title: o.title, body: o.body, threadIdentifier: o.roomId, ...(o.sound ? { sound: "default" } : {}), ...(o.answer ? { actionTypeId: o.answer } : {}), extra: about },
+          { id: Date.now() % 2_000_000_000, title: o.title, body: o.body, threadIdentifier: group, ...(o.sound ? { sound: "default" } : {}), ...(o.answer ? { actionTypeId: o.answer } : {}), extra: about },
         ],
       });
       return;
     }
     if (platform === "mac") {
-      await tauriInvoke("notify_show", { title: o.title, body: o.body, room: o.roomId, about: JSON.stringify(about), answer: o.answer ?? "" });
+      await tauriInvoke("notify_show", { title: o.title, body: o.body, room: group, about: JSON.stringify(about), answer: o.answer ?? "" });
       return;
     }
     // Installed web apps on phones can only notify through the service worker.
     const worker = await navigator.serviceWorker?.getRegistration();
-    if (worker?.active) return worker.showNotification(o.title, { body: o.body, icon: o.icon, tag: o.roomId, silent: true, data: about, ...(o.answer ? { actions: [{ action: "read", title: "Mark as read" }] } : {}) } as NotificationOptions);
-    const n = new Notification(o.title, { body: o.body, icon: o.icon, tag: o.roomId, silent: true });
+    if (worker?.active) return worker.showNotification(o.title, { body: o.body, icon: o.icon, tag: group, silent: true, data: about, ...(o.answer ? { actions: [{ action: "read", title: tr`Mark as read` }] } : {}) } as NotificationOptions);
+    const n = new Notification(o.title, { body: o.body, icon: o.icon, tag: group, silent: true });
     n.onclick = () => {
       window.focus();
       o.onClick();
       n.close();
     };
-    shownHere.set(o.roomId, n);
+    shownHere.set(group, n);
   },
+  /** An iPhone keeps reminders itself, and shows them while Kite is closed. */
+  remindsAlone: platform === "ios",
+  /** Replaces the reminders that are still to come. */
+  remindLater: (all: { eventId: string; roomId: string; threadId?: string; at: number; title: string; body: string }[], account: string, sound: boolean): Promise<void> => afterOthers(async () => {
+    const { LocalNotifications } = await import("@capacitor/local-notifications");
+    const old = (await remindersComing()).filter((n) => n.extra.account === account);
+    if (old.length) await LocalNotifications.cancel({ notifications: old.map(({ id }) => ({ id })) });
+    if (!all.length || (await notifications.permission()) !== "granted") return;
+    await LocalNotifications.schedule({ notifications: all.map((r) => asReminder({ roomId: r.roomId, eventId: r.eventId, threadId: r.threadId, reminder: true, account, at: r.at, sound }, r)) });
+  }),
+  /** From now on none of them says what it's about, whichever account it belongs to. Without `text` none comes at all. */
+  remindQuietly: (text: { title: string; body: string } | null): Promise<void> => afterOthers(async () => {
+    if (platform !== "ios") return;
+    const { LocalNotifications } = await import("@capacitor/local-notifications");
+    const all = await remindersComing();
+    if (!all.length) return;
+    await LocalNotifications.cancel({ notifications: all.map(({ id }) => ({ id })) });
+    if (text) await LocalNotifications.schedule({ notifications: all.map((n) => asReminder(n.extra, text)) });
+  }),
+  /** An account leaves this device. What it wanted to be reminded of has the words of its messages. */
+  forgetReminders: (account: string): Promise<void> => afterOthers(async () => {
+    if (platform !== "ios") return;
+    const { LocalNotifications } = await import("@capacitor/local-notifications");
+    const coming = (await remindersComing()).filter((n) => n.extra.account === account);
+    if (coming.length) await LocalNotifications.cancel({ notifications: coming.map(({ id }) => ({ id })) });
+    const shown = (await LocalNotifications.getDeliveredNotifications()).notifications.filter((n) => (n.extra as Partial<Coming> | undefined)?.reminder && (n.extra as Coming).account === account);
+    if (shown.length) await LocalNotifications.removeDeliveredNotifications({ notifications: shown });
+  }),
   /** Takes back everything, and has Apple send nothing more. The homeserver may not know yet that nobody is signed in. */
   async forget(roomIds: string[], pushToo: boolean): Promise<void> {
     // Not by chat: nobody knows all of them right after the start. And not through the push plugin, which refuses until it's registered.
@@ -439,8 +490,8 @@ export async function onNativeOpen(handlers: { room(about: Notified, account?: s
       import("@capacitor/app"),
     ]);
     await LocalNotifications.addListener("localNotificationActionPerformed", (e) => {
-      const about = e.notification.extra as Partial<Notified> | undefined;
-      if (about?.roomId) handlers.room({ roomId: about.roomId, eventId: about.eventId, threadId: about.threadId });
+      const about = e.notification.extra as (Partial<Notified> & { account?: string }) | undefined;
+      if (about?.roomId) handlers.room({ roomId: about.roomId, eventId: about.eventId, threadId: about.threadId, reminder: about.reminder }, about.account);
     });
     await PushNotifications.addListener("pushNotificationActionPerformed", (e) => {
       const data = e.notification.data as { room_id?: string; event_id?: string; thread_id?: string; kite_account?: string; kite_call?: string } | undefined;
@@ -463,8 +514,9 @@ export async function onNativeOpen(handlers: { room(about: Notified, account?: s
     // The click that started Kite came before this page.
     await clicked();
   } else {
-    navigator.serviceWorker?.addEventListener("message", (e: MessageEvent<{ type?: string; roomId?: string; threadId?: string }>) => {
-      if (e.data.type === "open-room" && e.data.roomId) handlers.room({ roomId: e.data.roomId, threadId: e.data.threadId });
+    navigator.serviceWorker?.addEventListener("message", (e: MessageEvent<{ type?: string } & Partial<Notified>>) => {
+      const { type, roomId, eventId, threadId, reminder } = e.data;
+      if (type === "open-room" && roomId) handlers.room({ roomId, eventId, threadId, reminder });
     });
   }
 }
@@ -473,6 +525,7 @@ export async function onNativeOpen(handlers: { room(about: Notified, account?: s
 export async function onMenuCommand(cb: (cmd: string) => void): Promise<void> {
   if (platform !== "mac") return;
   const { listen } = await import("@tauri-apps/api/event");
+  if (language === "uk") void tauriInvoke("menu_words", { words: MENU }).catch((e: unknown) => console.warn("The menu stays in English", e));
   await listen<string>("menu", (e) => cb(e.payload));
 }
 
@@ -581,8 +634,8 @@ export interface Position {
 let macWatchers = 0;
 /** Follows the device until the returned function is called. */
 export function watchPosition(onPosition: (p: Position) => void, onError: (message: string) => void): () => void {
-  const denied = "Allow location access to share where you are";
-  const failed = "Couldn't find your location";
+  const denied = tr`Allow location access to share where you are`;
+  const failed = tr`Couldn't find your location`;
   if (platform === "ios") {
     let stopped = false;
     const id = KiteNative.watchLocation({}, (p, e) => {
@@ -618,7 +671,7 @@ export function watchPosition(onPosition: (p: Position) => void, onError: (messa
     };
   }
   if (!navigator.geolocation) {
-    queueMicrotask(() => onError("Location isn't available on this device"));
+    queueMicrotask(() => onError(tr`Location isn't available on this device`));
     return () => undefined;
   }
   const id = navigator.geolocation.watchPosition(
@@ -645,7 +698,7 @@ export function currentPosition(): Promise<Position> {
       stop?.();
       run();
     };
-    const timer = setTimeout(() => end(() => reject(new Error("Couldn't find your location"))), 60_000);
+    const timer = setTimeout(() => end(() => reject(new Error(tr`Couldn't find your location`))), 60_000);
     stop = watchPosition((p) => end(() => resolve(p)), (m) => end(() => reject(new Error(m))));
     if (done) stop();
   });
@@ -653,15 +706,20 @@ export function currentPosition(): Promise<Position> {
 
 export interface SystemCallAction {
   id: string;
-  action: "answer" | "end" | "mute" | "unmute";
+  action: "answer" | "end";
 }
-/** The iPhone's own call screen (CallKit): lock screen, Dynamic Island, Recents and other calls. */
+/** Why the ringing stops. "answered" is in Kite, "elsewhere" on another device. */
+export type RingEnd = "local" | "remote" | "failed" | "unanswered" | "elsewhere" | "answered";
+/**
+ * The iPhone's own call screen (CallKit). It only rings: as long as it shows a call, iOS keeps the sound from the web view that
+ * runs the call. See CallCentre.swift.
+ */
 export const systemCalls = {
   available: platform === "ios",
   /** Resolves to false when iOS won't show the call, for example because of Do Not Disturb. */
-  start: async (o: { id: string; name: string; video: boolean; incoming: boolean }) => (await KiteNative.callStart(o)).shown,
-  update: (o: { id: string; answered?: boolean; connected?: boolean; muted?: boolean; video?: boolean }) => KiteNative.callUpdate(o),
-  end: (id: string, reason: "local" | "remote" | "failed" | "unanswered" | "elsewhere") => KiteNative.callEnd({ id, reason }),
+  ring: async (o: { id: string; name: string; video: boolean }) => (await KiteNative.callStart(o)).shown,
+  /** Resolves when the sound is free for the call. */
+  end: (id: string, reason: RingEnd) => KiteNative.callEnd({ id, reason }),
   /** Makes iOS forget who called, when signing out. */
   forget: () => KiteNative.callsForget(),
   onAction: (cb: (a: SystemCallAction) => void) => void KiteNative.addListener("callAction", cb),

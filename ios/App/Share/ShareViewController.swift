@@ -18,7 +18,7 @@ final class ShareViewController: UIViewController {
         words.numberOfLines = 0
         words.textAlignment = .center
         words.isHidden = true
-        button.setTitle("Done", for: .normal)
+        button.setTitle(String(localized: "Done"), for: .normal)
         button.titleLabel?.font = .preferredFont(forTextStyle: .headline)
         button.isHidden = true
         button.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
@@ -39,11 +39,11 @@ final class ShareViewController: UIViewController {
 
     private func hand() async {
         do {
-            guard try await keep() else { return say("There's nothing here that Kite can send.") }
+            guard try await keep() else { return say(String(localized: "There's nothing here that Kite can send.")) }
             // The scheme is one of Kite's own, so only Kite answers to it.
-            if await openKite() { close() } else { say("Open Kite to choose a chat.") }
+            if await openKite() { close() } else { say(String(localized: "Open Kite to choose a chat.")) }
         } catch {
-            say("Couldn't share this. Is there enough space on this iPhone?")
+            say(String(localized: "Couldn't share this. Is there enough space on this iPhone?"))
         }
     }
 

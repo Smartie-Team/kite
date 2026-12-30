@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { MatrixEvent } from "matrix-js-sdk";
 import { create } from "zustand";
 import { isVoice } from "@/matrix/events";
@@ -53,7 +54,7 @@ export async function playAudio(ev: MatrixEvent): Promise<void> {
   const sender = getClient().getRoom(ev.getRoomId())?.getMember(ev.getSender() ?? "")?.rawDisplayName ?? "";
   usePlayer.setState({
     event: ev,
-    title: isVoice(content) ? sender : String(content.filename ?? content.body ?? "Audio"),
+    title: isVoice(content) ? sender : String(content.filename ?? content.body ?? tr`Audio`),
     loading: true,
     position: 0,
     duration: ((content.info as { duration?: number } | undefined)?.duration ?? 0) / 1000,
@@ -70,7 +71,7 @@ export async function playAudio(ev: MatrixEvent): Promise<void> {
   } catch (e) {
     if (usePlayer.getState().event !== ev) return;
     stopAudio();
-    toast((e as Error).name === "NotSupportedError" ? "This audio format can't be played here. Save it to open elsewhere." : "Couldn't play this audio");
+    toast((e as Error).name === "NotSupportedError" ? tr`This audio format can't be played here. Save it to open elsewhere.` : tr`Couldn't play this audio`);
   }
 }
 export function seekAudio(fraction: number): void {

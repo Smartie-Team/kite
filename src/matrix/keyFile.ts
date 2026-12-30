@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 /**
  * The key file other Matrix clients read and write: message keys encrypted with a passphrase.
  * https://spec.matrix.org/latest/client-server-api/#key-exports
@@ -39,7 +40,7 @@ export async function encryptKeyFile(json: string, passphrase: string, rounds = 
 export async function decryptKeyFile(text: string, passphrase: string): Promise<string> {
   const start = text.indexOf(HEADER);
   const end = text.indexOf(FOOTER, start);
-  const broken = new Error("This isn't a Matrix key file, or it's damaged");
+  const broken = new Error(tr`This isn't a Matrix key file, or it's damaged`);
   if (start < 0 || end < 0) throw broken;
   let data: Uint8Array<ArrayBuffer>;
   try {
@@ -51,6 +52,6 @@ export async function decryptKeyFile(text: string, passphrase: string): Promise<
   const rounds = new DataView(data.buffer).getUint32(33);
   if (rounds < 1 || rounds > MAX_ROUNDS) throw broken;
   const { aes, mac } = await deriveKeys(passphrase, data.slice(1, 17), rounds);
-  if (!(await crypto.subtle.verify("HMAC", mac, data.slice(-32), data.slice(0, -32)))) throw new Error("Wrong passphrase, or the file is damaged");
+  if (!(await crypto.subtle.verify("HMAC", mac, data.slice(-32), data.slice(0, -32)))) throw new Error(tr`Wrong passphrase, or the file is damaged`);
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-CTR", counter: data.slice(17, 33), length: 64 }, aes, data.slice(37, -32)));
 }

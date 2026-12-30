@@ -52,7 +52,6 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
         CAPPluginMethod(name: "watchLocation", returnType: CAPPluginReturnCallback),
         CAPPluginMethod(name: "clearLocation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callStart", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "callUpdate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callEnd", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callsForget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "answers", returnType: CAPPluginReturnPromise),
@@ -217,7 +216,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     }
 
     @objc func modelRemove(_ call: CAPPluginCall) {
-        kite_model_remove() ? call.resolve() : call.reject("The model couldn't be removed")
+        kite_model_remove() ? call.resolve() : call.reject(String(localized: "The model couldn't be removed"))
     }
 
     @objc func modelRun(_ call: CAPPluginCall) {
@@ -230,7 +229,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
             var error: UnsafeMutablePointer<CChar>?
             let ok = kite_model_run(copies.map { UnsafePointer($0) }, Int32(prompts.count), grammar, limit, &texts, &error)
             let answers = texts.map { Self.take($0) ?? "" }
-            ok ? call.resolve(["texts": answers]) : call.reject(Self.take(error) ?? "The model stopped")
+            ok ? call.resolve(["texts": answers]) : call.reject(Self.take(error) ?? String(localized: "The model stopped"))
         }
     }
 
@@ -245,7 +244,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     @objc func confirm(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             let alert = UIAlertController(title: call.getString("title"), message: call.getString("text"), preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in call.resolve(["ok": false]) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in call.resolve(["ok": false]) })
             let ok = UIAlertAction(title: call.getString("confirm"), style: call.getBool("danger") == true ? .destructive : .default) { _ in call.resolve(["ok": true]) }
             alert.addAction(ok)
             alert.preferredAction = ok
@@ -268,7 +267,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
                 check()
                 field.addAction(UIAction { _ in check() }, for: .editingChanged)
             }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in call.resolve([:]) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in call.resolve([:]) })
             alert.addAction(ok)
             alert.preferredAction = ok
             self.present(alert, call)
@@ -297,7 +296,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
             }, done: { result in
                 switch result {
                 case .success(let files): call.resolve(["files": files])
-                case .failure(let problem): call.reject(problem.rawValue)
+                case .failure(let problem): call.reject(problem.text)
                 }
             })
         }
@@ -334,7 +333,7 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
                 guard let photos, let id = call.getString("id") else { throw PhotoLibrary.Problem.gone }
                 call.resolve(try await photos.export(id, original: call.getBool("original") ?? false))
             } catch {
-                call.reject((error as? PhotoLibrary.Problem ?? .unreadable).rawValue)
+                call.reject((error as? PhotoLibrary.Problem ?? .unreadable).text)
             }
         }
     }
@@ -407,14 +406,14 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
                 if let callback {
                     call.resolve(["url": callback.absoluteString])
                 } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
-                    call.reject("Sign-in was cancelled", "CANCELLED")
+                    call.reject(String(localized: "Sign-in was cancelled"), "CANCELLED")
                 } else {
-                    call.reject(error?.localizedDescription ?? "Sign-in failed")
+                    call.reject(error?.localizedDescription ?? String(localized: "Sign-in failed"))
                 }
             }
             session.presentationContextProvider = self
             self.authSession = session
-            if !session.start() { call.reject("Couldn't open the sign-in page") }
+            if !session.start() { call.reject(String(localized: "Couldn't open the sign-in page")) }
         }
     }
 
@@ -443,23 +442,14 @@ public class KitePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     @objc func callStart(_ call: CAPPluginCall) {
         guard let id = call.getString("id"), let name = call.getString("name") else { return call.reject("Missing call") }
         DispatchQueue.main.async {
-            self.calls.start(id: id, name: name, video: call.getBool("video", false), incoming: call.getBool("incoming", false)) { call.resolve(["shown": $0]) }
-        }
-    }
-
-    @objc func callUpdate(_ call: CAPPluginCall) {
-        guard let id = call.getString("id") else { return call.reject("Missing call") }
-        DispatchQueue.main.async {
-            self.calls.update(id: id, answered: call.getBool("answered"), connected: call.getBool("connected"), muted: call.getBool("muted"), video: call.getBool("video"))
-            call.resolve()
+            self.calls.ring(id: id, name: name, video: call.getBool("video", false)) { call.resolve(["shown": $0]) }
         }
     }
 
     @objc func callEnd(_ call: CAPPluginCall) {
         guard let id = call.getString("id") else { return call.reject("Missing call") }
         DispatchQueue.main.async {
-            self.calls.end(id: id, reason: call.getString("reason", "failed"))
-            call.resolve()
+            self.calls.end(id: id, reason: call.getString("reason", "failed")) { call.resolve() }
         }
     }
 
@@ -556,6 +546,9 @@ class KiteViewController: CAPBridgeViewController {
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
         let configuration = super.webViewConfiguration(for: instanceConfiguration)
         configuration.setURLSchemeHandler(photos, forURLScheme: PhotoLibrary.scheme)
+        // The language set for Kite in the iPhone's settings, as the page can't be sure of getting it from WebKit. See src/i18n.ts.
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.kiteLanguage = \"\(language)\"", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #if !APP_STORE
         Self.drawAtFullRate(configuration.preferences)
         #endif

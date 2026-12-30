@@ -1,3 +1,5 @@
+import { tr } from "@/i18n";
+import { trx } from "@/ui/trx";
 import { movedFrom } from "@/matrix/move";
 import { threadUnread } from "@/matrix/rooms";
 import { isQuiet, threadLevel } from "@/matrix/threadNotify";
@@ -85,7 +87,7 @@ export function messageSignature(item: MessageItem, room: Room, read: boolean): 
 
 function Checks({ state }: { state: SendState }) {
   if (state === "failed") return <Icon name="alert" size={14} className="failed" />;
-  const label = { sending: "Sending", sent: "Sent", read: "Read" }[state];
+  const label = { sending: tr`Sending`, sent: tr`Sent`, read: tr`Read` }[state];
   return <span className={`checks ${state}`} role="img" aria-label={label}><Icon name={state === "sending" ? "clock" : state === "read" ? "checks" : "check"} size={state === "sending" ? 12 : 16} stroke={2.2} /></span>;
 }
 
@@ -93,7 +95,7 @@ function Meta({ ev, own, read, saved }: { ev: MatrixEvent; own: boolean; read: b
   return (
     <span className="meta" title={fullTime(ev.getTs())}>
       <Shield ev={ev} />
-      {isEdited(ev) && <span>edited</span>}
+      {isEdited(ev) && <span>{tr`edited`}</span>}
       <time dateTime={new Date(ev.getTs()).toISOString()}>{timeOf(ev.getTs())}</time>
       {own && <Checks state={sendState(ev, read || saved)} />}
     </span>
@@ -101,12 +103,12 @@ function Meta({ ev, own, read, saved }: { ev: MatrixEvent; own: boolean; read: b
 }
 
 const SHIELD_TEXT: Partial<Record<EventShieldReason, string>> = {
-  [EventShieldReason.SENT_IN_CLEAR]: "This message wasn't encrypted",
-  [EventShieldReason.UNSIGNED_DEVICE]: "Sent from a device its owner hasn't verified",
-  [EventShieldReason.UNKNOWN_DEVICE]: "Sent from a device that has been removed",
-  [EventShieldReason.VERIFICATION_VIOLATION]: "The sender's verified identity has changed",
-  [EventShieldReason.MISMATCHED_SENDER_KEY]: "Encrypted by an unexpected device",
-  [EventShieldReason.MISMATCHED_SENDER]: "The sender doesn't match the encrypting device",
+  [EventShieldReason.SENT_IN_CLEAR]: tr`This message wasn't encrypted`,
+  [EventShieldReason.UNSIGNED_DEVICE]: tr`Sent from a device its owner hasn't verified`,
+  [EventShieldReason.UNKNOWN_DEVICE]: tr`Sent from a device that has been removed`,
+  [EventShieldReason.VERIFICATION_VIOLATION]: tr`The sender's verified identity has changed`,
+  [EventShieldReason.MISMATCHED_SENDER_KEY]: tr`Encrypted by an unexpected device`,
+  [EventShieldReason.MISMATCHED_SENDER]: tr`The sender doesn't match the encrypting device`,
 };
 /** Someone who has just signed in vouches for the new device within moments. Until then it's no reason to warn. */
 const SETTLING = [EventShieldReason.UNSIGNED_DEVICE, EventShieldReason.UNKNOWN_DEVICE];
@@ -150,7 +152,7 @@ function Shield({ ev }: { ev: MatrixEvent }) {
   const inRoom = client.getRoom(ev.getRoomId())?.hasEncryptionStateEvent();
   if (inRoom && !encrypted && !ev.isState() && !ev.isSending()) return <Warning text={SHIELD_TEXT[EventShieldReason.SENT_IN_CLEAR]!} />;
   if (!info || info.shieldColour !== EventShieldColour.RED || info.shieldReason === null) return null;
-  return <Warning text={SHIELD_TEXT[info.shieldReason] ?? "Couldn't confirm who sent this"} />;
+  return <Warning text={SHIELD_TEXT[info.shieldReason] ?? tr`Couldn't confirm who sent this`} />;
 }
 /** A finger can't hover, so a tap says what's wrong. */
 const Warning = ({ text }: { text: string }) => <button type="button" className="shield" title={text} aria-label={text} onClick={(e) => (e.stopPropagation(), toast(text))}><Icon name="shield" size={14} /></button>;
@@ -165,8 +167,8 @@ export function QuoteBlock({ ev, room, onClick }: { ev: MatrixEvent | undefined;
     <button type="button" className="quote" data-color={ev ? colorIndex(ev.getSender()!) : 0} onClick={(e) => (e.stopPropagation(), onClick?.())}>
       {media.url && <img src={media.url} alt="" />}
       <span>
-        <b>{ev && !hidden ? memberName(room, ev.getSender()) : "Message"}</b>
-        <span>{!ev ? "Loading…" : ev.isRedacted() ? "Deleted message" : truncate(summarize(ev, room), 120)}</span>
+        <b>{ev && !hidden ? memberName(room, ev.getSender()) : tr`Message`}</b>
+        <span>{!ev ? tr`Loading…` : ev.isRedacted() ? tr`Deleted message` : truncate(summarize(ev, room), 120)}</span>
       </span>
     </button>
   );
@@ -225,11 +227,11 @@ export function ReactionKey({ value }: { value: string }) {
 function Undecryptable({ ev }: { ev: MatrixEvent }) {
   const status = useCryptoStore((s) => s.status);
   const waiting = ev.isBeingDecrypted() || !ev.isDecryptionFailure();
-  const text = waiting ? "Decrypting…"
-    : status === "verify" ? "Verify this device to read this message"
-    : status === "history" ? "Enter your recovery key to read this message"
-    : String(ev.decryptionFailureReason ?? "").includes("NOT_JOINED") ? "Sent before you joined"
-    : "Waiting for the key to this message";
+  const text = waiting ? tr`Decrypting…`
+    : status === "verify" ? tr`Verify this device to read this message`
+    : status === "history" ? tr`Enter your recovery key to read this message`
+    : String(ev.decryptionFailureReason ?? "").includes("NOT_JOINED") ? tr`Sent before you joined`
+    : tr`Waiting for the key to this message`;
   return <span className="undecryptable"><Icon name="lock" size={16} />{text}</span>;
 }
 
@@ -246,7 +248,7 @@ class Contained extends Component<{ signature: string; children: ReactNode }, { 
   render() {
     const { broken } = this.state;
     if (broken === null || (broken && broken !== this.props.signature)) return this.props.children;
-    return <div className="bubble"><span className="muted">This message can't be shown</span></div>;
+    return <div className="bubble"><span className="muted">{tr`This message can't be shown`}</span></div>;
   }
 }
 
@@ -301,7 +303,7 @@ export const MessageRow = memo(function MessageRow({ item, ctx, signature, read,
 /** By itself, because the message isn't drawn again when the setting changes. */
 function QuickReact({ onPick }: { onPick: (key: string) => void }) {
   const key = useSettings((s) => s.quickReaction);
-  return <button type="button" className="hover-react" aria-label={`React ${key}`} onClick={() => onPick(key)}><span className="emoji">{key}</span></button>;
+  return <button type="button" className="hover-react" aria-label={tr`React ${key}`} onClick={() => onPick(key)}><span className="emoji">{key}</span></button>;
 }
 
 function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageContext; read: boolean; own: boolean }) {
@@ -319,7 +321,7 @@ function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageConte
   // In an album each photo can have a thread of its own. Most apps start it from the one with the caption.
   const threads = ctx.threadId ? [] : album.flatMap((e) => { const thread = room.getThread(e.getId()!); const count = thread ? replyCount(thread) : 0; return count ? [{ e, count }] : []; });
   const meta = <Meta ev={album.at(-1)!} own={own} read={read} saved={ctx.isSaved} />;
-  const failedBar = state === "failed" && <button type="button" className="retry" onClick={(e) => (e.stopPropagation(), ctx.retry(ev))}><Icon name="refresh" size={14} />Not sent. Tap to retry</button>;
+  const failedBar = state === "failed" && <button type="button" className="retry" onClick={(e) => (e.stopPropagation(), ctx.retry(ev))}><Icon name="refresh" size={14} />{tr`Not sent. Tap to retry`}</button>;
 
   // Emoji-only messages, stickers and video notes float without a bubble.
   const jumbo = jumboCount(ev);
@@ -378,12 +380,12 @@ function Bubble({ item, ctx, read, own }: { item: MessageItem; ctx: MessageConte
       {showName && <button type="button" className="sender" data-color={colorIndex(ev.getSender()!)} onClick={() => useUi.getState().pushInfo({ type: "user", userId: ev.getSender()!, roomId: room.roomId })}>{name}{roleBadge(room, ev.getSender()!)}</button>}
       {forwarded && (
         <button type="button" className="forwarded" onClick={() => forwarded.user_id && useUi.getState().pushInfo({ type: "user", userId: forwarded.user_id })}>
-          Forwarded from <b>{forwarded.name ?? forwarded.user_id ?? "someone"}</b>
+          {trx`Forwarded from ${<b>{forwarded.name ?? forwarded.user_id ?? tr`someone`}</b>}`}
         </button>
       )}
       {moved && (
         <button type="button" className="forwarded" onClick={() => useUi.getState().pushInfo({ type: "user", userId: moved.user_id, roomId: room.roomId })}>
-          Moved, written by <b>{moved.user_id === me ? "you" : moved.name}</b> {fullTime(moved.ts)}
+          {trx`Moved, written by ${<b>{moved.user_id === me ? tr`you` : moved.name}</b>} ${fullTime(moved.ts)}`}
         </button>
       )}
       {reply && <ReplyQuote ev={ev} room={room} jump={ctx.jump} />}
@@ -403,7 +405,7 @@ function CaptionText({ ev }: { ev: MatrixEvent }) {
 }
 function roleBadge(room: Room, userId: string) {
   const pl = room.getMember(userId)?.powerLevel ?? 0;
-  return pl >= 100 ? <small>owner</small> : pl >= 50 ? <small>admin</small> : null;
+  return pl >= 100 ? <small>{tr`owner`}</small> : pl >= 50 ? <small>{tr`admin`}</small> : null;
 }
 
 function CallBody({ ev, room }: { ev: MatrixEvent; room: Room }) {

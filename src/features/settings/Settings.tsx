@@ -1,3 +1,5 @@
+import { isCancelled } from "@/cancelled";
+import { tr } from "@/i18n";
 import { enter } from "@/features/chat/enter";
 import { useEffect, useState, type ReactNode } from "react";
 import { create } from "zustand";
@@ -36,24 +38,24 @@ import { ShortcutsDialog } from "./Shortcuts";
 import { Stickers } from "./Stickers";
 
 const PAGES: Record<string, { title: ReactNode; body: () => ReactNode; parent?: string }> = {
-  profile: { title: "Edit profile", body: () => <Profile /> },
-  notifications: { title: "Notifications", body: () => <Notifications /> },
-  privacy: { title: "Privacy and security", body: () => <Privacy /> },
-  blocked: { title: "Blocked people", body: () => <Blocked />, parent: "privacy" },
-  passcode: { title: "Passcode lock", body: () => <Passcode />, parent: "privacy" },
+  profile: { title: tr`Edit profile`, body: () => <Profile /> },
+  notifications: { title: tr`Notifications`, body: () => <Notifications /> },
+  privacy: { title: tr`Privacy and security`, body: () => <Privacy /> },
+  blocked: { title: tr`Blocked people`, body: () => <Blocked />, parent: "privacy" },
+  passcode: { title: tr`Passcode lock`, body: () => <Passcode />, parent: "privacy" },
   passcodeFace: { title: "", body: () => <PasscodeFace />, parent: "passcode" },
   passcodeHow: { title: "", body: () => <PasscodeHow />, parent: "passcode" },
   newPasscode: { title: <NewPasscodeTitle />, body: () => <NewPasscode />, parent: "passcode" },
-  otherAccount: { title: "Switch account", body: () => <OtherAccount /> },
-  encryption: { title: "Encryption", body: () => <Encryption />, parent: "privacy" },
-  devices: { title: "Devices", body: () => <Devices /> },
-  folders: { title: "Chat folders", body: () => <Folders /> },
-  appearance: { title: "Appearance", body: () => <Appearance /> },
-  data: { title: "Data and storage", body: () => <Data /> },
-  speech: { title: "Speech to text", body: () => <Speech /> },
-  stickers: { title: "Stickers and emoji", body: () => <Stickers /> },
-  about: { title: `About ${APP_NAME}`, body: () => <About /> },
-  licences: { title: "Licences", body: () => <Licences />, parent: "about" },
+  otherAccount: { title: tr`Switch account`, body: () => <OtherAccount /> },
+  encryption: { title: tr`Encryption`, body: () => <Encryption />, parent: "privacy" },
+  devices: { title: tr`Devices`, body: () => <Devices /> },
+  folders: { title: tr`Chat folders`, body: () => <Folders /> },
+  appearance: { title: tr`Appearance`, body: () => <Appearance /> },
+  data: { title: tr`Data and storage`, body: () => <Data /> },
+  speech: { title: tr`Speech to text`, body: () => <Speech /> },
+  stickers: { title: tr`Stickers and emoji`, body: () => <Stickers /> },
+  about: { title: tr`About ${APP_NAME}`, body: () => <About /> },
+  licences: { title: tr`Licences`, body: () => <Licences />, parent: "about" },
 };
 export const openSettings = (page: string | null) => useUi.setState({ settingsPage: page });
 /** The page with those it was opened from. On a phone they lie on top of each other, and each swipe goes back one. */
@@ -96,7 +98,7 @@ export function SettingsList() {
   const link = userLink(p.userId);
   return (
     <div className="pane">
-      <header className="list-header" data-tauri-drag-region><h1>Settings</h1><IconButton icon="qr" label="Your QR code" onClick={() => openModal(<QrDialog title={p.name} link={link} />)} /></header>
+      <header className="list-header" data-tauri-drag-region><h1>{tr`Settings`}</h1><IconButton icon="qr" label={tr`Your QR code`} onClick={() => openModal(<QrDialog title={p.name} link={link} />)} /></header>
       <div className="scroll">
         <button type="button" className="me" onClick={() => openSettings("profile")}>
           <Avatar id={p.userId} name={p.name} mxc={p.avatarMxc} size={64} />
@@ -104,25 +106,25 @@ export function SettingsList() {
         </button>
         <Section>
           {others.map((a) => <Row key={a.userId} leading={<Avatar id={a.userId} name={a.displayName ?? a.userId} size={30} />} title={a.displayName ?? a.userId} subtitle={a.userId} value={elsewhere[a.userId] ? <span className="badge">{elsewhere[a.userId]}</span> : undefined} onClick={() => (passcode && groupOf(a.userId) !== groupOf(p.userId) ? askFor(a) : switchAccount(a.userId))} />)}
-          <Row icon="plus" accent title="Add account" onClick={addAccount} />
+          <Row icon="plus" accent title={tr`Add account`} onClick={addAccount} />
         </Section>
         <Section>
-          <Row icon="bookmark" tile="#3a78e8" title="Saved Messages" chevron onClick={() => (useUi.setState({ tab: "chats" }), enter(openSavedMessages))} />
-          {nav("devices", "Devices", "laptop", "#ff9500")}
-          {nav("folders", "Chat folders", "folder", "#32ade6")}
+          <Row icon="bookmark" tile="#3a78e8" title={tr`Saved Messages`} chevron onClick={() => (useUi.setState({ tab: "chats" }), enter(openSavedMessages))} />
+          {nav("devices", tr`Devices`, "laptop", "#ff9500")}
+          {nav("folders", tr`Chat folders`, "folder", "#32ade6")}
         </Section>
         <Section>
-          {nav("notifications", "Notifications", "bell", "#ff3b30")}
-          {nav("privacy", "Privacy and security", "lock", "#8e8e93", passcode ? "Passcode on" : undefined)}
-          {nav("encryption", "Encryption", "key", "#34a853", status === "ready" ? undefined : status === "unknown" ? undefined : <span className="badge">!</span>)}
-          {nav("data", "Data and storage", "database", "#34c759")}
-          {nav("appearance", "Appearance", "palette", "#5856d6")}
-          {nav("speech", "Speech to text", "captions", "#af52de")}
-          {nav("stickers", "Stickers and emoji", "sticker", "#ff2d55")}
-          {!isTouch && <Row icon="keyboard" tile="#636366" title="Keyboard shortcuts" onClick={() => openModal(<ShortcutsDialog />)} />}
+          {nav("notifications", tr`Notifications`, "bell", "#ff3b30")}
+          {nav("privacy", tr`Privacy and security`, "lock", "#8e8e93", passcode ? tr`Passcode on` : undefined)}
+          {nav("encryption", tr`Encryption`, "key", "#34a853", status === "ready" ? undefined : status === "unknown" ? undefined : <span className="badge">!</span>)}
+          {nav("data", tr`Data and storage`, "database", "#34c759")}
+          {nav("appearance", tr`Appearance`, "palette", "#5856d6")}
+          {nav("speech", tr`Speech to text`, "captions", "#af52de")}
+          {nav("stickers", tr`Stickers and emoji`, "sticker", "#ff2d55")}
+          {!isTouch && <Row icon="keyboard" tile="#636366" title={tr`Keyboard shortcuts`} onClick={() => openModal(<ShortcutsDialog />)} />}
         </Section>
-        <Section>{nav("about", `About ${APP_NAME}`, "info", "#8e8e93", __APP_VERSION__)}</Section>
-        <Section><Row icon="logout" danger title="Sign out" onClick={() => confirmSignOut(() => removePushers(getClient()))} /></Section>
+        <Section>{nav("about", tr`About ${APP_NAME}`, "info", "#8e8e93", __APP_VERSION__)}</Section>
+        <Section><Row icon="logout" danger title={tr`Sign out`} onClick={() => confirmSignOut(() => removePushers(getClient()))} /></Section>
       </div>
     </div>
   );
@@ -140,9 +142,9 @@ function OtherAccount() {
   return (
     <div className="code-page">
       <Avatar id={account.userId} name={account.displayName ?? account.userId} size={64} />
-      <h3>Passcode for {account.displayName ?? account.userId}</h3>
+      <h3>{tr`Passcode for ${account.displayName ?? account.userId}`}</h3>
       <p>{account.userId}</p>
-      <AskCode key={account.userId} onAnswer={async (a) => ((a.is === "own" ? a.userId : "main") === groupOf(account.userId) ? openAccount(account.userId) : "This passcode is for another account")} />
+      <AskCode key={account.userId} onAnswer={async (a) => ((a.is === "own" ? a.userId : "main") === groupOf(account.userId) ? openAccount(account.userId) : tr`This passcode is for another account`)} />
     </div>
   );
 }
@@ -159,26 +161,26 @@ function Profile() {
     updateAccount(p.userId, { displayName: value.trim() });
     setName(null);
     p.reload();
-  }, "Saved");
+  }, tr`Saved`);
   return (
     <>
       <div className="edit-head">
         <PhotoPicker id={p.userId} name={p.name} mxc={p.avatarMxc} size={112} onPick={async (url) => (await client.setAvatarUrl(url), updateAccount(p.userId, { avatarMxc: url }), p.reload())} />
-        {p.avatarMxc && <button type="button" className="link" onClick={() => attempt(async () => (await client.setAvatarUrl(""), updateAccount(p.userId, { avatarMxc: undefined }), p.reload()))}>Remove photo</button>}
+        {p.avatarMxc && <button type="button" className="link" onClick={() => attempt(async () => (await client.setAvatarUrl(""), updateAccount(p.userId, { avatarMxc: undefined }), p.reload()))}>{tr`Remove photo`}</button>}
       </div>
       <form className="form-block" onSubmit={(e) => (e.preventDefault(), save())}>
-        <Field label="Name" value={value} maxLength={128} onChange={(e) => setName(e.target.value)} />
-        {name !== null && name.trim() !== p.name && <Button type="submit" disabled={!name.trim()}>Save</Button>}
+        <Field label={tr`Name#person`} value={value} maxLength={128} onChange={(e) => setName(e.target.value)} />
+        {name !== null && name.trim() !== p.name && <Button type="submit" disabled={!name.trim()}>{tr`Save`}</Button>}
       </form>
-      <Section footer="People can find and message you with this address.">
-        <Row title={<span className="accent-text">{p.userId}</span>} subtitle="Matrix address" onClick={() => attempt(() => copyText(p.userId), "Copied")} />
-        {emails?.map((t) => <Row key={t.address} title={t.address} subtitle={t.medium === "email" ? "Email" : "Phone"} />)}
+      <Section footer={tr`People can find and message you with this address.`}>
+        <Row title={<span className="accent-text">{p.userId}</span>} subtitle={tr`Matrix address`} onClick={() => attempt(() => copyText(p.userId), tr`Copied`)} />
+        {emails?.map((t) => <Row key={t.address} title={t.address} subtitle={t.medium === "email" ? tr`Email` : tr`Phone`} />)}
       </Section>
-      <Section title="Account">
-        {oauth?.account_management_uri ? <Row icon="user" accent title="Manage account on your server's page" onClick={() => void openExternal(oauth.account_management_uri!)} /> : (
+      <Section title={tr`Account`}>
+        {oauth?.account_management_uri ? <Row icon="user" accent title={tr`Manage account on your server's page`} onClick={() => void openExternal(oauth.account_management_uri!)} /> : (
           <>
-            <Row icon="key" accent title="Change password" onClick={() => openModal(<PasswordDialog />)} />
-            <Row icon="trash" danger title="Delete account" onClick={() => openModal(<DeactivateDialog />)} />
+            <Row icon="key" accent title={tr`Change password`} onClick={() => openModal(<PasswordDialog />)} />
+            <Row icon="trash" danger title={tr`Delete account`} onClick={() => openModal(<DeactivateDialog />)} />
           </>
         )}
       </Section>
@@ -187,7 +189,7 @@ function Profile() {
 }
 
 /** Someone who closes the question for their password knows that they did. */
-const whyNot = (e: unknown) => ((e as Error)?.message === "Cancelled" ? null : errorText(e));
+const whyNot = (e: unknown) => (isCancelled(e) ? null : errorText(e));
 
 function PasswordDialog() {
   const client = useClient();
@@ -198,26 +200,26 @@ function PasswordDialog() {
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (next.length < 8) return setError("Use at least 8 characters");
-    if (next !== again) return setError("The passwords don't match");
+    if (next.length < 8) return setError(tr`Use at least 8 characters`);
+    if (next !== again) return setError(tr`The passwords don't match`);
     setError(null);
     setBusy(true);
     try {
-      await withPasswordAuth(client, "Enter your current password", (auth) => client.setPassword(auth as never, next, others));
+      await withPasswordAuth(client, tr`Enter your current password`, (auth) => client.setPassword(auth as never, next, others));
       closeModal();
-      toast("Password changed");
+      toast(tr`Password changed`);
     } catch (err) {
       setError(whyNot(err));
       setBusy(false);
     }
   };
   return (
-    <Dialog title="Change password">
+    <Dialog title={tr`Change password`}>
       <form onSubmit={(e) => void submit(e)}>
-        <Field label="New password" type="password" autoComplete="new-password" autoFocus value={next} onChange={(e) => setNext(e.target.value)} />
-        <Field label="Repeat new password" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} error={error} />
-        <label className="dialog-check"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} /> Sign out my other devices</label>
-        <div className="dialog-actions"><Button variant="plain" onClick={closeModal}>Cancel</Button><Button type="submit" busy={busy} disabled={!next}>Change</Button></div>
+        <Field label={tr`New password`} type="password" autoComplete="new-password" autoFocus value={next} onChange={(e) => setNext(e.target.value)} />
+        <Field label={tr`Repeat new password`} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} error={error} />
+        <label className="dialog-check"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} /> {tr`Sign out my other devices`}</label>
+        <div className="dialog-actions"><Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button><Button type="submit" busy={busy} disabled={!next}>{tr`Change`}</Button></div>
       </form>
     </Dialog>
   );
@@ -231,16 +233,16 @@ function DeactivateDialog() {
   const run = async () => {
     setError(null);
     try {
-      await signOut(() => withPasswordAuth(client, "Enter your password to delete your account", (auth) => client.deactivateAccount(auth, erase)));
+      await signOut(() => withPasswordAuth(client, tr`Enter your password to delete your account`, (auth) => client.deactivateAccount(auth, erase)));
     } catch (e) {
       setError(whyNot(e));
     }
   };
   return (
-    <Dialog title="Delete account" actions={<><Button variant="plain" onClick={closeModal}>Cancel</Button><Button variant="danger" disabled={typed !== id} onClick={() => void run()}>Delete for good</Button></>}>
-      <p className="dialog-text">You leave every chat and nobody can use {id} again, including you. This can't be undone.</p>
-      <label className="dialog-check"><input type="checkbox" checked={erase} onChange={(e) => setErase(e.target.checked)} /> Ask servers to hide my old messages from new members</label>
-      <Field label={`Type ${id} to confirm`} value={typed} autoCapitalize="none" autoComplete="off" onChange={(e) => setTyped(e.target.value)} error={error} />
+    <Dialog title={tr`Delete account`} actions={<><Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button><Button variant="danger" disabled={typed !== id} onClick={() => void run()}>{tr`Delete for good`}</Button></>}>
+      <p className="dialog-text">{tr`You leave every chat and nobody can use ${id} again, including you. This can't be undone.`}</p>
+      <label className="dialog-check"><input type="checkbox" checked={erase} onChange={(e) => setErase(e.target.checked)} /> {tr`Ask servers to hide my old messages from new members`}</label>
+      <Field label={tr`Type ${id} to confirm`} value={typed} autoCapitalize="none" autoComplete="off" onChange={(e) => setTyped(e.target.value)} error={error} />
     </Dialog>
   );
 }

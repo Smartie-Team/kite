@@ -2,6 +2,7 @@
  * Group calls: MatrixRTC for who is in the call and for media keys, LiveKit for the media itself.
  * Each participant publishes to their own server's SFU, so we may be connected to several at once.
  */
+import { tr } from "@/i18n";
 import { mustEncrypt } from "./sdkFixes";
 import type { MatrixClient, Room } from "matrix-js-sdk";
 import {
@@ -15,7 +16,6 @@ import {
 import type { BaseKeyProvider, LocalParticipant, Participant, RemoteParticipant, Room as SfuRoom, Track } from "livekit-client";
 import { create } from "zustand";
 import { playCallEnd, startRinging } from "@/sounds";
-import { systemCalls } from "@/platform";
 import { toast } from "@/ui/store";
 import { getClient } from "./client";
 import { onDecline } from "./ring";
@@ -42,7 +42,7 @@ interface GroupCallState {
   minimized: boolean;
   encrypted: boolean;
   startedAt: number;
-  /** Names the call on the iPhone's call screen. */
+  /** Tells this call from the next one. For a call that rang, it's the name the iPhone's call screen knew. */
   callId: string | null;
   /** A call between two people. It ends when the other one leaves. */
   direct: boolean;
@@ -52,7 +52,7 @@ interface GroupCallState {
 const IDLE: GroupCallState = { roomId: null, status: "idle", members: [], mic: true, camera: false, sharing: false, minimized: false, encrypted: false, startedAt: 0, callId: null, direct: false, calling: false };
 export const useGroupCall = create<GroupCallState>(() => IDLE);
 
-export const groupCallId = () => useGroupCall.getState().callId;
+const groupCallId = () => useGroupCall.getState().callId;
 
 type LiveKit = typeof import("livekit-client");
 interface Active {
@@ -89,7 +89,7 @@ async function authorise(client: MatrixClient, session: MatrixRTCSession, t: Uns
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ room: session.room.roomId, openid_token: await client.getOpenIdToken(), device_id: client.getDeviceId() }),
     });
-    if (!res.ok) throw new Error("The call server refused the connection");
+    if (!res.ok) throw new Error(tr`The call server refused the connection`);
     return (await res.json()) as { url: string; jwt: string };
   }
   const { jwt } = await client.getLivekitToken({ url: t.url, server_name: t.server_name, room_id: session.room.roomId, slot_id: session.slotId, member_id: memberId });
@@ -101,25 +101,24 @@ const RING_FOR = 60_000;
 export async function joinGroupCall(roomId: string, video: boolean, opts: { ring?: boolean; callId?: string } = {}): Promise<void> {
   if (active || useGroupCall.getState().roomId) {
     if (useGroupCall.getState().roomId === roomId) return useGroupCall.setState({ minimized: false });
-    throw new Error("You're already in a call");
+    throw new Error(tr`You're already in a call`);
   }
   const client = getClient();
   const room = client.getRoom(roomId);
-  if (!room) throw new Error("This chat isn't available");
+  if (!room) throw new Error(tr`This chat isn't available`);
   const callId = opts.callId ?? `group:${roomId}:${Date.now()}`;
   const direct = !!opts.ring || !!opts.callId;
   useGroupCall.setState({ ...IDLE, roomId, status: "connecting", camera: video, encrypted: room.hasEncryptionStateEvent(), startedAt: Date.now(), callId, direct, calling: !!opts.ring });
-  // From here on the call can be ended and muted, also from the iPhone's call screen, while the server still answers.
+  // From here on the call can be ended and muted, while the server still answers.
   let transport: Awaited<ReturnType<typeof findTransport>>;
   try {
     transport = await findTransport(client);
-    if (!transport) throw new Error("Your homeserver doesn't offer group calls");
+    if (!transport) throw new Error(tr`Your homeserver doesn't offer group calls`);
   } catch (e) {
     if (groupCallId() === callId) useGroupCall.setState(IDLE);
     throw e;
   }
   if (groupCallId() !== callId) return; // Left meanwhile.
-  if (systemCalls.available && !opts.callId) void systemCalls.start({ id: groupCallId()!, name: room.name, video, incoming: false }).catch(() => undefined);
   try {
     const lk = await import("livekit-client");
     const session = client.matrixRTC.getRoomSession(room);
@@ -164,19 +163,18 @@ export async function joinGroupCall(roomId: string, video: boolean, opts: { ring
       if (!useGroupCall.getState().calling) return;
       a.stopCalling?.();
       useGroupCall.setState({ calling: false, startedAt: Date.now() });
-      if (systemCalls.available) void systemCalls.update({ id: callId, connected: true });
     };
     if (company) answered();
     const onMembers = () => {
       if (others()) answered();
-      else if (direct && company) return void leaveGroupCall("remote");
+      else if (direct && company) return void leaveGroupCall();
       void followOthers(a, memberId);
       publishState();
     };
     session.on(MatrixRTCSessionEvent.MembershipsChanged, onMembers);
     const onFatal = (e: unknown) => {
       console.error("Lost the call session", e);
-      toast("You were disconnected from the call");
+      toast(tr`You were disconnected from the call`);
       void leaveGroupCall();
     };
     session.on(MatrixRTCSessionEvent.MembershipManagerError, onFatal);
@@ -184,7 +182,6 @@ export async function joinGroupCall(roomId: string, video: boolean, opts: { ring
     await followOthers(a, memberId);
 
     useGroupCall.setState({ status: "connected" });
-    if (systemCalls.available && !direct) void systemCalls.update({ id: callId, connected: true });
     await applyDevice(a, "mic");
     await applyDevice(a, "camera");
   } catch (e) {
@@ -197,13 +194,13 @@ export async function joinGroupCall(roomId: string, video: boolean, opts: { ring
 function waitForAnswer(a: Active, client: MatrixClient): void {
   const stopSound = startRinging("outgoing");
   let offDecline = () => {};
-  const giveUp = (why: string, reason: "remote" | "unanswered") => {
+  const giveUp = (why: string) => {
     toast(why);
-    void leaveGroupCall(reason);
+    void leaveGroupCall();
   };
-  const timer = setTimeout(() => giveUp("No answer", "unanswered"), RING_FOR);
+  const timer = setTimeout(() => giveUp(tr`No answer`), RING_FOR);
   const onSent = ({ event_id }: { event_id: string }) => {
-    offDecline = onDecline(client, event_id, (id) => id !== client.getUserId(), () => giveUp("They declined the call", "remote"));
+    offDecline = onDecline(client, event_id, (id) => id !== client.getUserId(), () => giveUp(tr`They declined the call`));
   };
   a.session.once(MatrixRTCSessionEvent.DidSendCallNotification, onSent);
   a.stopCalling = () => {
@@ -228,7 +225,7 @@ async function applyDevice(a: Active, kind: "mic" | "camera"): Promise<void> {
     }
   } catch {
     a.want[kind] = false;
-    toast(kind === "mic" ? "Allow microphone access so others can hear you" : "Couldn't start the camera");
+    toast(kind === "mic" ? tr`Allow microphone access so others can hear you` : tr`Couldn't start the camera`);
   } finally {
     a.pending--;
     publishState();
@@ -266,7 +263,7 @@ function connect(a: Active, t: UnstableLivekitTransport, memberId: string): Prom
     sfu.on(RoomEvent.Reconnected, () => useGroupCall.setState({ status: "connected" }));
     sfu.on(RoomEvent.Disconnected, () => {
       if (active === a && a.own === sfu) {
-        toast("The call was disconnected");
+        toast(tr`The call was disconnected`);
         void leaveGroupCall();
       }
     });
@@ -346,12 +343,10 @@ function publishState(): void {
   });
 }
 
-export async function leaveGroupCall(reason: Parameters<typeof systemCalls.end>[1] = "local"): Promise<void> {
+export async function leaveGroupCall(): Promise<void> {
   const a = active;
   active = null;
   const wasConnected = useGroupCall.getState().status !== "connecting";
-  const id = groupCallId();
-  if (systemCalls.available && id) void systemCalls.end(id, reason);
   useGroupCall.setState(IDLE);
   if (!a) return;
   if (wasConnected) playCallEnd();
@@ -368,10 +363,6 @@ async function toggleDevice(kind: "mic" | "camera"): Promise<void> {
   a.want[kind] = !useGroupCall.getState()[kind];
   await applyDevice(a, kind);
 }
-export async function toggleGroupMic(fromSystem = false): Promise<void> {
-  await toggleDevice("mic");
-  const id = groupCallId();
-  if (systemCalls.available && id && !fromSystem) void systemCalls.update({ id, muted: !useGroupCall.getState().mic });
-}
+export const toggleGroupMic = () => toggleDevice("mic");
 export const toggleGroupCamera = () => toggleDevice("camera");
 export const toggleGroupScreen = async () => void (await own()?.setScreenShareEnabled(!own()!.isScreenShareEnabled, { audio: true }), publishState());

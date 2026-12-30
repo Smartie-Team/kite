@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { MatrixEvent } from "matrix-js-sdk";
 import { useEffect, useRef, useState } from "react";
 import { useClient } from "@/matrix/client";
@@ -15,10 +16,11 @@ import { DoneIcon, threadItems } from "../chat/threadActions";
 import { Page } from "../info/InfoPanel";
 import { ChatPeek } from "./ChatPeek";
 import { Inbox, Recent } from "./Inbox";
+import { Mentions } from "./Mentions";
 import { SwipeRow } from "./SwipeRow";
 import { Pager, TabMark } from "@/ui/Pager";
 
-const SHOWS = ["unread", "recent"] as const;
+const SHOWS = ["unread", "recent", "mentions"] as const;
 type Show = (typeof SHOWS)[number];
 
 /** Kept while another tab is open. A new start begins with what's unread. */
@@ -39,18 +41,18 @@ export function Threads() {
   const tab = (id: Show, label: string) => <button type="button" role="tab" aria-selected={show === id} onClick={() => pick(id)}>{label}</button>;
   return (
     <div className="pane">
-      <header className="list-header" data-tauri-drag-region><h1>Inbox</h1>
-        <div ref={strip} className="segmented" role="tablist"><TabMark />{tab("unread", "Unread")}{tab("recent", "Recent")}</div>
+      <header className="list-header" data-tauri-drag-region><h1>{tr`Inbox`}</h1>
+        <div ref={strip} className="segmented" role="tablist"><TabMark />{tab("unread", tr`Unread`)}{tab("recent", tr`Recent`)}{tab("mentions", tr`Mentions`)}</div>
       </header>
-      <Pager ids={SHOWS} current={show} onChange={pick} strip={strip} keep page={(id) => id === "unread" ? <div className="scroll thread-list"><Inbox threads={items} loading={loading} /></div> : <>
-        {items.length > 0 && <div className="list-search page-top"><SearchField value={query} onChange={setQuery} placeholder="Find a thread or chat" onKeyDown={(e) => {
+      <Pager ids={SHOWS} current={show} onChange={pick} strip={strip} keep page={(id) => id === "unread" ? <div className="scroll thread-list"><Inbox threads={items} loading={loading} /></div> : id === "mentions" ? <div className="scroll thread-list"><Mentions threads={items} /></div> : <>
+        {items.length > 0 && <div className="list-search page-top"><SearchField value={query} onChange={setQuery} placeholder={tr`Find a thread or chat`} onKeyDown={(e) => {
           if (e.key === "Escape" && query) (e.preventDefault(), e.stopPropagation(), setQuery(""));
           else if (e.key === "ArrowDown") (e.preventDefault(), list.current?.querySelector<HTMLElement>(".thread-row")?.focus());
         }} /></div>}
         <div ref={list} className="scroll thread-list">
           {items.length ? <Recent threads={items} query={query} older={older} />
             : loading ? <div className="center"><Spinner size={22} /></div>
-            : failed ? <Empty icon="alert" title="Couldn't load the threads"><Button onClick={() => void loadThreads()}>Try again</Button></Empty>
+            : failed ? <Empty icon="alert" title={tr`Couldn't load the threads`}><Button onClick={() => void loadThreads()}>{tr`Try again`}</Button></Empty>
             : <NoThreads />}
         </div>
       </>} />
@@ -58,7 +60,7 @@ export function Threads() {
   );
 }
 
-const NoThreads = () => <Empty icon="threads" title="No threads yet">A thread keeps the talk about one message in one place. To start one, hold a message and pick “Reply in thread”.</Empty>;
+const NoThreads = () => <Empty icon="threads" title={tr`No threads yet`}>{tr`A thread keeps the talk about one message in one place. To start one, hold a message and pick “Reply in thread”.`}</Empty>;
 
 /** The threads of one chat. */
 export function ChatThreads({ roomId, onBack, root }: { roomId: string; onBack: () => void; root?: boolean }) {
@@ -66,14 +68,14 @@ export function ChatThreads({ roomId, onBack, root }: { roomId: string; onBack: 
   const name = useChat(roomId)?.name;
   useEffect(() => void loadThreads(roomId), [roomId]);
   return (
-    <Page title={name ?? "Threads"} subtitle={name && "Threads"} onBack={onBack} root={root}>
+    <Page title={name ?? tr`Threads`} subtitle={name && tr`Threads`} onBack={onBack} root={root}>
       <div className="thread-list">
         {items.filter((t) => !t.done).map((t) => <ThreadRow key={t.id} t={t} />)}
-        {items.some((t) => t.done) && <h3 className="thread-heading">Done</h3>}
+        {items.some((t) => t.done) && <h3 className="thread-heading">{tr`Done`}</h3>}
         {items.filter((t) => t.done).map((t) => <ThreadRow key={t.id} t={t} />)}
         {loading && !items.length && <div className="center"><Spinner size={22} /></div>}
-        {!loading && !items.length && (failed ? <Empty icon="alert" title="Couldn't load the threads" /> : <NoThreads />)}
-        {more && <Button variant="plain" onClick={() => attempt(() => loadMoreThreads(roomId))}>Show older</Button>}
+        {!loading && !items.length && (failed ? <Empty icon="alert" title={tr`Couldn't load the threads`} /> : <NoThreads />)}
+        {more && <Button variant="plain" onClick={() => attempt(() => loadMoreThreads(roomId))}>{tr`Show older`}</Button>}
       </div>
     </Page>
   );
@@ -82,7 +84,7 @@ export function ChatThreads({ roomId, onBack, root }: { roomId: string; onBack: 
 /** The number of unread messages. A click marks them as read without opening anything. */
 export function ReadBadge({ count, dot, muted, onRead }: { count: number; dot?: boolean; muted?: boolean; onRead?: () => Promise<unknown> }) {
   if (!count && !dot) return null;
-  const read = onRead && !isTouch ? { title: "Mark as read", "data-reads": true, onClick: (e: React.MouseEvent) => (e.stopPropagation(), attempt(onRead)) } : {};
+  const read = onRead && !isTouch ? { title: tr`Mark as read`, "data-reads": true, onClick: (e: React.MouseEvent) => (e.stopPropagation(), attempt(onRead)) } : {};
   return <span className="badge" data-muted={muted || undefined} {...read}>{count ? compactCount(count) : ""}</span>;
 }
 
@@ -102,18 +104,18 @@ export function ThreadRow({ t, place }: { t: ThreadItem; place?: "inbox" | "rece
   const menu = useContextTrigger((at) => {
     const items: MenuItem[] = [
     ...threadItems(room, t.root),
-    { label: "Show in chat", icon: "chat", onSelect: () => useUi.getState().openRoom(t.roomId, t.id) },
-    { label: "Copy link", icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, t.id)), "Link copied") },
-    ...(t.unread > 0 ? [{ label: "Mark as read", icon: "checks", onSelect: () => attempt(() => markThreadRead(t)) }] : []),
+    { label: tr`Show in chat`, icon: "chat", onSelect: () => useUi.getState().openRoom(t.roomId, t.id) },
+    { label: tr`Copy link`, icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, t.id)), tr`Link copied`) },
+    ...(t.unread > 0 ? [{ label: tr`Mark as read`, icon: "checks", onSelect: () => attempt(() => markThreadRead(t)) }] : []),
     ];
     const peek = chat && <ChatPeek chat={chat} thread={{ id: t.id, name: t.name || summarize(t.root, room), open }} />;
     if (isTouch) return openMenu(items, at, peek);
-    openMenu([{ label: "Preview", icon: "eye", onSelect: () => openMenu(items, at, peek) }, ...items], at);
+    openMenu([{ label: tr`Preview`, icon: "eye", onSelect: () => openMenu(items, at, peek) }, ...items], at);
   });
   const dm = chat?.kind === "dm";
   const writer = t.last?.getSender();
   useEffect(() => void (writer && askName(room, writer)), [room, writer]);
-  const who = (id: string | undefined) => (id === room.myUserId ? "You" : memberName(room, id));
+  const who = (id: string | undefined) => (id === room.myUserId ? tr`You` : memberName(room, id));
   // With one other person, who wrote it only needs saying when it was you.
   const said = (ev: MatrixEvent) => (dm && ev.getSender() !== room.myUserId ? "" : `${who(ev.getSender())}: `) + summarize(ev, room);
   const badge = <>{t.mentioned && <MentionBadge />}<ReadBadge count={t.unread} muted={t.level === "chat" ? chat?.muted : isQuiet(t.level)} onRead={() => markThreadRead(t)} /></>;
@@ -128,5 +130,5 @@ export function ThreadRow({ t, place }: { t: ThreadItem; place?: "inbox" | "rece
       </span>
     </button>
   );
-  return place && isTouch && t.unread > 0 ? <SwipeRow left={[{ label: "Read", icon: "checks", tone: "accent", run: () => attempt(() => markThreadRead(t)) }]} right={[]}>{row}</SwipeRow> : row;
+  return place && isTouch && t.unread > 0 ? <SwipeRow left={[{ label: tr`Read`, icon: "checks", tone: "accent", run: () => attempt(() => markThreadRead(t)) }]} right={[]}>{row}</SwipeRow> : row;
 }

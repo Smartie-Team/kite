@@ -12,9 +12,11 @@ final class PhotoLibrary: NSObject {
     static let scheme = "kite-photo"
     /// Apart from the picker's folder, which is emptied while these may still be on their way.
     nonisolated static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sending", isDirectory: true)
-    enum Problem: String, Error {
-        case gone = "That photo isn't in the library any more"
-        case unreadable = "Couldn't read that photo. If it's in iCloud, check your connection."
+    enum Problem: Error {
+        case gone, unreadable
+        var text: String {
+            self == .gone ? String(localized: "That photo isn't in the library any more") : String(localized: "Couldn't read that photo. If it's in iCloud, check your connection.")
+        }
     }
 
     /// Something was added or removed, or the person changed what Kite may see.

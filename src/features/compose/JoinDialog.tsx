@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { JoinRule } from "matrix-js-sdk";
 import { useState } from "react";
 import { useClient } from "@/matrix/client";
@@ -24,7 +25,7 @@ export function JoinDialog({ address, via, eventId }: { address: string; via?: s
     try {
       if (knock) {
         await client.knockRoom(address, { reason: reason.trim() || undefined, viaServers: via });
-        toast("Request sent");
+        toast(tr`Request sent`);
       } else {
         const roomId = await joinByAddress(address, via);
         openChat(roomId, { eventId, space: isSpace });
@@ -41,8 +42,8 @@ export function JoinDialog({ address, via, eventId }: { address: string; via?: s
     <Dialog
       actions={
         <>
-          <Button variant="plain" onClick={closeModal}>Cancel</Button>
-          <Button busy={busy} disabled={loading || inviteOnly} onClick={() => void run()}>{knock ? "Request to join" : "Join"}</Button>
+          <Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button>
+          <Button busy={busy} disabled={loading || inviteOnly} onClick={() => void run()}>{knock ? tr`Request to join` : tr`Join`}</Button>
         </>
       }
     >
@@ -51,11 +52,11 @@ export function JoinDialog({ address, via, eventId }: { address: string; via?: s
           <>
             <Avatar id={data?.room_id ?? address} name={name} mxc={data?.avatar_url} size={88} />
             <h2>{name}</h2>
-            <p className="muted">{data ? `${isSpace ? "Space · " : ""}${plural(data.num_joined_members, "member")}` : address}</p>
+            <p className="muted">{data ? `${isSpace ? tr`Space · ` : ""}${plural(data.num_joined_members, "member")}` : address}</p>
             {isSpace && <p className="muted">{SPACE_NOTE}</p>}
             {data?.topic && <p className="join-topic">{data.topic}</p>}
-            {inviteOnly && <p className="muted">You need an invitation to join this chat.</p>}
-            {knock && <Field label="Message to the admins (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />}
+            {inviteOnly && <p className="muted">{tr`You need an invitation to join this chat.`}</p>}
+            {knock && <Field label={tr`Message to the admins (optional)`} value={reason} onChange={(e) => setReason(e.target.value)} />}
           </>
         )}
         {error && <p className="error-text" role="alert">{error}</p>}

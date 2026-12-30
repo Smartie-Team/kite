@@ -7,21 +7,29 @@ interface Phone {
   camera?: boolean;
   /** Face ID is set up, and knows whoever looks. */
   face?: boolean;
+  /** Notifications are allowed. */
+  notify?: boolean;
 }
 /**
  * Makes the page believe it runs in the iPhone app, with a made-up photo library. Photo n is n places from the newest, and every
  * fifth is a video. What the page asked of the phone is in `window.asked`.
  */
-export async function asIphone(page: Page, { access = "all", photos = 5000, camera = false, face = false }: Phone = {}): Promise<void> {
+export async function asIphone(page: Page, { access = "all", photos = 5000, camera = false, face = false, notify = false }: Phone = {}): Promise<void> {
   await page.route("https://photos.test/**", (route) => {
     const n = parseInt(new URL(route.request().url()).searchParams.get("id")!.slice(2), 10);
     return route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${(n * 47) % 360},55%,60%)"/><circle cx="${20 + ((n * 13) % 60)}" cy="60" r="22" fill="hsl(${(n * 47 + 60) % 360},60%,45%)"/></svg>` });
   });
-  await page.addInitScript(({ access, photos, camera, face }) => {
+  await page.addInitScript(({ access, photos, camera, face, notify }) => {
     const asked: [string, Record<string, unknown>][] = [];
     const listeners: Record<string, ((data: unknown) => void)[]> = {};
+    /** What iOS shows later, also while Kite is closed. */
+    // iOS keeps them while Kite is closed.
+    const stored = () => new Map<number, { id: number }>(JSON.parse((location.protocol.startsWith("http") && localStorage.getItem("phone.pending")) || "[]"));
+    const pending = stored();
+    const keep = () => localStorage.setItem("phone.pending", JSON.stringify([...pending]));
     const phone = {
-      access, photos, camera, face,
+      access, photos, camera, face, notify, pending: () => [...pending.values()],
+      remindOf: (account: string, body: string, at: number) => (pending.set(1, { id: 1, title: "Other", body, schedule: { at: new Date(at) }, extra: { roomId: "!other", eventId: "$other", reminder: true, account, at, sound: false } } as { id: number }), keep()),
       /** Done on notifications while the page may not have been there. */
       answers: JSON.parse((location.protocol.startsWith("http") && localStorage.getItem("phone.answers")) || "[]") as { id: string }[],
       shared: {} as object,
@@ -60,12 +68,12 @@ export async function asIphone(page: Page, { access = "all", photos = 5000, came
       },
       takeShared: () => [phone.shared, (phone.shared = {})][0],
     };
-    const names = [...Object.keys(methods), "haptic", "sound", "ready", "appearance", "fieldHeight", "clearNotifications", "photoChooseMore", "systemSettings", "callStart", "callUpdate", "callEnd", "callsForget"];
+    const names = [...Object.keys(methods), "haptic", "sound", "ready", "appearance", "fieldHeight", "clearNotifications", "photoChooseMore", "systemSettings", "callStart", "callEnd", "callsForget"];
     // The other plugins only have to be there.
     const others = {
       StatusBar: ["setStyle", "setOverlaysWebView", "show", "hide"], Keyboard: ["setResizeMode", "setAccessoryBarVisible", "hide", "show"],
       PushNotifications: ["checkPermissions", "requestPermissions", "register", "unregister", "removeAllDeliveredNotifications"],
-      LocalNotifications: ["checkPermissions", "requestPermissions", "schedule", "registerActionTypes", "getDeliveredNotifications", "removeDeliveredNotifications", "cancel"],
+      LocalNotifications: ["checkPermissions", "requestPermissions", "schedule", "registerActionTypes", "getDeliveredNotifications", "removeDeliveredNotifications", "cancel", "getPending"],
       Badge: ["set", "clear", "checkPermissions", "requestPermissions", "isSupported"], App: ["getLaunchUrl", "getState", "getInfo"],
     };
     const answers: Record<string, unknown> = { checkPermissions: { receive: "denied", display: "denied" }, requestPermissions: { receive: "denied", display: "denied" }, isSupported: { isSupported: true }, getState: { isActive: true }, getDeliveredNotifications: { notifications: [] } };
@@ -76,6 +84,12 @@ export async function asIphone(page: Page, { access = "all", photos = 5000, came
       Capacitor: {
         PluginHeaders: Object.entries({ Kite: names, ...others }).map(([name, list]) => ({ name, methods: [...list, "addListener", "removeListener"].map((m) => ({ name: m, rtype: m === "addListener" ? "callback" : "promise" })) })),
         nativePromise: async (plugin: string, name: string, o: Record<string, unknown> = {}) => {
+          if (plugin === "LocalNotifications") {
+            if (name === "schedule") for (const n of o.notifications as { id: number }[]) (pending.set(n.id, n), keep());
+            if (name === "cancel") for (const n of o.notifications as { id: number }[]) (pending.delete(n.id), keep());
+            if (name === "getPending") return { notifications: [...pending.values()] };
+            if (/Permissions$/.test(name)) return { display: phone.notify ? "granted" : "denied" };
+          }
           if (plugin !== "Kite") return answers[name];
           asked.push([name, o]);
           return methods[name]?.(o);
@@ -86,7 +100,7 @@ export async function asIphone(page: Page, { access = "all", photos = 5000, came
         },
       },
     });
-  }, { access, photos, camera, face });
+  }, { access, photos, camera, face, notify });
 }
 /** What the page asked of the phone, by the name of the method. */
 export const asked = (page: Page, name: string) => page.evaluate((n) => (window as unknown as { asked: [string, Record<string, unknown>][] }).asked.filter(([m]) => m === n).map(([, o]) => o), name);

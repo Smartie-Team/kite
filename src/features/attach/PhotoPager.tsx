@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSound } from "@/audioSession";
 import { photoUrl, playablePhoto, type LibraryItem } from "@/platform/photos";
@@ -91,7 +92,7 @@ export function PhotoPager({ library, start, cellOf, chosen, edited, onEdit, onT
   const around = [];
   for (let i = Math.max(base, index - 2); i <= Math.min(base + count - 1, index + 2); i++) around.push(i);
   return (
-    <div ref={root} className="pager" data-chrome={chrome || undefined} data-own-drag role="group" aria-label="Photo preview">
+    <div ref={root} className="pager" data-chrome={chrome || undefined} data-own-drag role="group" aria-label={tr`Photo preview`}>
       <div className="pager-back" />
       <div ref={strip} className="pager-strip" onScroll={(e) => {
         const el = e.currentTarget;
@@ -124,10 +125,10 @@ export function PhotoPager({ library, start, cellOf, chosen, edited, onEdit, onT
         </div>
       </div>
       <header>
-        <IconButton icon="back" size={26} label="Back to all photos" onClick={close} />
+        <IconButton icon="back" size={26} label={tr`Back to all photos`} onClick={close} />
         <div>
-          {item && !item.video && <IconButton icon="edit" size={21} label="Edit this photo" onClick={() => onEdit(item)} />}
-          {item && <Choice n={chosen.get(item.id)} label="Choose this one" onClick={() => onToggle(item, !chosen.has(item.id))} />}
+          {item && !item.video && <IconButton icon="edit" size={21} label={tr`Edit this photo`} onClick={() => onEdit(item)} />}
+          {item && <Choice n={chosen.get(item.id)} label={tr`Choose this one`} onClick={() => onToggle(item, !chosen.has(item.id))} />}
         </div>
       </header>
       <div className="pager-foot sheet-foot">{foot(item)}</div>
@@ -152,7 +153,7 @@ function Picture({ item, own, current }: { item: LibraryItem; own?: Edited; curr
     // The small picture from the grid stands in while the large one loads.
     <div className="pager-photo" data-photo={item.id} style={{ aspectRatio: String(ratio), width: `min(100vw, ${ratio} * 100dvh)`, backgroundImage: own ? undefined : `url("${photoUrl(item.id, 390)}")` }}>
       {film && film !== "wait" ? <video src={film} autoPlay controls playsInline onClick={(e) => e.stopPropagation()} /> : <img src={own?.url ?? photoUrl(item.id, 1800)} alt="" decoding="async" draggable={false} />}
-      {item.video && (film === "wait" ? <span className="media-overlay"><Spinner /></span> : !film && <button type="button" className="media-overlay play" aria-label="Play" onClick={play}><Icon name="play" size={28} /></button>)}
+      {item.video && (film === "wait" ? <span className="media-overlay"><Spinner /></span> : !film && <button type="button" className="media-overlay play" aria-label={tr`Play`} onClick={play}><Icon name="play" size={28} /></button>)}
     </div>
   );
 }

@@ -1,0 +1,7 @@
+/* What iOS shows when it asks for access. */
+"NSCameraUsageDescription" = "Щоб робити фото, записувати відеоповідомлення, телефонувати з відео та сканувати QR-коди.";
+"NSFaceIDUsageDescription" = "Щоб розблоковувати Kite через Face ID.";
+"NSLocationWhenInUseUsageDescription" = "Щоб надіслати ваше місце, коли ви самі це виберете.";
+"NSMicrophoneUsageDescription" = "Щоб записувати голосові повідомлення й говорити під час дзвінків.";
+"NSPhotoLibraryAddUsageDescription" = "Щоб зберігати фото й відео з чатів.";
+"NSPhotoLibraryUsageDescription" = "Показує ваші фото й відео в чатах, щоб ви вибрали, які надіслати. Без вашої дії нічого не залишає телефон.";

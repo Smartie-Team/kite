@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>uk</string></array>
 	<key>NSCameraUsageDescription</key><string>Record video messages, make video calls and scan QR codes.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Record voice messages and talk on calls.</string>
 	<key>NSLocationUsageDescription</key><string>Share your location when you choose to send it.</string>

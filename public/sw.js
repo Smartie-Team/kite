@@ -59,7 +59,7 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
     const open = list[0];
     if (!open) return self.clients.openWindow("./");
-    open.postMessage({ type: "open-room", roomId: data.roomId, threadId: data.threadId });
+    open.postMessage({ type: "open-room", ...data });
     return open.focus();
   }));
 });

@@ -9,10 +9,15 @@ import UniformTypeIdentifiers
 @MainActor
 final class FilePicker: NSObject {
     typealias Done = (Result<[[String: String]], Problem>) -> Void
-    enum Problem: String, Error {
-        case noCamera = "This device has no camera"
-        case cameraBlocked = "Kite can't use the camera. Allow it in the Settings app, under Kite."
-        case unreadable = "Couldn't open that file"
+    enum Problem: Error {
+        case noCamera, cameraBlocked, unreadable
+        var text: String {
+            switch self {
+            case .noCamera: String(localized: "This device has no camera")
+            case .cameraBlocked: String(localized: "Kite can't use the camera. Allow it in the Settings app, under Kite.")
+            case .unreadable: String(localized: "Couldn't open that file")
+            }
+        }
     }
 
     nonisolated static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picked", isDirectory: true)

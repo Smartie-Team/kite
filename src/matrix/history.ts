@@ -1,7 +1,7 @@
 /**
  * Walks a room's history backwards, decrypting as it goes.
  * Servers can't search or filter encrypted rooms, so in-chat search and shared media both read from here.
- * Nothing decrypted is written to disk.
+ * Nothing decrypted is written to disk here. The search over all chats keeps what it has read, sealed, see searchIndex.ts.
  */
 import { Direction, EventType, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { useEffect, useReducer, useRef } from "react";

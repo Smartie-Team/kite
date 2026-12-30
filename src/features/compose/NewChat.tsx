@@ -1,3 +1,4 @@
+import { tr, translate } from "@/i18n";
 import { enter } from "@/features/chat/enter";
 import { useEffect, useRef, useState } from "react";
 import { useClient } from "@/matrix/client";
@@ -59,27 +60,27 @@ function StartPage({ q, setQ, go }: { q: string; setQ: (q: string) => void; go: 
     return lastSeen(u?.presence, u?.lastActiveAgo ? u.lastActiveAgo + (Date.now() - u.lastPresenceTs) : undefined, u?.currentlyActive);
   };
   return (
-    <SheetPage title="New message" action={<IconButton icon="qr" label="Scan a QR code" onClick={() => go("scan")} />}
-      top={<SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder="Name, @user:server or link" onKeyDown={(e) => {
+    <SheetPage title={tr`New message`} action={<IconButton icon="qr" label={tr`Scan a QR code`} onClick={() => go("scan")} />}
+      top={<SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder={tr`Name, @user:server or link`} onKeyDown={(e) => {
         if (e.key !== "Enter" || !q.trim()) return;
         if (link?.type === "room") openLinked();
         else if (first && !loading) void startChat(first.userId);
       }} />}>
       {!q && (
         <Section>
-          <Row icon="users" accent title="New group" subtitle="Everyone can write" onClick={() => go("group")} />
-          <Row icon="channel" accent title="New channel" subtitle="You post, others read" onClick={() => go("channel")} />
-          <Row icon="folder" accent title="New space" subtitle="Groups and channels kept together" onClick={() => go("space")} />
-          <Row icon="globe" accent title="Explore public chats" subtitle="Find something to join" onClick={() => go("directory")} />
+          <Row icon="users" accent title={tr`New group`} subtitle={tr`Everyone can write`} onClick={() => go("group")} />
+          <Row icon="channel" accent title={tr`New channel`} subtitle={tr`You post, others read`} onClick={() => go("channel")} />
+          <Row icon="folder" accent title={tr`New space`} subtitle={tr`Groups and channels kept together`} onClick={() => go("space")} />
+          <Row icon="globe" accent title={tr`Explore public chats`} subtitle={tr`Find something to join`} onClick={() => go("directory")} />
         </Section>
       )}
-      {!q && <button type="button" className="link sheet-link" onClick={() => go("explain")}>What are groups, channels and spaces?</button>}
-      {link?.type === "room" && <Section><Row icon="link" accent title={`Open ${link.id}`} onClick={openLinked} /></Section>}
-      {q.trim() && matches(q, "Saved Messages") && <Section><Row leading={<Avatar id="saved" name="" kind="saved" size={42} />} title="Saved Messages" onClick={saved} /></Section>}
-      {contacts.length > 0 && <Section title="Contacts">{contacts.map((p) => <PersonRow key={p.userId} p={p} subtitle={status(p.userId)} onClick={() => startChat(p.userId)} />)}</Section>}
-      {others.length > 0 && <Section title="More people">{others.map((p) => <PersonRow key={p.userId} p={p} onClick={() => startChat(p.userId)} />)}</Section>}
+      {!q && <button type="button" className="link sheet-link" onClick={() => go("explain")}>{tr`What are groups, channels and spaces?`}</button>}
+      {link?.type === "room" && <Section><Row icon="link" accent title={tr`Open ${link.id}`} onClick={openLinked} /></Section>}
+      {q.trim() && matches(q, tr`Saved Messages`) && <Section><Row leading={<Avatar id="saved" name="" kind="saved" size={42} />} title={tr`Saved Messages`} onClick={saved} /></Section>}
+      {contacts.length > 0 && <Section title={tr`Contacts`}>{contacts.map((p) => <PersonRow key={p.userId} p={p} subtitle={status(p.userId)} onClick={() => startChat(p.userId)} />)}</Section>}
+      {others.length > 0 && <Section title={tr`More people`}>{others.map((p) => <PersonRow key={p.userId} p={p} onClick={() => startChat(p.userId)} />)}</Section>}
       {loading && <div className="center"><Spinner size={22} /></div>}
-      {q.trim().length >= 2 && !loading && !contacts.length && !others.length && link?.type !== "room" && <p className="muted center">Nobody found. Try a full address like @name:server.org.</p>}
+      {q.trim().length >= 2 && !loading && !contacts.length && !others.length && link?.type !== "room" && <p className="muted center">{tr`Nobody found. Try a full address like @name:server.org.`}</p>}
     </SheetPage>
   );
 }
@@ -87,14 +88,14 @@ function StartPage({ q, setQ, go }: { q: string; setQ: (q: string) => void; go: 
 function ScanPage({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
-    <SheetPage title="Scan a QR code" onBack={onBack}>
+    <SheetPage title={tr`Scan a QR code`} onBack={onBack}>
       {error ? <p className="error-text center">{error}</p> : <QrScanner onError={setError} onCode={(_, text) => {
         const link = parseMatrixLink(text);
-        if (!link) return setError("That code isn't a Matrix link");
+        if (!link) return setError(tr`That code isn't a Matrix link`);
         closeModal();
         openLink(text);
       }} />}
-      <p className="sheet-note center">Point the camera at someone's code, or at the code of a group or channel.</p>
+      <p className="sheet-note center">{tr`Point the camera at someone's code, or at the code of a group or channel.`}</p>
     </SheetPage>
   );
 }
@@ -102,29 +103,29 @@ function ScanPage({ onBack }: { onBack: () => void }) {
 /* ---------- what the kinds of chats are ---------- */
 
 export const ABOUT: Record<Kind, { icon: IconName; title: string; text: string }> = {
-  group: { icon: "users", title: "Group", text: "Everyone in it can write. Good for family, friends or a team." },
-  channel: { icon: "channel", title: "Channel", text: "Only admins post. Everyone else reads and reacts. Good for news and announcements." },
-  space: { icon: "folder", title: "Space", text: "Keeps groups, channels and other spaces together, like a shared folder. It has no messages of its own and shows as a tab above your chats." },
+  group: { icon: "users", title: tr`Group`, text: tr`Everyone in it can write. Good for family, friends or a team.` },
+  channel: { icon: "channel", title: tr`Channel`, text: tr`Only admins post. Everyone else reads and reacts. Good for news and announcements.` },
+  space: { icon: "folder", title: tr`Space`, text: tr`Keeps groups, channels and other spaces together, like a shared folder. It has no messages of its own and shows as a tab above your chats.` },
 };
 function ExplainPage({ onBack }: { onBack: () => void }) {
   return (
-    <SheetPage title="How chats work" onBack={onBack}>
+    <SheetPage title={tr`How chats work`} onBack={onBack}>
       <div className="explain">
         <Section>{(["group", "channel", "space"] as const).map((k) => <Row key={k} icon={ABOUT[k].icon} title={ABOUT[k].title} subtitle={ABOUT[k].text} />)}</Section>
-        <Section title="Private or public">
-          <Row icon="lock" title="Private" subtitle="People get in only when someone invites them." />
-          <Row icon="globe" title="Public" subtitle="Anyone can find it and join. Kite doesn't encrypt new public chats, because anyone could join and read them anyway." />
-          <Row icon="shield" title="Encryption is separate" subtitle="Private means who gets in. Encrypted means that even the server can't read the messages. A private chat can be encrypted or not." />
+        <Section title={tr`Private or public`}>
+          <Row icon="lock" title={tr`Private`} subtitle={tr`People get in only when someone invites them.`} />
+          <Row icon="globe" title={tr`Public`} subtitle={tr`Anyone can find it and join. Kite doesn't encrypt new public chats, because anyone could join and read them anyway.`} />
+          <Row icon="shield" title={tr`Encryption is separate`} subtitle={tr`Private means who gets in. Encrypted means that even the server can't read the messages. A private chat can be encrypted or not.`} />
         </Section>
-        <Section title="Chats inside a space">
-          <Row icon="check" title="A space holds groups and channels" subtitle="It can hold other spaces too. A chat can be in several spaces, or in none. Pick one when you create the chat, or add it later from the space." />
-          <Row icon="user-plus" title="Joining a space doesn't join its chats" subtitle="People see the chats that are open to them, and choose which to join." />
-          <Row icon="key" title="Every chat has its own rule" subtitle="A public space can have private chats in it. To open a chat to everyone in the space, edit the chat and pick the space under “Who can join”." />
+        <Section title={tr`Chats inside a space`}>
+          <Row icon="check" title={tr`A space holds groups and channels`} subtitle={tr`It can hold other spaces too. A chat can be in several spaces, or in none. Pick one when you create the chat, or add it later from the space.`} />
+          <Row icon="user-plus" title={tr`Joining a space doesn't join its chats`} subtitle={tr`People see the chats that are open to them, and choose which to join.`} />
+          <Row icon="key" title={tr`Every chat has its own rule`} subtitle={tr`A public space can have private chats in it. To open a chat to everyone in the space, edit the chat and pick the space under “Who can join”.`} />
         </Section>
-        <Section title="Threads">
-          <Row icon="threads" title="A side talk about one message" subtitle="Replies in a thread stay out of the main chat. To start one, hold a message and pick “Reply in thread”." />
-          <Row icon="users" title="Not a separate chat" subtitle="Everyone in the chat can open its threads, and they're encrypted if the chat is." />
-          <Row icon="chats" title="All in one place" subtitle="The Inbox tab lists them from all your chats. What you haven't read comes first." />
+        <Section title={tr`Threads`}>
+          <Row icon="threads" title={tr`A side talk about one message`} subtitle={tr`Replies in a thread stay out of the main chat. To start one, hold a message and pick “Reply in thread”.`} />
+          <Row icon="users" title={tr`Not a separate chat`} subtitle={tr`Everyone in the chat can open its threads, and they're encrypted if the chat is.`} />
+          <Row icon="chats" title={tr`All in one place`} subtitle={tr`The Inbox tab lists them from all your chats. What you haven't read comes first.`} />
         </Section>
       </div>
     </SheetPage>
@@ -142,12 +143,12 @@ export function PeoplePicker({ picked, onChange, exclude = [] }: { picked: Perso
   return (
     <div className="people-picker">
       <div className="picker-top">
-        {picked.length > 0 && <div className="chips">{picked.map((p) => <button key={p.userId} type="button" className="chip" onClick={() => toggle(p)} aria-label={`Remove ${p.name}`}><Avatar id={p.userId} name={p.name} mxc={p.avatarMxc} size={24} />{p.name}<Icon name="close" size={13} /></button>)}</div>}
-        <SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder="Name or @user:server" />
+        {picked.length > 0 && <div className="chips">{picked.map((p) => <button key={p.userId} type="button" className="chip" onClick={() => toggle(p)} aria-label={tr`Remove ${p.name}`}><Avatar id={p.userId} name={p.name} mxc={p.avatarMxc} size={24} />{p.name}<Icon name="close" size={13} /></button>)}</div>}
+        <SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder={tr`Name or @user:server`} />
       </div>
       {list.length > 0 && <Section>{list.map((p) => <PersonRow key={p.userId} p={p} selected={has(p)} onClick={() => toggle(p)} />)}</Section>}
       {loading && <div className="center"><Spinner size={22} /></div>}
-      {!list.length && !loading && <p className="muted center">{q ? "Nobody found" : "Search for people by name or address"}</p>}
+      {!list.length && !loading && <p className="muted center">{q ? tr`Nobody found` : tr`Search for people by name or address`}</p>}
     </div>
   );
 }
@@ -169,7 +170,7 @@ export function PhotoPicker({ id, name, mxc, onPick, size = 88 }: { id: string; 
   });
   return (
     <>
-      <button type="button" className="photo-picker" aria-label="Choose a photo" onClick={() => (picksFiles ? attempt(async () => { const [file] = await pickFiles("photos"); if (file) pick(file); }) : input.current?.click())}>
+      <button type="button" className="photo-picker" aria-label={tr`Choose a photo`} onClick={() => (picksFiles ? attempt(async () => { const [file] = await pickFiles("photos"); if (file) pick(file); }) : input.current?.click())}>
         <Avatar id={id} name={name || "?"} mxc={mxc} size={size} />
         <span>{busy ? <Spinner size={22} /> : <Icon name="camera" size={22} />}</span>
       </button>
@@ -187,7 +188,7 @@ async function squareImage(file: File): Promise<Blob> {
   ctx.fillRect(0, 0, out, out);
   ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out);
   bmp.close();
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't read that image"))), "image/jpeg", 0.9));
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tr`Couldn't read that image`))), "image/jpeg", 0.9));
 }
 
 const NOUN = { group: "group", channel: "channel", space: "space" } as const;
@@ -222,7 +223,7 @@ function CreateSteps({ kind, parentSpaceId: openedIn, onBack, onMove }: { kind: 
   const [error, setError] = useState<string | null>(null);
   const isPublic = access === "public";
   const free = useAliasCheck(isPublic ? alias : "");
-  const space = parentSpaceId ? client.getRoom(parentSpaceId)?.name ?? "the space" : null;
+  const space = parentSpaceId ? client.getRoom(parentSpaceId)?.name ?? tr`the space` : null;
   const step = order[at]!;
   const last = at === order.length - 1;
   const back = at > 0 ? () => (onMove("pop"), setAt(at - 1)) : onBack;
@@ -243,31 +244,31 @@ function CreateSteps({ kind, parentSpaceId: openedIn, onBack, onMove }: { kind: 
   };
   const ready = step === "people" || (!!name.trim() && free !== false);
   const forward = () => ready && !busy && (last ? void create() : next());
-  const action = <Button variant={last ? "primary" : "tinted"} busy={busy} disabled={!ready} onClick={forward}>{last ? "Create" : step === "people" && !people.length ? "Skip" : "Next"}</Button>;
+  const action = <Button variant={last ? "primary" : "tinted"} busy={busy} disabled={!ready} onClick={forward}>{last ? tr`Create` : step === "people" && !people.length ? tr`Skip` : tr`Next`}</Button>;
   const failed = error && <p className="error-text center" role="alert">{error}</p>;
 
   if (step === "about") {
     return (
-      <SheetPage key="about" title={`New ${NOUN[kind]}`} onBack={back}>
-        <div className="about"><span className="about-icon"><Icon name={ABOUT[kind].icon} size={42} /></span><h3>{kind === "space" ? "What is a space?" : "What is a channel?"}</h3><p>{ABOUT[kind].text}</p></div>
+      <SheetPage key="about" title={translate(`New ${NOUN[kind]}`)} onBack={back}>
+        <div className="about"><span className="about-icon"><Icon name={ABOUT[kind].icon} size={42} /></span><h3>{kind === "space" ? tr`What is a space?` : tr`What is a channel?`}</h3><p>{ABOUT[kind].text}</p></div>
         <Section>
           {kind === "channel" ? <>
-            <Row icon="edit" title="Share the posting" subtitle="Make someone an admin to let them post too." />
-            <Row icon="lock" title="Private or public" subtitle="Invite people yourself, or let anyone find it and subscribe." />
-            <Row icon="folder" title="Can be in a space" subtitle="On its own, or next to groups that belong with it." />
+            <Row icon="edit" title={tr`Share the posting`} subtitle={tr`Make someone an admin to let them post too.`} />
+            <Row icon="lock" title={tr`Private or public`} subtitle={tr`Invite people yourself, or let anyone find it and subscribe.`} />
+            <Row icon="folder" title={tr`Can be in a space`} subtitle={tr`On its own, or next to groups that belong with it.`} />
           </> : <>
-            <Row icon="plus" title="Add groups and channels" subtitle="New ones, or ones you already have." />
-            <Row icon="user-plus" title="People choose what to join" subtitle="Joining the space doesn't put them in every chat." />
-            <Row icon="lock" title="Private chats stay private" subtitle="Each chat keeps its own rule for who can join." />
+            <Row icon="plus" title={tr`Add groups and channels`} subtitle={tr`New ones, or ones you already have.`} />
+            <Row icon="user-plus" title={tr`People choose what to join`} subtitle={tr`Joining the space doesn't put them in every chat.`} />
+            <Row icon="lock" title={tr`Private chats stay private`} subtitle={tr`Each chat keeps its own rule for who can join.`} />
           </>}
         </Section>
-        <Button className="wide-btn" onClick={next}>{`Create a ${NOUN[kind]}`}</Button>
+        <Button className="wide-btn" onClick={next}>{translate(`Create a ${NOUN[kind]}`)}</Button>
       </SheetPage>
     );
   }
   if (step === "people") {
     return (
-      <SheetPage key="people" title={kind === "channel" ? "Add subscribers" : "Add people"} onBack={back} action={action}>
+      <SheetPage key="people" title={kind === "channel" ? tr`Add subscribers` : tr`Add people`} onBack={back} action={action}>
         <PeoplePicker picked={people} onChange={setPeople} />
         {failed}
       </SheetPage>
@@ -275,26 +276,26 @@ function CreateSteps({ kind, parentSpaceId: openedIn, onBack, onMove }: { kind: 
   }
   const choice = (id: CreateChatOptions["access"], title: string, subtitle: string) => <Row leading={<span className="choice-dot" data-on={access === id || undefined} />} title={title} subtitle={subtitle} pressed={access === id} onClick={() => setAccess(id)} />;
   return (
-    <SheetPage key="details" title={`New ${NOUN[kind]}`} onBack={back} action={action}>
+    <SheetPage key="details" title={translate(`New ${NOUN[kind]}`)} onBack={back} action={action}>
       <form onSubmit={(e) => (e.preventDefault(), forward())}>
         <div className="create-head">
           <PhotoPicker id={name || kind} name={name} mxc={avatarMxc} onPick={setAvatar} size={72} />
-          <Field label={`${NOUN[kind][0]!.toUpperCase()}${NOUN[kind].slice(1)} name`} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={128} enterKeyHint={last ? "done" : "next"} />
+          <Field label={translate(`${NOUN[kind][0]!.toUpperCase()}${NOUN[kind].slice(1)} name`)} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={128} enterKeyHint={last ? "done" : "next"} />
         </div>
-        <TextArea label="Description (optional)" value={topic} onChange={setTopic} maxLength={1000} />
-        {spaces.length > 0 && <Section footer={space ? `It shows up in ${space} for everyone who can join it.` : undefined}>
-          <PickRow icon="folder" title={kind === "space" ? "Inside another space" : "Space"} value={space ?? "None"} onPick={(at) => openMenu([
-            { label: "None", checked: !parentSpaceId, onSelect: () => pickSpace(undefined) },
+        <TextArea label={tr`Description (optional)`} value={topic} onChange={setTopic} maxLength={1000} />
+        {spaces.length > 0 && <Section footer={space ? tr`It shows up in ${space} for everyone who can join it.` : undefined}>
+          <PickRow icon="folder" title={kind === "space" ? tr`Inside another space` : tr`Space`} value={space ?? tr`None`} onPick={(at) => openMenu([
+            { label: tr`None`, checked: !parentSpaceId, onSelect: () => pickSpace(undefined) },
             ...spaces.map((s, i) => ({ label: s.name, checked: s.roomId === parentSpaceId, separator: i === 0, onSelect: () => pickSpace(s.roomId) })),
           ], at)} />
         </Section>}
-        <Section title="Who can join" footer={isPublic && kind !== "space" ? "Public chats aren't end-to-end encrypted, because anyone could join and read them." : kind === "space" ? "This is about the space itself. Every chat in it has its own rule." : undefined}>
-          {space && choice("space", "Space members", `Anyone in ${space} can find it and join`)}
-          {choice("invite", "Private", "Only people who are invited")}
-          {choice("public", "Public", "Anyone can find it and join")}
+        <Section title={tr`Who can join`} footer={isPublic && kind !== "space" ? tr`Public chats aren't end-to-end encrypted, because anyone could join and read them.` : kind === "space" ? tr`This is about the space itself. Every chat in it has its own rule.` : undefined}>
+          {space && choice("space", tr`Space members`, tr`Anyone in ${space} can find it and join`)}
+          {choice("invite", tr`Private`, tr`Only people who are invited`)}
+          {choice("public", tr`Public`, tr`Anyone can find it and join`)}
         </Section>
-        {isPublic && <Field label="Public link name" value={alias} autoCapitalize="none" onChange={(e) => setAlias(e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ""))} error={free === false ? "That name is taken" : null} hint={alias ? `#${alias}:${client.getDomain()}` : "Optional. Lets people join by address."} />}
-        {!isPublic && kind !== "space" && <Section footer={kind === "channel" ? "With encryption, new subscribers may not be able to read older posts." : undefined}><ToggleRow title="End-to-end encryption" subtitle="Can't be turned off later" checked={encrypted} onChange={setEncrypted} /></Section>}
+        {isPublic && <Field label={tr`Public link name`} value={alias} autoCapitalize="none" onChange={(e) => setAlias(e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ""))} error={free === false ? tr`That name is taken` : null} hint={alias ? `#${alias}:${client.getDomain()}` : tr`Optional. Lets people join by address.`} />}
+        {!isPublic && kind !== "space" && <Section footer={kind === "channel" ? tr`With encryption, new subscribers may not be able to read older posts.` : undefined}><ToggleRow title={tr`End-to-end encryption`} subtitle={tr`Can't be turned off later`} checked={encrypted} onChange={setEncrypted} /></Section>}
         {failed}
         <button type="submit" hidden />
       </form>
@@ -348,21 +349,21 @@ function DirectoryPage({ onBack }: { onBack: () => void }) {
   };
   useEffect(() => void load(), [dq, ds]);
   return (
-    <SheetPage title="Explore public chats" onBack={onBack} top={<SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder="Search public chats" />}>
-      <Field label="Server" value={server} onChange={(e) => setServer(e.target.value)} autoCapitalize="none" hint={`Leave empty for ${client.getDomain()}`} />
+    <SheetPage title={tr`Explore public chats`} onBack={onBack} top={<SearchField value={q} onChange={setQ} autoFocus={!isTouch} placeholder={tr`Search public chats`} />}>
+      <Field label={tr`Server`} value={server} onChange={(e) => setServer(e.target.value)} autoCapitalize="none" hint={tr`Leave empty for ${client.getDomain()}`} />
       <Section>
         {rooms.map((r) => {
           const chat = joined.get(r.room_id);
           const name = r.name || r.canonical_alias || r.room_id;
-          return <Row key={r.room_id} leading={<Avatar id={r.room_id} name={name} mxc={r.avatar_url} size={48} />} title={name} subtitle={<>{r.room_type === "m.space" && "Space · "}{plural(r.num_joined_members, "member")}{r.topic && ` · ${r.topic.slice(0, 120)}`}</>} value={chat ? "Joined" : undefined}
+          return <Row key={r.room_id} leading={<Avatar id={r.room_id} name={name} mxc={r.avatar_url} size={48} />} title={name} subtitle={<>{r.room_type === "m.space" && tr`Space · `}{plural(r.num_joined_members, "member")}{r.topic && ` · ${r.topic.slice(0, 120)}`}</>} value={chat ? tr`Joined` : undefined}
             onClick={() => chat?.membership === "join" ? (closeModal(), openChat(r.room_id, { space: r.room_type === "m.space" }))
-              : enter(() => joinByAddress(r.canonical_alias ?? r.room_id, [ds || client.getDomain()!]), { label: `Joining ${name}…`, space: r.room_type === "m.space" })} />;
+              : enter(() => joinByAddress(r.canonical_alias ?? r.room_id, [ds || client.getDomain()!]), { label: tr`Joining ${name}…`, space: r.room_type === "m.space" })} />;
         })}
       </Section>
       {state === "loading" && <div className="center"><Spinner size={22} /></div>}
-      {state === "error" && <p className="error-text center">Couldn't load that server's directory</p>}
-      {state === "idle" && !rooms.length && <p className="muted center">No public chats found</p>}
-      {state === "idle" && next && <Button variant="plain" onClick={() => void load(next)}>Show more</Button>}
+      {state === "error" && <p className="error-text center">{tr`Couldn't load that server's directory`}</p>}
+      {state === "idle" && !rooms.length && <p className="muted center">{tr`No public chats found`}</p>}
+      {state === "idle" && next && <Button variant="plain" onClick={() => void load(next)}>{tr`Show more`}</Button>}
     </SheetPage>
   );
 }

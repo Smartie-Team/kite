@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Mention } from "@/matrix/format";
 import { attachmentFrom, sendAttachments, sendLocation, sendPoll, TOO_FAR, tooFarAhead, type Attachment, type ComposeOptions } from "@/matrix/messages";
@@ -22,12 +23,12 @@ export function CaptionBar({ value, onChange, onSend, onFocus, onLater, count }:
   }, [value]);
   const later = useContextTrigger((at) => {
     if (!onLater) return false;
-    openMenu([{ label: "Schedule message", icon: "clock", onSelect: onLater }], { x: at.x - 180, y: at.y - 60 });
+    openMenu([{ label: tr`Schedule message`, icon: "clock", onSelect: onLater }], { x: at.x - 180, y: at.y - 60 });
   });
   return (
     <div className="caption-bar">
-      <textarea ref={field} rows={1} dir="auto" aria-label="Caption" placeholder="Add a caption…" value={value} onFocus={onFocus} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !isTouch && !e.nativeEvent.isComposing) (e.preventDefault(), onSend()); }} />
-      <button type="button" className="send-btn" aria-label="Send" onMouseDown={(e) => e.preventDefault()} {...later} onTouchEnd={(e) => (later.onTouchEnd(e), liftToRun(e, onSend))} onClick={onSend}><Icon name="send" size={21} />{!!count && <span key={count} className="send-count">{count}</span>}</button>
+      <textarea ref={field} rows={1} dir="auto" aria-label={tr`Caption`} placeholder={tr`Add a caption…`} value={value} onFocus={onFocus} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !isTouch && !e.nativeEvent.isComposing) (e.preventDefault(), onSend()); }} />
+      <button type="button" className="send-btn" aria-label={tr`Send`} onMouseDown={(e) => e.preventDefault()} {...later} onTouchEnd={(e) => (later.onTouchEnd(e), liftToRun(e, onSend))} onClick={onSend}><Icon name="send" size={21} />{!!count && <span key={count} className="send-count">{count}</span>}</button>
     </div>
   );
 }
@@ -57,14 +58,14 @@ export function AttachDialog({ files, asFiles, target, initialCaption, mentions,
   const drop = (id: string) => setItems((s) => s.filter((x) => x.id !== id));
   const options = (e: React.MouseEvent) => {
     const items: MenuItem[] = [
-    { label: "Send as files", icon: "file", checked: plain, onSelect: () => toggleFiles(!plain) },
-    ...(visual.length ? [{ label: "Hide with a spoiler", icon: "eye-off", checked: visual.every((a) => a.spoiler), onSelect: () => setItems((s) => { const on = !s.every((a) => a.spoiler || !a.previewUrl); return s.map((a) => (a.previewUrl ? { ...a, spoiler: on } : a)); }) }] : []),
+    { label: tr`Send as files`, icon: "file", checked: plain, onSelect: () => toggleFiles(!plain) },
+    ...(visual.length ? [{ label: tr`Hide with a spoiler`, icon: "eye-off", checked: visual.every((a) => a.spoiler), onSelect: () => setItems((s) => { const on = !s.every((a) => a.spoiler || !a.previewUrl); return s.map((a) => (a.previewUrl ? { ...a, spoiler: on } : a)); }) }] : []),
   ];
     if (isTouch) openMenuFrom(e.currentTarget, items);
     else openMenu(items, anchorOf(e));
   };
   return (
-    <><Sheet onClose={() => !editing && !scheduling && closeModal()}><SheetPage title={`Send ${plural(items.length, noun)}`} action={canInline && <IconButton icon="more" label="Options" onClick={options} />} foot={
+    <><Sheet onClose={() => !editing && !scheduling && closeModal()}><SheetPage title={tr`Send ${plural(items.length, noun)}`} action={canInline && <IconButton icon="more" label={tr`Options`} onClick={options} />} foot={
       <CaptionBar value={caption} onChange={setCaption} onSend={() => send()} onLater={schedulable ? () => setScheduling(true) : undefined} />
     }>
       <div className="attach-items">
@@ -73,8 +74,8 @@ export function AttachDialog({ files, asFiles, target, initialCaption, mentions,
             {visual.map((a) => (
               <div key={a.id} className="attach-tile">
                 {a.as === "video" ? <video src={a.previewUrl} muted playsInline preload="metadata" /> : <img src={a.previewUrl} alt={a.file.name} data-spoiler={a.spoiler || undefined} />}
-                {visual.length > 1 && <IconButton className="attach-drop" icon="close" size={16} label={`Remove ${a.file.name}`} onClick={() => drop(a.id)} />}
-                {a.as === "photo" && editable(a.file.type) && <IconButton className="attach-edit" icon="edit" size={16} label={`Edit ${a.file.name}`} onClick={() => setEditing(a)} />}
+                {visual.length > 1 && <IconButton className="attach-drop" icon="close" size={16} label={tr`Remove ${a.file.name}`} onClick={() => drop(a.id)} />}
+                {a.as === "photo" && editable(a.file.type) && <IconButton className="attach-edit" icon="edit" size={16} label={tr`Edit ${a.file.name}`} onClick={() => setEditing(a)} />}
               </div>
             ))}
           </div>
@@ -83,10 +84,10 @@ export function AttachDialog({ files, asFiles, target, initialCaption, mentions,
           <div key={a.id} className="file">
             <span className="file-icon"><Icon name={a.as === "audio" ? "music" : "file"} size={22} /></span>
             <span className="file-main"><span className="file-name">{a.file.name}</span><span className="file-size">{fileSize(a.file.size)}</span></span>
-            <IconButton icon="trash" size={18} label={`Remove ${a.file.name}`} onClick={() => drop(a.id)} />
+            <IconButton icon="trash" size={18} label={tr`Remove ${a.file.name}`} onClick={() => drop(a.id)} />
           </div>
         ))}
-        {plain && canInline && <p className="attach-note">Original quality. Photos keep the place they were taken.</p>}
+        {plain && canInline && <p className="attach-note">{tr`Original quality. Photos keep the place they were taken.`}</p>}
       </div>
     </SheetPage></Sheet>
     {editing && <PhotoEditor load={() => Promise.resolve(editing.file)} onClose={() => setEditing(null)} onDone={(file) => {
@@ -123,17 +124,17 @@ export function PollDialog({ target }: { target: ComposeOptions }) {
     }
   };
   return (
-    <Dialog title="New poll" actions={<><Button variant="plain" onClick={closeModal}>Cancel</Button><Button busy={busy} disabled={!question.trim() || filled.length < 2} onClick={() => void send()}>Create</Button></>}>
-      <Field label="Question" value={question} maxLength={300} autoFocus onChange={(e) => setQuestion(e.target.value)} />
-      {answers.map((a, i) => <Field key={i} label={i === answers.length - 1 && i > 1 ? "Add an option" : `Option ${i + 1}`} value={a} maxLength={100} onChange={(e) => set(i, e.target.value)} />)}
-      <ToggleRow title="Multiple answers" checked={multiple} onChange={setMultiple} />
-      <ToggleRow title="Hide results until it ends" checked={anonymous} onChange={setAnonymous} />
+    <Dialog title={tr`New poll`} actions={<><Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button><Button busy={busy} disabled={!question.trim() || filled.length < 2} onClick={() => void send()}>{tr`Create`}</Button></>}>
+      <Field label={tr`Question`} value={question} maxLength={300} autoFocus onChange={(e) => setQuestion(e.target.value)} />
+      {answers.map((a, i) => <Field key={i} label={i === answers.length - 1 && i > 1 ? tr`Add an option` : tr`Option ${i + 1}`} value={a} maxLength={100} onChange={(e) => set(i, e.target.value)} />)}
+      <ToggleRow title={tr`Multiple answers`} checked={multiple} onChange={setMultiple} />
+      <ToggleRow title={tr`Hide results until it ends`} checked={anonymous} onChange={setAnonymous} />
       {error && <p className="error-text" role="alert">{error}</p>}
     </Dialog>
   );
 }
 
-const LIVE_OPTIONS = [{ label: "15 minutes", ms: 15 * 60_000 }, { label: "1 hour", ms: 3_600_000 }, { label: "8 hours", ms: 8 * 3_600_000 }];
+const LIVE_OPTIONS = [{ label: tr`15 minutes`, ms: 15 * 60_000 }, { label: tr`1 hour`, ms: 3_600_000 }, { label: tr`8 hours`, ms: 8 * 3_600_000 }];
 export function LocationDialog({ target, canShareLive }: { target: ComposeOptions; canShareLive: boolean }) {
   const [pos, setPos] = useState<{ lat: number; lon: number } | null>(null);
   const [center, setCenter] = useState<{ lat: number; lon: number } | null>(null);
@@ -145,7 +146,7 @@ export function LocationDialog({ target, canShareLive }: { target: ComposeOption
       setPos(here);
       setCenter(here);
     }, (e: Error) => {
-      setError(`${e.message}. You can still pick a place on the map.`);
+      setError(tr`${e.message}. You can still pick a place on the map.`);
       setPos({ lat: 48.15, lon: 17.11 });
       setCenter({ lat: 48.15, lon: 17.11 });
     });
@@ -153,19 +154,19 @@ export function LocationDialog({ target, canShareLive }: { target: ComposeOption
   const moved = pos && center && Math.hypot(pos.lat - center.lat, pos.lon - center.lon) > 0.0002;
   const own = !error && !moved;
   return (
-    <Sheet><SheetPage title="Share location">
+    <Sheet><SheetPage title={tr`Share location`}>
       <div className="location-picker">{pos ? <AskedMap lat={pos.lat} lon={pos.lon} zoom={error ? 3 : 14} interactive onMove={(lat, lon) => setCenter({ lat, lon })} /> : <Spinner />}</div>
       {error && <p className="muted">{error}</p>}
       <div className="stack location-actions">
-        <Button className="wide-btn" disabled={!center} onClick={() => (closeModal(), attempt(() => sendLocation(target, center!.lat, center!.lon, own)))}>{own ? "Send my location" : "Send this place"}</Button>
-        {canShareLive && !error && <Button className="wide-btn" variant="tinted" onClick={() => setLive(!live)}>Share live…</Button>}
+        <Button className="wide-btn" disabled={!center} onClick={() => (closeModal(), attempt(() => sendLocation(target, center!.lat, center!.lon, own)))}>{own ? tr`Send my location` : tr`Send this place`}</Button>
+        {canShareLive && !error && <Button className="wide-btn" variant="tinted" onClick={() => setLive(!live)}>{tr`Share live…`}</Button>}
       </div>
-      {live && <div className="live-options">{LIVE_OPTIONS.map((o) => <Button key={o.ms} variant="tinted" onClick={() => (closeModal(), attempt(() => startLiveLocation(target.roomId, o.ms), `Sharing live location for ${o.label}`))}>{o.label}</Button>)}</div>}
+      {live && <div className="live-options">{LIVE_OPTIONS.map((o) => <Button key={o.ms} variant="tinted" onClick={() => (closeModal(), attempt(() => startLiveLocation(target.roomId, o.ms), tr`Sharing live location for ${o.label}`))}>{o.label}</Button>)}</div>}
     </SheetPage></Sheet>
   );
 }
 
-export function ScheduleDialog({ onPick, onClose = closeModal }: { onPick: (at: number) => Promise<void>; onClose?: () => void }) {
+export function ScheduleDialog({ onPick, onClose = closeModal, title = tr`Schedule message`, label = tr`Send at`, confirm = tr`Schedule`, done }: { onPick: (at: number) => Promise<void>; onClose?: () => void; title?: string; label?: string; confirm?: string; /** Said when it worked. `null` when `onPick` says it. */ done?: null }) {
   const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   const [value, setValue] = useState(() => local(new Date(Date.now() + 3_600_000)));
   const [error, setError] = useState<string | null>(null);
@@ -174,26 +175,26 @@ export function ScheduleDialog({ onPick, onClose = closeModal }: { onPick: (at: 
   const quick: [string, Date][] = [];
   const evening = new Date();
   evening.setHours(20, 0, 0, 0);
-  if (evening.getTime() > Date.now() + 1_800_000) quick.push(["This evening", evening]);
+  if (evening.getTime() > Date.now() + 1_800_000) quick.push([tr`This evening`, evening]);
   const morning = new Date(Date.now() + 86_400_000);
   morning.setHours(9, 0, 0, 0);
-  quick.push(["Tomorrow morning", morning]);
+  quick.push([tr`Tomorrow morning`, morning]);
   const go = async () => {
-    if (!(at > Date.now())) return setError("Pick a time in the future");
+    if (!(at > Date.now())) return setError(tr`Pick a time in the future`);
     setBusy(true);
     try {
       await onPick(at);
       closeModal();
-      toast("Message scheduled");
+      if (done !== null) toast(tr`Message scheduled`);
     } catch (e) {
       setError(tooFarAhead(e) ? TOO_FAR : errorText(e));
       setBusy(false);
     }
   };
   return (
-    <Dialog title="Schedule message" onClose={onClose} actions={<><Button variant="plain" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={() => void go()}>Schedule</Button></>}>
+    <Dialog title={title} onClose={onClose} actions={<><Button variant="plain" onClick={onClose}>{tr`Cancel`}</Button><Button busy={busy} onClick={() => void go()}>{confirm}</Button></>}>
       <div className="live-options">{quick.map(([label, d]) => <Button key={label} variant="tinted" onClick={() => setValue(local(d))}>{label}</Button>)}</div>
-      <Field type="datetime-local" label="Send at" value={value} min={local(new Date())} onChange={(e) => setValue(e.target.value)} error={error} />
+      <Field type="datetime-local" label={label} value={value} min={local(new Date())} onChange={(e) => setValue(e.target.value)} error={error} />
     </Dialog>
   );
 }

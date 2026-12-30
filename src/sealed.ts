@@ -28,6 +28,17 @@ export async function unseal(sealed: string): Promise<string> {
   const [iv, data] = sealed.split(".") as [string, string];
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytesOf(iv) }, await getKey(), bytesOf(data)));
 }
+/** The same for what goes into a database. It takes bytes as they are, and turning a lot of them into text is slow. */
+export async function sealBytes(text: string): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await getKey(), new TextEncoder().encode(text)));
+  const all = new Uint8Array(12 + data.length);
+  all.set(iv);
+  all.set(data, 12);
+  return all;
+}
+export const unsealBytes = async (all: Uint8Array): Promise<string> =>
+  new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, await getKey(), all.slice(12)));
 export async function forgetSealKey(): Promise<void> {
   key = null;
   await secureStore.remove(KEY);

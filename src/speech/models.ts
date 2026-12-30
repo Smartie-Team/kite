@@ -2,6 +2,8 @@
  * Speech models by Telegram (tinyasr, GPL-3.0-or-later), from its official page on Hugging Face. Pinned to one release:
  * the address names the exact version, and each file must match its fingerprint.
  */
+import { language } from "@/i18n";
+
 const RELEASE = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/";
 
 export interface ModelFile {
@@ -79,7 +81,7 @@ export function modelFor(lang: string, installed: readonly string[], own: readon
 /** A language's name for people, such as "Ukrainian". */
 export function langName(code: string): string {
   const [base, variant] = code.split(/[-_]/) as [string, string?];
-  const name = new Intl.DisplayNames(["en"], { type: "language", fallback: "code" }).of(base) ?? base;
+  const name = new Intl.DisplayNames([language], { type: "language", fallback: "code" }).of(base) ?? base;
   const more = variant && !["Bokmål", "Deva"].includes(variant) ? ({ latn: "Latin", Latn: "Latin", Cyrl: "Cyrillic", Hans: "Simplified", Hant: "Traditional", Hira: "Hiragana", Kana: "Katakana" }[variant] ?? variant) : null;
   return more ? `${name} (${more})` : name;
 }

@@ -1,4 +1,5 @@
 /** Voice and video messages as text. Kept in memory only: these are often encrypted messages. */
+import { tr } from "@/i18n";
 import type { MatrixEvent } from "matrix-js-sdk";
 import { create } from "zustand";
 import { currentContent } from "@/matrix/events";
@@ -23,9 +24,9 @@ const update = (id: string, t: Partial<Transcript>) => useTranscripts.setState((
 
 export function askToDownload(size: number, what: string, onConfirm: () => void): void {
   confirmDialog({
-    title: "Turn speech into text?",
-    text: `This happens on your device, so nobody else gets the recording or the text. ${what}, about ${fileSize(size)}, has to be downloaded once. It comes from Telegram's open source page on Hugging Face.`,
-    confirm: "Download",
+    title: tr`Turn speech into text?`,
+    text: tr`This happens on your device, so nobody else gets the recording or the text. ${what}, about ${fileSize(size)}, has to be downloaded once. It comes from Telegram's open source page on Hugging Face.`,
+    confirm: tr`Download`,
     onConfirm,
   });
 }
@@ -39,7 +40,7 @@ async function write(ev: MatrixEvent, agreed = false): Promise<void> {
   try {
     const blob = await downloadBlob(source, { mimetype: (c.info as { mimetype?: string } | undefined)?.mimetype });
     const { words } = await transcribe(blob, getClient().getRoom(ev.getRoomId())?.name ?? "", (t) => update(id, { words: [...t.words] }));
-    update(id, words.length ? { status: "done", words } : { status: "failed", note: "No words recognised" });
+    update(id, words.length ? { status: "done", words } : { status: "failed", note: tr`No words recognised` });
   } catch (e) {
     if (!(e instanceof NeedsModel)) return update(id, { status: "failed", note: (e as Error).message });
     const { needs } = e;
@@ -55,7 +56,7 @@ async function write(ev: MatrixEvent, agreed = false): Promise<void> {
     if (agreed) return fetchIt();
     update(id, { open: false, status: "failed" });
     const m = modelOf(needs);
-    askToDownload(downloadSize(m), needs.lang ? `The model for ${langName(needs.lang)}` : "A speech model", () => void fetchIt());
+    askToDownload(downloadSize(m), needs.lang ? tr`The model for ${langName(needs.lang)}` : tr`A speech model`, () => void fetchIt());
   }
 }
 
@@ -71,7 +72,7 @@ export function TranscriptButton({ ev }: { ev: MatrixEvent }) {
   if (!canHear || ev.isSending()) return null;
   const working = t?.open && t.status === "working";
   return (
-    <button type="button" className="to-text" aria-label={t?.open ? "Hide text" : "Show as text"} aria-expanded={!!t?.open} data-working={working || undefined}
+    <button type="button" className="to-text" aria-label={t?.open ? tr`Hide text` : tr`Show as text`} aria-expanded={!!t?.open} data-working={working || undefined}
       onClick={(e) => {
         e.stopPropagation();
         if (!t || (t.status === "failed" && !t.open)) void write(ev);
@@ -92,7 +93,7 @@ export function TranscriptText({ ev }: { ev: MatrixEvent }) {
   return (
     <div className="transcript" dir="auto" aria-live="polite" aria-busy={t.status === "working"} aria-label={wordsToText(t.words) || undefined}>
       {t.words.map((w, i) => <span key={i} data-said={i === said || undefined}>{i > 0 && !w.join ? " " : ""}{w.text}</span>)}
-      {t.status === "working" && <span className="transcript-note">{t.model ? `Downloading… ${Math.round((progress ?? 0) * 100)}%` : t.words.length ? " …" : "Listening…"}</span>}
+      {t.status === "working" && <span className="transcript-note">{t.model ? tr`Downloading… ${Math.round((progress ?? 0) * 100)}%` : t.words.length ? " …" : tr`Listening…`}</span>}
       {t.note && <span className="transcript-note">{t.note}</span>}
     </div>
   );

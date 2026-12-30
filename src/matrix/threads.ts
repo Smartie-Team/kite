@@ -12,6 +12,7 @@ import { getSettings } from "@/settings";
 import { getClient, useClient } from "./client";
 import { useGlobalTick } from "./hub";
 import { isMentioned, localUnread, threadUnread, useChats } from "./rooms";
+import { onDeletion } from "./deletions";
 import { lastReply, lastThreaded, sawStrays, settleStrays } from "./strays";
 import { loadMarks, marksOf } from "./threadMarks";
 import { threadLevel, type ThreadLevel } from "./threadNotify";
@@ -72,10 +73,7 @@ async function revive(client: MatrixClient, roomId: string, t: StoredThread, kep
 export function watchThreads(client: MatrixClient): () => void {
   let stopped = false;
   useListed.setState({ client, rooms: new Map(), failed: false });
-  const onTimeline = (ev: MatrixEvent, room?: Room) => {
-    if (room && ev.isRedaction()) forgetDeleted(client, room.roomId, ev.getAssociatedId() ?? (ev.getContent().redacts as string | undefined));
-  };
-  client.on(RoomEvent.Timeline, onTimeline);
+  const offDeletion = onDeletion(client, (roomId, id) => forgetDeleted(client, roomId, id));
   // What was deleted during a gap doesn't show in the news. So lists of chats that had one are asked for again, one by one.
   const outdated = new Set<string>();
   let asking = false;
@@ -114,15 +112,14 @@ export function watchThreads(client: MatrixClient): () => void {
   })();
   return () => {
     stopped = true;
-    client.off(RoomEvent.Timeline, onTimeline);
+    offDeletion();
     client.off(RoomEvent.TimelineReset, onReset);
   };
 }
 
 const deletions = new Map<string, { ids: Set<string>; timer: ReturnType<typeof setTimeout> }>();
 /** The list still had the text of deleted messages, on the device as well. Asks for the chat's list again if one was in it. */
-function forgetDeleted(client: MatrixClient, roomId: string, id: string | undefined): void {
-  if (!id) return;
+function forgetDeleted(client: MatrixClient, roomId: string, id: string): void {
   const waiting = deletions.get(roomId);
   if (waiting) return void waiting.ids.add(id);
   const ids = new Set([id]);

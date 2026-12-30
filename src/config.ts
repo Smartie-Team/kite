@@ -23,6 +23,8 @@ export const KEYS = {
   settings: "app.kite.settings",
   /** On a chat: from when on a new message takes it out of the archive. */
   archived: "app.kite.archived",
+  /** Messages to come back to, and when. See reminders.ts. */
+  reminders: "app.kite.reminders",
   savedMessages: "app.kite.saved_messages",
   savedGifs: "app.kite.saved_gifs",
   forwarded: "app.kite.forwarded_from",

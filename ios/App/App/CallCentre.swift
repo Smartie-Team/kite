@@ -1,16 +1,21 @@
+import AVFoundation
 import CallKit
 import UIKit
 import UserNotifications
 
-/// Shows Kite's calls on the iPhone's own call screen. The web layer runs the call itself.
-/// `onAction` reports what the user does there: answer, end, mute or unmute.
+/// Rings with the iPhone's own call screen. `onAction` reports what the user does there: answer or end.
+///
+/// The call screen closes as soon as someone answers, and calls made from Kite never show it. While CallKit has a call going, iOS
+/// keeps the sound for this process. The call itself runs in WebKit's processes, which then get picture but no sound.
+/// Element X rings the same way: https://github.com/element-hq/element-x-ios/issues/3041
 final class CallCentre: NSObject, CXProviderDelegate {
     private let provider: CXProvider
     private let controller = CXCallController()
     private var ids: [String: UUID] = [:]
     private let onAction: (_ id: String, _ action: String) -> Void
-    /// Changes Kite asked for itself come back through the delegate and must not be reported as taps.
-    private var own: Set<UUID> = []
+    /// CallKit has the sound at the moment.
+    private var hasSound = false
+    private var onSoundFree: (() -> Void)?
 
     init(onAction: @escaping (String, String) -> Void) {
         let config = CXProviderConfiguration()
@@ -25,41 +30,28 @@ final class CallCentre: NSObject, CXProviderDelegate {
         provider.setDelegate(self, queue: .main)
     }
 
-    func start(id: String, name: String, video: Bool, incoming: Bool, done: @escaping (Bool) -> Void) {
+    func ring(id: String, name: String, video: Bool, done: @escaping (Bool) -> Void) {
         #if targetEnvironment(simulator)
         // Simulators have no system call screen, so iOS hangs up every call reported there.
         return done(false)
         #else
-        report(id: id, name: name, video: video, incoming: incoming, done: done)
-        #endif
-    }
-
-    private func report(id: String, name: String, video: Bool, incoming: Bool, done: @escaping (Bool) -> Void) {
         let uuid = UUID()
         ids[id] = uuid
-        let handle = CXHandle(type: .generic, value: name)
-        let finish: (Error?) -> Void = { error in
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: name)
+        update.localizedCallerName = name
+        update.hasVideo = video
+        update.supportsHolding = false
+        update.supportsGrouping = false
+        update.supportsUngrouping = false
+        update.supportsDTMF = false
+        provider.reportNewIncomingCall(with: uuid, update: update) { error in
             DispatchQueue.main.async {
-                if error != nil { self.ids[id] = nil } else if incoming { self.hush(id, uuid) }
+                if error != nil { self.ids[id] = nil } else { self.hush(id, uuid) }
                 done(error == nil)
             }
         }
-        if incoming {
-            let update = CXCallUpdate()
-            update.remoteHandle = handle
-            update.localizedCallerName = name
-            update.hasVideo = video
-            update.supportsHolding = false
-            update.supportsGrouping = false
-            update.supportsUngrouping = false
-            update.supportsDTMF = false
-            provider.reportNewIncomingCall(with: uuid, update: update, completion: finish)
-        } else {
-            let action = CXStartCallAction(call: uuid, handle: handle)
-            action.isVideo = video
-            action.contactIdentifier = name
-            controller.request(CXTransaction(action: action), completion: finish)
-        }
+        #endif
     }
 
     /// iOS rings now, so the notification of the same call (ios/App/Notify) goes quiet. It may still be on its way, and it
@@ -87,34 +79,17 @@ final class CallCentre: NSObject, CXProviderDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.hush(id, uuid, looks: looks - 1) }
     }
 
-    func update(id: String, answered: Bool?, connected: Bool?, muted: Bool?, video: Bool?) {
-        guard let uuid = ids[id] else { return }
-        if answered == true { request(CXAnswerCallAction(call: uuid)) }
-        if connected == true { provider.reportOutgoingCall(with: uuid, connectedAt: nil) }
-        if let video {
-            let update = CXCallUpdate()
-            update.hasVideo = video
-            provider.reportCall(with: uuid, updated: update)
-        }
-        if let muted { request(CXSetMutedCallAction(call: uuid, muted: muted)) }
-    }
-
-    private func request(_ action: CXCallAction) {
-        own.insert(action.uuid)
-        controller.request(CXTransaction(action: action)) { error in
-            if error != nil { DispatchQueue.main.async { self.own.remove(action.uuid) } }
-        }
-    }
-
-    func end(id: String, reason: String) {
-        guard let uuid = ids.removeValue(forKey: id) else { return }
+    /// `done` comes once CallKit has let go of the sound, so that the call in the page can have it.
+    func end(id: String, reason: String, done: @escaping () -> Void) {
+        guard let uuid = ids.removeValue(forKey: id) else { return done() }
+        defer { whenSoundIsFree(done) }
         if reason == "local" {
             controller.request(CXTransaction(action: CXEndCallAction(call: uuid))) { error in
                 if error != nil { self.provider.reportCall(with: uuid, endedAt: nil, reason: .failed) }
             }
             return
         }
-        let reasons: [String: CXCallEndedReason] = ["remote": .remoteEnded, "unanswered": .unanswered, "elsewhere": .answeredElsewhere]
+        let reasons: [String: CXCallEndedReason] = ["remote": .remoteEnded, "unanswered": .unanswered, "elsewhere": .answeredElsewhere, "answered": .answeredElsewhere]
         provider.reportCall(with: uuid, endedAt: nil, reason: reasons[reason] ?? .failed)
     }
 
@@ -127,23 +102,39 @@ final class CallCentre: NSObject, CXProviderDelegate {
         ids = [:]
         open.forEach { onAction($0, "end") }
     }
-    func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
-        action.fulfill()
-        provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: nil)
-    }
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        if own.remove(action.uuid) == nil, let id = id(of: action.callUUID) { onAction(id, "answer") }
         action.fulfill()
+        guard let id = id(of: action.callUUID) else { return }
+        // iOS needs a moment to bring Kite to the front, and only does so while the call is there.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            guard self.ids[id] == action.callUUID else { return } // Over meanwhile.
+            self.ids[id] = nil
+            provider.reportCall(with: action.callUUID, endedAt: nil, reason: .remoteEnded)
+            self.whenSoundIsFree { self.onAction(id, "answer") }
+        }
+    }
+    /// Runs once CallKit has let go of the sound, or after a second if it doesn't say so.
+    private func whenSoundIsFree(_ run: @escaping () -> Void) {
+        guard hasSound else { return run() }
+        let before = onSoundFree
+        onSoundFree = { before?(); run() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.soundIsFree() }
+    }
+    private func soundIsFree() {
+        let run = onSoundFree
+        onSoundFree = nil
+        run?()
+    }
+    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) { hasSound = true }
+    func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+        hasSound = false
+        soundIsFree()
     }
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         if let id = id(of: action.callUUID) {
             ids[id] = nil
             onAction(id, "end")
         }
-        action.fulfill()
-    }
-    func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
-        if own.remove(action.uuid) == nil, let id = id(of: action.callUUID) { onAction(id, action.isMuted ? "mute" : "unmute") }
         action.fulfill()
     }
 }

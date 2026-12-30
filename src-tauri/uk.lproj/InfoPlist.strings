@@ -1,0 +1,5 @@
+/* What macOS shows when it asks for access. */
+"NSCameraUsageDescription" = "Щоб записувати відеоповідомлення, телефонувати з відео та сканувати QR-коди.";
+"NSMicrophoneUsageDescription" = "Щоб записувати голосові повідомлення й говорити під час дзвінків.";
+"NSLocationUsageDescription" = "Щоб надіслати ваше місце, коли ви самі це виберете.";
+"NSLocationWhenInUseUsageDescription" = "Щоб надіслати ваше місце, коли ви самі це виберете.";

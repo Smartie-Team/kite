@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { mendStates, neverInTheClear, readyToEncrypt } from "./sdkFixes";
 import { groupOf, stayOpenFor } from "@/lock";
 import { clearMediaCache } from "./media";
@@ -14,6 +15,7 @@ import {
 import { create } from "zustand";
 import { forgetHistory, hearNews } from "./offline";
 import { onlyUnsent } from "./unsent";
+import { forgetSearch } from "./searchIndex";
 import { forgetThreads } from "./threadStore";
 import { cryptoCallbacks } from "./crypto";
 import { fetchWithLivePolls, revivePolls, whenInDoubt } from "./poll";
@@ -76,12 +78,12 @@ export const useClientStore = create<ClientState>(() => ({
 /** For code that only runs while signed in. */
 export function getClient(): MatrixClient {
   const { client } = useClientStore.getState();
-  if (!client) throw new Error("Not signed in");
+  if (!client) throw new Error(tr`Not signed in`);
   return client;
 }
 export function useClient(): MatrixClient {
   const client = useClientStore((s) => s.client);
-  if (!client) throw new Error("Not signed in");
+  if (!client) throw new Error(tr`Not signed in`);
   return client;
 }
 
@@ -111,6 +113,7 @@ export async function startSession(known: Account, opts: { takeOver?: boolean } 
   const account = { ...known, ...secrets?.of };
   if (account.deviceId !== known.deviceId) updateAccount(account.userId, { ...secrets!.of });
   if (!secrets) {
+    await Promise.all([forgetThreads, forgetHistory, forgetSearch].map((forget) => forget(account.userId).catch(() => undefined)));
     await forgetAccount(account.userId);
     useClientStore.setState({ phase: "signedOut" });
     return;
@@ -186,7 +189,7 @@ export async function startSession(known: Account, opts: { takeOver?: boolean } 
     }
     if (state === SyncState.Syncing) void mendStates(client);
     if (state === SyncState.Error && useClientStore.getState().phase === "starting") {
-      useClientStore.setState({ error: "Can't reach the server. Retrying…" });
+      useClientStore.setState({ error: tr`Can't reach the server. Retrying…` });
     }
   });
 
@@ -222,6 +225,7 @@ async function wipe(account: Account, client: MatrixClient, keepNewKey = false):
   await clearMediaCache().catch(() => undefined);
   await forgetThreads(account.userId).catch(() => undefined);
   await forgetHistory(account.userId).catch(() => undefined);
+  await forgetSearch(account.userId).catch(() => undefined);
   await forgetAccount(account.userId, keepNewKey);
 }
 
@@ -246,7 +250,7 @@ export async function signOut(first?: () => Promise<unknown>): Promise<void> {
   const client = getClient();
   // Another tab may have switched to another account meanwhile. This one is about the account it shows.
   const account = listAccounts().find((a) => a.userId === client.getUserId());
-  if (!account) throw new Error("This account is no longer on this device");
+  if (!account) throw new Error(tr`This account is no longer on this device`);
   leaving = true;
   try {
     await first?.();

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { follow } from "@/ui/follow";
 import { Opening } from "./features/chat/enter";
 import { useEffect, useRef, useState, type ReactNode, useLayoutEffect } from "react";
@@ -18,6 +19,7 @@ import { infoKey, InfoPageView } from "./features/info/InfoPanel";
 import { openSettings, settingsTrail, SettingsList, SettingsPageView } from "./features/settings/Settings";
 import { Viewer } from "./features/viewer/Viewer";
 import { startSession, useClientStore } from "./matrix/client";
+import { dueReminders, useReminders } from "@/matrix/reminders";
 import { useOtherCounts } from "./matrix/counts";
 import { useCryptoStore } from "./matrix/crypto";
 import { useChats } from "./matrix/rooms";
@@ -88,21 +90,21 @@ function Startup() {
   const { phase, error } = useClientStore();
   if (phase === "locked") {
     return (
-      <div className="auth"><main className="auth-card"><KiteMark size={80} /><h1>{APP_NAME} is open in another tab</h1><p>Only one tab can use your encryption keys at a time.</p><Button onClick={() => void startSession(activeAccount()!, { takeOver: true })}>Use it here</Button></main></div>
+      <div className="auth"><main className="auth-card"><KiteMark size={80} /><h1>{tr`${APP_NAME} is open in another tab`}</h1><p>{tr`Only one tab can use your encryption keys at a time.`}</p><Button onClick={() => void startSession(activeAccount()!, { takeOver: true })}>{tr`Use it here`}</Button></main></div>
     );
   }
   if (phase === "error") {
-    return <div className="auth"><main className="auth-card"><KiteMark size={80} /><h1>Couldn't start</h1><p>{error}</p><Button onClick={() => void startActiveAccount()}>Try again</Button></main></div>;
+    return <div className="auth"><main className="auth-card"><KiteMark size={80} /><h1>{tr`Couldn't start`}</h1><p>{error}</p><Button onClick={() => void startActiveAccount()}>{tr`Try again`}</Button></main></div>;
   }
   return <div className="auth startup" data-tauri-drag-region><KiteMark size={80} /><Spinner />{error && <p className="muted" role="status">{error}</p>}</div>;
 }
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "contacts", label: "Contacts", icon: "user" },
-  { id: "calls", label: "Calls", icon: "phone" },
-  { id: "chats", label: "Chats", icon: "chats" },
-  { id: "threads", label: "Inbox", icon: "inbox" },
-  { id: "settings", label: "Settings", icon: "settings" },
+  { id: "contacts", label: tr`Contacts`, icon: "user" },
+  { id: "calls", label: tr`Calls`, icon: "phone" },
+  { id: "chats", label: tr`Chats`, icon: "chats" },
+  { id: "threads", label: tr`Inbox`, icon: "inbox" },
+  { id: "settings", label: tr`Settings`, icon: "settings" },
 ];
 
 /** What iOS does when someone taps the clock. A chat goes back one screen, as its top may be years ago. */
@@ -128,9 +130,9 @@ function TabButton({ tab, current, onPick, children }: { tab: (typeof TABS)[numb
   const menu = useContextTrigger((at) => {
     if (tab.id === "chats" || tab.id === "settings") return;
     const id: OptionalTab = tab.id;
-    openMenu([{ label: `Hide ${tab.label}`, icon: "eye-off", onSelect: () => {
+    openMenu([{ label: tr`Hide ${tab.label}`, icon: "eye-off", onSelect: () => {
       setSettings({ hiddenTabs: [...getSettings().hiddenTabs.filter((t) => t !== id), id] });
-      toast(`${tab.label} is hidden. Bring it back in Settings, Appearance.`);
+      toast(tr`${tab.label} is hidden. Bring it back in Settings, Appearance.`);
     } }], at);
   });
   return <button type="button" aria-current={current ? "page" : undefined} onClick={onPick} {...menu}>{children}{tab.label}</button>;
@@ -145,6 +147,7 @@ function TabBar() {
   }, [hidden]);
   const unread = useChats((s) => [...s.chats.values()].filter((c) => c.kind !== "space" && !c.archived && !c.muted && isUnread(c)).length);
   const inThreads = useChats((s) => [...s.chats.values()].reduce((n, c) => n + (c.archived ? 0 : c.muted ? c.loudThreads : c.threadUnread), 0));
+  const reminders = useReminders((s) => dueReminders(s).length);
   const elsewhere = useOtherCounts((s) => Object.values(s.counts).reduce((a, b) => a + b, 0));
   const needsKey = useCryptoStore((s) => s.status !== "ready" && s.status !== "unknown");
   const pick = (id: Tab) => {
@@ -156,11 +159,11 @@ function TabBar() {
   const bar = useRef<HTMLElement>(null);
   useTabLens(bar, (i) => tabs[i] && pick(tabs[i].id));
   return (
-    <nav ref={bar} className="tab-bar" aria-label="Sections" style={{ "--n": tabs.length, "--at": tabs.findIndex((t) => t.id === tab) } as React.CSSProperties}>
+    <nav ref={bar} className="tab-bar" aria-label={tr`Sections`} style={{ "--n": tabs.length, "--at": tabs.findIndex((t) => t.id === tab) } as React.CSSProperties}>
       <i className="tab-lens" aria-hidden />
       {tabs.map((t) => (
         <TabButton key={t.id} tab={t} current={tab === t.id} onPick={() => pick(t.id)}>
-          <span className="tab-icon"><Icon name={t.icon} size={26} />{t.id === "chats" && unread > 0 && <span className="badge">{unread}</span>}{t.id === "threads" && inThreads > 0 && <span className="badge">{inThreads}</span>}{t.id === "settings" && (needsKey || elsewhere > 0) && <span className="badge">{needsKey ? "!" : elsewhere}</span>}</span>
+          <span className="tab-icon"><Icon name={t.icon} size={26} />{t.id === "chats" && unread > 0 && <span className="badge">{unread}</span>}{t.id === "threads" && inThreads + reminders > 0 && <span className="badge">{inThreads + reminders}</span>}{t.id === "settings" && (needsKey || elsewhere > 0) && <span className="badge">{needsKey ? "!" : elsewhere}</span>}</span>
         </TabButton>
       ))}
     </nav>
@@ -179,7 +182,7 @@ function Main() {
     <div className="desktop" data-layout={layout} data-info={!!top || undefined}>
       <aside className="sidebar"><div className="tab-body">{tabPage(tab)}</div><TabBar /><Resizer side="sidebar" /></aside>
       <main className="center-pane">
-        {tab === "settings" && settingsPage ? <SettingsPageView page={settingsPage} /> : roomId ? <ChatView roomId={roomId} /> : <div className="chat chat-placeholder" data-wallpaper="dawn" data-pattern data-tauri-drag-region><span>Select a chat to start messaging</span></div>}
+        {tab === "settings" && settingsPage ? <SettingsPageView page={settingsPage} /> : roomId ? <ChatView roomId={roomId} /> : <div className="chat chat-placeholder" data-wallpaper="dawn" data-pattern data-tauri-drag-region><span>{tr`Select a chat to start messaging`}</span></div>}
       </main>
       <InfoColumn page={top} depth={info.length} />
     </div>
@@ -365,8 +368,8 @@ function Screen({ children, onBack, active, leaving, rose }: { children: ReactNo
 
 /** What each side pane may take. The CSS leaves the chat in the middle its share, whatever is asked for here. */
 const PANES = {
-  sidebar: { label: "Resize sidebar", least: 280, most: () => 480, usual: 360 },
-  info: { label: "Resize side panel", least: 320, most: () => innerWidth - 280, usual: 380 },
+  sidebar: { label: tr`Resize sidebar`, least: 280, most: () => 480, usual: 360 },
+  info: { label: tr`Resize side panel`, least: 320, most: () => innerWidth - 280, usual: 380 },
 };
 const setPane = (side: keyof typeof PANES, w: number) => {
   const { least, most } = PANES[side];
@@ -384,7 +387,7 @@ function Resizer({ side }: { side: keyof typeof PANES }) {
   /** Which way makes it wider. */
   const out = side === "sidebar" ? 1 : -1;
   return (
-    <div className="resizer" data-side={side} role="separator" aria-orientation="vertical" aria-label={PANES[side].label} title="Drag to resize" tabIndex={0}
+    <div className="resizer" data-side={side} role="separator" aria-orientation="vertical" aria-label={PANES[side].label} title={tr`Drag to resize`} tabIndex={0}
       onKeyDown={(e) => {
         const step = e.key === "ArrowRight" ? 16 : e.key === "ArrowLeft" ? -16 : 0;
         if (step) (e.preventDefault(), setPane(side, width(e) + step * out));

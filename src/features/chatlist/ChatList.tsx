@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
 import { away } from "@/ui/away";
 import { Pager, TabMark } from "@/ui/Pager";
@@ -41,7 +42,7 @@ function useFolderTabs(): FolderTab[] {
     const folders = listFolders(client);
     const spaces = [...chats.values()].filter((c) => c.kind === "space" && c.membership === "join").sort((a, b) => a.name.localeCompare(b.name));
     return [
-      { id: "all", title: "All", test: (c: Chat) => !c.archived },
+      { id: "all", title: tr`All`, test: (c: Chat) => !c.archived },
       ...arrange<FolderTab>([...folders.map((folder) => ({ id: folder.id, title: folder.emoji ? `${folder.emoji} ${folder.title}` : folder.title, folder, test: (c: Chat) => inFolder(folder, c) })),
       ...spaces.map((s) => {
         const members = spaceMembers(client, s.roomId);
@@ -88,23 +89,23 @@ export function ChatList() {
     return { all, invites: [...chats.values()].filter((c) => c.kind === "space" && c.membership === "invite"), archived: all.filter((c) => c.archived) };
   }, [chats, order]);
   const strip = useRef<HTMLDivElement>(null);
-  const title = connection === "online" ? "Chats" : connection === "offline" ? "Waiting for network" : connection === "updating" ? "Updating" : "Connecting";
+  const title = connection === "online" ? tr`Chats` : connection === "offline" ? tr`Waiting for network` : connection === "updating" ? tr`Updating` : tr`Connecting`;
   const cancel = () => (setQuery(""), setSearching(false), input.current?.blur());
 
   return (
     <div className="pane chat-list-pane" data-still={(searching && !archive) || !!picked || undefined}>
       {archive ? (
-        <header className="list-header" data-tauri-drag-region><IconButton icon="back" label="Back to chats" size={28} onClick={() => useUi.setState({ folderId: "all" })} /><h1>Archived chats</h1></header>
+        <header className="list-header" data-tauri-drag-region><IconButton icon="back" label={tr`Back to chats`} size={28} onClick={() => useUi.setState({ folderId: "all" })} /><h1>{tr`Archived chats`}</h1></header>
       ) : (
         <header className="list-header" data-tauri-drag-region data-searching={searching || undefined}>
           <h1 aria-live="polite"><span key={title} className="list-title">{title}{connection !== "online" && <span className="list-dots" aria-hidden><i>.</i><i>.</i><i>.</i></span>}</span></h1>
-          <IconButton icon="compose" label={`New message (${modKey}N)`} onClick={compose} />
+          <IconButton icon="compose" label={tr`New message (${modKey}N)`} onClick={compose} />
           <div className="list-search">
-            <SearchField inputRef={input} value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder="Search" onKeyDown={(e) => {
+            <SearchField inputRef={input} value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder={tr`Search`} onKeyDown={(e) => {
               if (e.key === "Escape") (e.stopPropagation(), cancel());
               if (e.key === "ArrowDown") (e.preventDefault(), document.querySelector<HTMLElement>(".global-search button.row, .global-search button.chat-row")?.focus());
             }} />
-            {searching && <button type="button" className="link" onClick={cancel}>Cancel</button>}
+            {searching && <button type="button" className="link" onClick={cancel}>{tr`Cancel`}</button>}
           </div>
         </header>
       )}
@@ -132,15 +133,15 @@ const FolderPage = memo(function FolderPage({ tab, all, invites = NO_CHATS, arch
   const pinned = list.filter((c) => c.pinned && tab).map((c) => c.roomId);
   const pins = useMemo(() => pinned, [pinned.join()]);
   return (
-    <div className="scroll chat-list" role="group" aria-label={tab?.title ?? "Archived chats"}>
+    <div className="scroll chat-list" role="group" aria-label={tab?.title ?? tr`Archived chats`}>
       {first && <><CryptoBanner /><NotificationBanner /></>}
       {first && archived.length > 0 && <ArchiveRow chats={archived} />}
       {tab?.spaceId && <SpaceBar spaceId={tab.spaceId} />}
       {list.map((c) => <ChatRow key={c.roomId} chat={c} pins={c.pinned ? pins : NO_PINS} />)}
       {!list.length && (
-        !tab ? <Empty icon="archive" title="Nothing archived" />
-        : first ? <Empty icon="chats" title="No chats yet">Say hello to someone.<br /><Button onClick={onCompose}>New message</Button></Empty>
-        : <Empty icon="folder" title="Nothing here">{tab.folder ? "No chats match this folder." : "Join chats from this space to see them here."}</Empty>
+        !tab ? <Empty icon="archive" title={tr`Nothing archived`} />
+        : first ? <Empty icon="chats" title={tr`No chats yet`}>{tr`Say hello to someone.`}<br /><Button onClick={onCompose}>{tr`New message`}</Button></Empty>
+        : <Empty icon="folder" title={tr`Nothing here`}>{tab.folder ? tr`No chats match this folder.` : tr`Join chats from this space to see them here.`}</Empty>
       )}
     </div>
   );
@@ -160,14 +161,14 @@ function PickedBar({ chats }: { chats: Chat[] }) {
   const leavable = chats.filter((c) => c.kind !== "saved");
   const none = !chats.length;
   return (
-    <div className="selection-bar picked-bar" role="toolbar" aria-label="Selected chats">
-      <IconButton icon="close" label="Cancel selection" onClick={done} />
-      <b>{chats.length} selected</b>
-      <IconButton icon={unread ? "checks" : "chat"} label={unread ? "Mark as read" : "Mark as unread"} disabled={none} onClick={() => each(unread ? chats.filter(isUnread) : chats, (c) => (unread ? markRead(c.roomId, !getSettings().sendReadReceipts) : markUnread(c.roomId)))} />
-      <IconButton icon={loud ? "mute" : "bell"} label={loud ? "Mute" : "Unmute"} disabled={none} onClick={() => each(chats.filter((c) => c.muted !== loud), (c) => setMuted(c.roomId, loud))} />
-      <IconButton icon={inside ? "archive" : "unarchive"} label={inside ? "Archive" : "Unarchive"} disabled={none} onClick={() => each(chats.filter((c) => c.archived !== inside), (c) => setArchived(c.roomId, inside))} />
-      <IconButton icon="trash" label="Delete or leave" disabled={!leavable.length} onClick={() => confirmDialog({
-        title: `Leave ${plural(leavable.length, "chat")}?`, text: "They disappear from your list. You may need an invitation to come back to a group.", confirm: "Leave", danger: true,
+    <div className="selection-bar picked-bar" role="toolbar" aria-label={tr`Selected chats`}>
+      <IconButton icon="close" label={tr`Cancel selection`} onClick={done} />
+      <b>{tr`${chats.length} selected`}</b>
+      <IconButton icon={unread ? "checks" : "chat"} label={unread ? tr`Mark as read` : tr`Mark as unread`} disabled={none} onClick={() => each(unread ? chats.filter(isUnread) : chats, (c) => (unread ? markRead(c.roomId, !getSettings().sendReadReceipts) : markUnread(c.roomId)))} />
+      <IconButton icon={loud ? "mute" : "bell"} label={loud ? tr`Mute` : tr`Unmute`} disabled={none} onClick={() => each(chats.filter((c) => c.muted !== loud), (c) => setMuted(c.roomId, loud))} />
+      <IconButton icon={inside ? "archive" : "unarchive"} label={inside ? tr`Archive` : tr`Unarchive`} disabled={none} onClick={() => each(chats.filter((c) => c.archived !== inside), (c) => setArchived(c.roomId, inside))} />
+      <IconButton icon="trash" label={tr`Delete or leave`} disabled={!leavable.length} onClick={() => confirmDialog({
+        title: tr`Leave ${plural(leavable.length, "chat")}?`, text: tr`They disappear from your list. You may need an invitation to come back to a group.`, confirm: tr`Leave`, danger: true,
         onConfirm: async () => {
           for (const c of leavable) {
             await leaveChat(c.roomId);
@@ -197,12 +198,12 @@ function FolderTabButton({ tab, selected, count, loud }: { tab: FolderTab; selec
   const menu = useContextTrigger((at) => {
     const items: MenuItem[] = [];
     if (tab.folder) {
-      items.push({ label: "Edit folder", icon: "edit", onSelect: () => openModal(<FolderDialog folder={tab.folder!} />) });
-      items.push({ label: "Delete folder", icon: "trash", danger: true, onSelect: () => confirmDialog({ title: "Delete folder?", text: "Your chats stay where they are.", confirm: "Delete", danger: true, onConfirm: async () => (await saveFolders(listFolders(client).filter((f) => f.id !== tab.id)), useUi.setState({ folderId: "all" })) }) });
+      items.push({ label: tr`Edit folder`, icon: "edit", onSelect: () => openModal(<FolderDialog folder={tab.folder!} />) });
+      items.push({ label: tr`Delete folder`, icon: "trash", danger: true, onSelect: () => confirmDialog({ title: tr`Delete folder?`, text: tr`Your chats stay where they are.`, confirm: tr`Delete`, danger: true, onConfirm: async () => (await saveFolders(listFolders(client).filter((f) => f.id !== tab.id)), useUi.setState({ folderId: "all" })) }) });
     }
-    if (tab.spaceId) items.push({ label: "Space info", icon: "info", onSelect: () => useUi.getState().pushInfo({ type: "chat", roomId: tab.spaceId! }) });
-    if (tab.id !== "all") items.push({ label: "Change order", icon: "grip", onSelect: () => useUi.setState({ tab: "settings", settingsPage: "folders" }) });
-    items.push({ label: "Mark all as read", icon: "checks", onSelect: () => attempt(() => Promise.all([...useChats.getState().chats.values()].filter((c) => tab.test(c) && isUnread(c) && c.membership === "join").map((c) => markRead(c.roomId, !getSettings().sendReadReceipts)))) });
+    if (tab.spaceId) items.push({ label: tr`Space info`, icon: "info", onSelect: () => useUi.getState().pushInfo({ type: "chat", roomId: tab.spaceId! }) });
+    if (tab.id !== "all") items.push({ label: tr`Change order`, icon: "grip", onSelect: () => useUi.setState({ tab: "settings", settingsPage: "folders" }) });
+    items.push({ label: tr`Mark all as read`, icon: "checks", onSelect: () => attempt(() => Promise.all([...useChats.getState().chats.values()].filter((c) => tab.test(c) && isUnread(c) && c.membership === "join").map((c) => markRead(c.roomId, !getSettings().sendReadReceipts)))) });
     openMenu(items, at);
   });
   return (
@@ -217,7 +218,7 @@ function ArchiveRow({ chats }: { chats: Chat[] }) {
   return (
     <button type="button" className="chat-row archive-row" onClick={() => useUi.setState({ folderId: "archive" })}>
       <Avatar id="archive" name="" kind="archive" />
-      <span className="chat-row-main"><span className="chat-row-top"><b>Archived chats</b></span><span className="chat-row-bottom"><span className="preview">{chats.slice(0, 5).map((c) => c.name).join(", ")}</span>{unread > 0 && <span className="badge" data-muted>{unread}</span>}</span></span>
+      <span className="chat-row-main"><span className="chat-row-top"><b>{tr`Archived chats`}</b></span><span className="chat-row-bottom"><span className="preview">{chats.slice(0, 5).map((c) => c.name).join(", ")}</span>{unread > 0 && <span className="badge" data-muted>{unread}</span>}</span></span>
     </button>
   );
 }
@@ -228,7 +229,7 @@ function SpaceBar({ spaceId }: { spaceId: string }) {
   return (
     <button type="button" className="banner plain" onClick={() => useUi.getState().pushInfo({ type: "chat", roomId: spaceId })}>
       <Avatar id={spaceId} name={space.name} mxc={space.avatarMxc} size={36} />
-      <span><b>{space.name}</b><small>{plural(space.memberCount, "member")} · browse and manage</small></span><Icon name="right" size={18} />
+      <span><b>{space.name}</b><small>{tr`${plural(space.memberCount, "member")} · browse and manage`}</small></span><Icon name="right" size={18} />
     </button>
   );
 }
@@ -243,9 +244,9 @@ function NotificationBanner() {
   return (
     <div className="banner">
       <Icon name="bell" size={26} />
-      <span><b>Turn on notifications</b><small>Know when someone writes to you</small></span>
-      <Button onClick={() => void notifications.request().then((s) => (setSettings({ notificationsAsked: true }), setState(s)))}>Turn on</Button>
-      <IconButton icon="close" size={18} label="Not now" onClick={() => setSettings({ notificationsAsked: true })} />
+      <span><b>{tr`Turn on notifications`}</b><small>{tr`Know when someone writes to you`}</small></span>
+      <Button onClick={() => void notifications.request().then((s) => (setSettings({ notificationsAsked: true }), setState(s)))}>{tr`Turn on`}</Button>
+      <IconButton icon="close" size={18} label={tr`Not now`} onClick={() => setSettings({ notificationsAsked: true })} />
     </div>
   );
 }
@@ -256,13 +257,13 @@ function actionsFor(c: Chat): { left: SwipeAction[]; right: SwipeAction[] } {
   const unread = isUnread(c);
   return {
     left: [
-      { label: unread ? "Read" : "Unread", icon: unread ? "checks" : "chat", tone: "accent", run: () => attempt(() => (unread ? markRead(c.roomId, !getSettings().sendReadReceipts) : markUnread(c.roomId))) },
-      { label: c.pinned ? "Unpin" : "Pin", icon: c.pinned ? "unpin" : "pin", tone: "green", run: () => attempt(() => setPinned(c.roomId, !c.pinned)) },
+      { label: unread ? tr`Read` : tr`Unread`, icon: unread ? "checks" : "chat", tone: "accent", run: () => attempt(() => (unread ? markRead(c.roomId, !getSettings().sendReadReceipts) : markUnread(c.roomId))) },
+      { label: c.pinned ? tr`Unpin` : tr`Pin`, icon: c.pinned ? "unpin" : "pin", tone: "green", run: () => attempt(() => setPinned(c.roomId, !c.pinned)) },
     ],
     right: [
-      { label: c.muted ? "Unmute" : "Mute", icon: c.muted ? "bell" : "mute", tone: "orange", run: () => attempt(() => setMuted(c.roomId, !c.muted)) },
-      { label: c.kind === "dm" ? "Delete" : "Leave", icon: "trash", tone: "red", run: () => confirmLeave(c) },
-      { label: c.archived ? "Unarchive" : "Archive", icon: c.archived ? "unarchive" : "archive", tone: "grey", run: () => attempt(() => setArchived(c.roomId, !c.archived)) },
+      { label: c.muted ? tr`Unmute` : tr`Mute`, icon: c.muted ? "bell" : "mute", tone: "orange", run: () => attempt(() => setMuted(c.roomId, !c.muted)) },
+      { label: c.kind === "dm" ? tr`Delete` : tr`Leave`, icon: "trash", tone: "red", run: () => confirmLeave(c) },
+      { label: c.archived ? tr`Unarchive` : tr`Archive`, icon: c.archived ? "unarchive" : "archive", tone: "grey", run: () => attempt(() => setArchived(c.roomId, !c.archived)) },
     ],
   };
 }
@@ -291,21 +292,21 @@ export const ChatRow = memo(function ChatRow({ chat: c, pins = NO_PINS, onOpen }
   };
   const menu = useContextTrigger((at) => {
     if (!joined || picked !== null) return;
-    const items: MenuItem[] = [...acts.left, ...acts.right].filter((a) => a.tone !== "red" && !(c.archived && a.icon === "pin")).map((a) => ({ label: a.label === "Read" ? "Mark as read" : a.label === "Unread" ? "Mark as unread" : a.label, icon: a.icon, onSelect: a.run }));
+    const items: MenuItem[] = [...acts.left, ...acts.right].filter((a) => a.tone !== "red" && !(c.archived && a.icon === "pin")).map((a) => ({ label: a.icon === "checks" ? tr`Mark as read` : a.icon === "chat" ? tr`Mark as unread` : a.label, icon: a.icon, onSelect: a.run }));
     for (const t of onOpen ? [] : listFolders(client)) {
       const inside = t.include.includes(c.roomId);
       const title = t.emoji ? `${t.emoji} ${t.title}` : t.title;
       items.push({
-        label: inside ? `Remove from ${title}` : `Add to ${title}`, icon: "folder",
+        label: inside ? tr`Remove from ${title}` : tr`Add to ${title}`, icon: "folder",
         onSelect: () => attempt(() => saveFolders(listFolders(client).map((f) => (f.id !== t.id ? f : { ...f, include: inside ? f.include.filter((x) => x !== c.roomId) : [...f.include, c.roomId], exclude: f.exclude.filter((x) => x !== c.roomId) })))),
       });
     }
     const red = acts.right.find((a) => a.tone === "red")!;
-    if (c.kind !== "saved") items.push({ label: c.kind === "dm" ? "Delete chat" : c.kind === "channel" ? "Leave channel" : "Leave group", icon: "trash", danger: true, separator: true, onSelect: red.run });
-    if (!onOpen) items.push({ label: "Select", icon: "ok", separator: true, onSelect: pick });
+    if (c.kind !== "saved") items.push({ label: c.kind === "dm" ? tr`Delete chat` : c.kind === "channel" ? tr`Leave channel` : tr`Leave group`, icon: "trash", danger: true, separator: true, onSelect: red.run });
+    if (!onOpen) items.push({ label: tr`Select`, icon: "ok", separator: true, onSelect: pick });
     // Holding a chat on a phone shows it straight away. With a mouse the preview is one click further.
     if (isTouch) return openMenu(items, at, <ChatPeek chat={c} />);
-    items.unshift({ label: "Preview", icon: "eye", onSelect: () => openMenu(items.slice(1), at, <ChatPeek chat={c} />) });
+    items.unshift({ label: tr`Preview`, icon: "eye", onSelect: () => openMenu(items.slice(1), at, <ChatPeek chat={c} />) });
     openMenu(items, at);
   });
   const draggable = picked === null && !isTouch && c.pinned && pins.length > 1;
@@ -339,13 +340,13 @@ export const ChatRow = memo(function ChatRow({ chat: c, pins = NO_PINS, onOpen }
         </span>
         <span className="chat-row-bottom">
           <span className="preview" data-typing={typing || undefined}>
-            {typing ? <>{c.kind === "dm" ? "typing" : `${client.getRoom(c.roomId)?.getMember(c.typing[0]!)?.name ?? "Someone"} is typing`}…</>
-              : showDraft ? <><em>Draft: </em>{draft}</>
+            {typing ? <>{c.kind === "dm" ? tr`typing…` : tr`${client.getRoom(c.roomId)?.getMember(c.typing[0]!)?.name ?? tr`Someone`} is typing…`}</>
+              : showDraft ? <><em>{tr`Draft:`} </em>{draft}</>
               : <>{c.previewInThread && <Icon name="threads" size={15} className="preview-thread" />}{c.previewSender && <span className="preview-sender">{c.previewSender}: </span>}{c.preview}</>}
           </span>
           {c.mentioned && joined && <MentionBadge />}
           {c.threadUnread > 0 && joined && <ThreadBadge count={c.threadUnread} muted={c.muted && !c.loudThreads} />}
-          {unread ? <span className="badge" data-muted={c.muted || undefined} aria-label={`${c.unread} unread`}>{c.unread > 0 ? compactCount(c.unread) : ""}</span> : c.pinned && !c.threadUnread && <Icon name="pin" size={16} className="pin-icon" />}
+          {unread ? <span className="badge" data-muted={c.muted || undefined} aria-label={tr`${c.unread} unread`}>{c.unread > 0 ? compactCount(c.unread) : ""}</span> : c.pinned && !c.threadUnread && <Icon name="pin" size={16} className="pin-icon" />}
         </span>
       </span>
     </button>

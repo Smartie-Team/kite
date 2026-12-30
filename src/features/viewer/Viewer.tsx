@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { MatrixEvent } from "matrix-js-sdk";
 import { useEffect, useRef, useState } from "react";
 import { useSound } from "@/audioSession";
@@ -57,23 +58,23 @@ function ViewerScreen() {
   const caption = captionOf(c) ?? captionOf(whole.getContent());
   const name = memberName(room, ev.getSender());
   const canDelete = ev.getSender() === client.getUserId() || room.currentState.maySendRedactionForEvent(whole, client.getSafeUserId());
-  const save = () => attempt(async () => saveFile(await downloadBlob(sourceOf(c)!, { mimetype: c.info?.mimetype }), fileNameOf(c)), "Saved");
+  const save = () => attempt(async () => saveFile(await downloadBlob(sourceOf(c)!, { mimetype: c.info?.mimetype }), fileNameOf(c)), tr`Saved`);
   return (
-    <div ref={root} className="viewer" role="dialog" aria-modal="true" aria-label="Media viewer" tabIndex={-1} data-chrome={chrome || undefined}>
+    <div ref={root} className="viewer" role="dialog" aria-modal="true" aria-label={tr`Media viewer`} tabIndex={-1} data-chrome={chrome || undefined}>
       <Stage key={ev.getId()} ev={ev} onTap={() => setChrome((v) => !v)} onSwipe={go} />
       <header>
         <button type="button" className="viewer-from" onClick={() => (close(), void openMessage(roomId, whole.getId()!))}>
           <Avatar id={ev.getSender()!} name={name} mxc={room.getMember(ev.getSender()!)?.getMxcAvatarUrl()} size={38} />
           <span><b>{name}</b><small>{fullTime(ev.getTs())}</small></span>
         </button>
-        {events.length > 1 && <span className="viewer-count">{index + 1} of {events.length}</span>}
-        <IconButton icon="forward" label="Forward" onClick={() => (close(), useUi.setState({ forwarding: [ev] }))} />
-        <IconButton icon="download" label="Save" onClick={save} />
-        {canDelete && <IconButton icon="trash" label="Delete" onClick={() => (close(), confirmDelete([whole]))} />}
-        <IconButton icon="close" label="Close" onClick={close} />
+        {events.length > 1 && <span className="viewer-count">{tr`${index + 1} of ${events.length}`}</span>}
+        <IconButton icon="forward" label={tr`Forward`} onClick={() => (close(), useUi.setState({ forwarding: [ev] }))} />
+        <IconButton icon="download" label={tr`Save`} onClick={save} />
+        {canDelete && <IconButton icon="trash" label={tr`Delete`} onClick={() => (close(), confirmDelete([whole]))} />}
+        <IconButton icon="close" label={tr`Close`} onClick={close} />
       </header>
-      {index > 0 && <button type="button" className="viewer-nav prev" aria-label="Previous" onClick={() => go(-1)}><Icon name="back" size={34} /></button>}
-      {index < events.length - 1 && <button type="button" className="viewer-nav next" aria-label="Next" onClick={() => go(1)}><Icon name="right" size={34} /></button>}
+      {index > 0 && <button type="button" className="viewer-nav prev" aria-label={tr`Previous`} onClick={() => go(-1)}><Icon name="back" size={34} /></button>}
+      {index < events.length - 1 && <button type="button" className="viewer-nav next" aria-label={tr`Next`} onClick={() => go(1)}><Icon name="right" size={34} /></button>}
       {caption && <footer>{caption}</footer>}
     </div>
   );

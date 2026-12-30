@@ -1,3 +1,4 @@
+import { tr, translate } from "@/i18n";
 import { isQuiet, threadLevel } from "@/matrix/threadNotify";
 import { canMove } from "@/matrix/move";
 import { MoveDialog } from "../compose/MoveDialog";
@@ -39,13 +40,13 @@ export function chatStatus(chat: Chat, room: Room, client: ReturnType<typeof use
   if (chat.typing.length) {
     if (chat.kind === "dm") return "typing…";
     const names = chat.typing.slice(0, 2).map((id) => memberName(room, id).split(" ")[0]);
-    return chat.typing.length > 2 ? `${plural(chat.typing.length, "person", "people")} typing…` : `${names.join(" and ")} ${chat.typing.length > 1 ? "are" : "is"} typing…`;
+    return chat.typing.length > 2 ? tr`${plural(chat.typing.length, "person", "people")} typing…` : names.length > 1 ? tr`${names[0]} and ${names[1]} are typing…` : tr`${names[0]} is typing…`;
   }
   if (chat.kind === "saved") return "";
   if (chat.kind === "dm" && chat.peerId) {
     const there = room.getMember(chat.peerId)?.membership;
     if (there === "invite") return "invited";
-    if (there === "leave" || there === "ban") return "left the chat";
+    if (there === "leave" || there === "ban") return tr`left the chat`;
     const u = client.getUser(chat.peerId);
     return lastSeen(u?.presence, u?.lastActiveAgo ? u.lastActiveAgo + (Date.now() - u.lastPresenceTs) : undefined, u?.currentlyActive);
   }
@@ -171,11 +172,11 @@ function JoinedChat({ room, chat, threadId, eventId, onBack, embedded }: { room:
       <Timeline ref={timeline} room={room} threadId={threadId} ctx={ctx} focusEventId={focusEventId} focusNonce={focusNonce} />
       <footer className="chat-footer">
         {selection ? <SelectionBar room={room} ids={selection} threadId={threadId} />
-          : tombstone ? <div className="chat-notice"><span>This chat moved to a new room.</span><Button onClick={() => followUpgrade(room.roomId)}>Continue there</Button></div>
+          : tombstone ? <div className="chat-notice"><span>{tr`This chat moved to a new room.`}</span><Button onClick={() => followUpgrade(room.roomId)}>{tr`Continue there`}</Button></div>
           : canSend ? <Composer ref={composer} room={room} threadId={threadId} replyTo={replyTo} editing={editing} clearContext={() => (setReplyTo(null), setEditing(null))} onSent={() => timeline.current?.toBottom()} editLast={editLast} stepReply={stepReply} showScheduled={threadId ? undefined : () => openModal(<ScheduledList room={room} />)} />
-          : <div className="chat-notice"><Button variant="plain" onClick={() => attempt(() => setMuted(room.roomId, !chat.muted))}>{chat.muted ? "Unmute" : "Mute"}</Button></div>}
+          : <div className="chat-notice"><Button variant="plain" onClick={() => attempt(() => setMuted(room.roomId, !chat.muted))}>{chat.muted ? tr`Unmute` : tr`Mute`}</Button></div>}
       </footer>
-      {dragging && <div className="drop-zone"><Icon name="attach" size={40} /><b>Drop to send</b></div>}
+      {dragging && <div className="drop-zone"><Icon name="attach" size={40} /><b>{tr`Drop to send`}</b></div>}
     </div>
   );
 }
@@ -183,7 +184,7 @@ function JoinedChat({ room, chat, threadId, eventId, onBack, embedded }: { room:
 /* ---------- headers ---------- */
 
 /** What the header says instead while this may not be the newest there is. Who was typing back then doesn't matter any more. */
-const BEHIND: Partial<Record<Connection, string>> = { offline: "waiting for network…", connecting: "connecting…", updating: "updating…" };
+const BEHIND: Partial<Record<Connection, string>> = { offline: tr`waiting for network…`, connecting: "connecting…", updating: "updating…" };
 
 function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; onBack?: () => void; onSearch: () => void }) {
   const client = useClient();
@@ -201,15 +202,15 @@ function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; 
   const menu = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     const items: MenuItem[] = [
-      ...(layout === "compact" && callable ? [{ label: "Video call", icon: "video", onSelect: () => call(true) }] : []),
-      { label: "Search", icon: "search", onSelect: onSearch },
-      { label: "Threads", icon: "threads", onSelect: () => ui.pushInfo({ type: "threads", roomId: room.roomId }) },
+      ...(layout === "compact" && callable ? [{ label: tr`Video call`, icon: "video", onSelect: () => call(true) }] : []),
+      { label: tr`Search`, icon: "search", onSelect: onSearch },
+      { label: tr`Threads`, icon: "threads", onSelect: () => ui.pushInfo({ type: "threads", roomId: room.roomId }) },
       ...(chat.kind === "group" || chat.kind === "channel"
-        ? [{ label: "Notifications", icon: chat.muted ? "mute" : "bell", onSelect: () => undefined, more: levelItems(chat) } satisfies MenuItem]
-        : [{ label: chat.muted ? "Unmute" : "Mute", icon: chat.muted ? "bell" : "mute", onSelect: () => attempt(() => setMuted(room.roomId, !chat.muted)) } satisfies MenuItem]),
-      { label: chat.pinned ? "Unpin chat" : "Pin chat", icon: chat.pinned ? "unpin" : "pin", onSelect: () => attempt(() => setPinned(room.roomId, !chat.pinned)) },
-      ...(chat.kind === "saved" ? [] : [{ label: isDm ? "View profile" : "View info", icon: "info", onSelect: () => ui.pushInfo({ type: "chat", roomId: room.roomId }) }]),
-      ...(chat.kind === "saved" ? [] : [{ label: isDm ? "Delete chat" : chat.kind === "channel" ? "Leave channel" : "Leave group", icon: "trash", danger: true, separator: true, onSelect: () => confirmLeave(chat) }]),
+        ? [{ label: tr`Notifications`, icon: chat.muted ? "mute" : "bell", onSelect: () => undefined, more: levelItems(chat) } satisfies MenuItem]
+        : [{ label: chat.muted ? tr`Unmute` : tr`Mute`, icon: chat.muted ? "bell" : "mute", onSelect: () => attempt(() => setMuted(room.roomId, !chat.muted)) } satisfies MenuItem]),
+      { label: chat.pinned ? tr`Unpin chat` : tr`Pin chat`, icon: chat.pinned ? "unpin" : "pin", onSelect: () => attempt(() => setPinned(room.roomId, !chat.pinned)) },
+      ...(chat.kind === "saved" ? [] : [{ label: isDm ? tr`View profile` : tr`View info`, icon: "info", onSelect: () => ui.pushInfo({ type: "chat", roomId: room.roomId }) }]),
+      ...(chat.kind === "saved" ? [] : [{ label: isDm ? tr`Delete chat` : chat.kind === "channel" ? tr`Leave channel` : tr`Leave group`, icon: "trash", danger: true, separator: true, onSelect: () => confirmLeave(chat) }]),
     ];
     if (isTouch) openMenuFrom(e.currentTarget, items);
     else openMenu(items, { x: r.right - 200, y: r.bottom + 4 });
@@ -225,10 +226,10 @@ function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; 
         </span>
       </button>
       <div className="page-actions">
-        {layout !== "compact" && <IconButton icon="search" label="Search in chat" onClick={onSearch} />}
-        {callable && !inCall && <IconButton icon="phone" label={isDm ? "Call" : "Start group call"} onClick={() => call(false)} />}
-        {callable && !inCall && layout !== "compact" && <IconButton icon="video" label="Video call" onClick={() => call(true)} />}
-        <IconButton icon="more" label="More" onClick={menu} />
+        {layout !== "compact" && <IconButton icon="search" label={tr`Search in chat`} onClick={onSearch} />}
+        {callable && !inCall && <IconButton icon="phone" label={isDm ? tr`Call` : tr`Start group call`} onClick={() => call(false)} />}
+        {callable && !inCall && layout !== "compact" && <IconButton icon="video" label={tr`Video call`} onClick={() => call(true)} />}
+        <IconButton icon="more" label={tr`More`} onClick={menu} />
       </div>
     </header>
   );
@@ -236,7 +237,7 @@ function ChatHeader({ room, chat, onBack, onSearch }: { room: Room; chat: Chat; 
 
 function BackButton({ onBack, roomId }: { onBack: () => void; roomId: string }) {
   const others = useUnreadElsewhere(roomId);
-  return <button type="button" className="back-btn" aria-label={others ? `Back, ${others} unread chats` : "Back"} onClick={onBack}><Icon name="back" size={30} />{others > 0 && <span className="badge">{others}</span>}</button>;
+  return <button type="button" className="back-btn" aria-label={others ? tr`Back, ${others} unread chats` : tr`Back`} onClick={onBack}><Icon name="back" size={30} />{others > 0 && <span className="badge">{others}</span>}</button>;
 }
 function useUnreadElsewhere(roomId: string): number {
   return useChats((s) => {
@@ -252,26 +253,26 @@ function ThreadHeader({ room, threadId, onBack }: { room: Room; threadId: string
   const n = thread ? replyCount(thread) : 0;
   const { name, done } = useThreadMarks(room, root);
   const behind = BEHIND[useClientStore((s) => s.connection)];
-  const title = name || (root && truncate(summarize(root, room), 60)) || "Thread";
-  const about = [done && `Done by ${done.by === room.myUserId ? "you" : memberName(room, done.by)}`, room.name, n > 0 && plural(n, "reply", "replies")].filter(Boolean).join(" · ");
+  const title = name || (root && truncate(summarize(root, room), 60)) || tr`Thread`;
+  const about = [done && (done.by === room.myUserId ? tr`Done by you` : tr`Done by ${memberName(room, done.by)}`), room.name, n > 0 && plural(n, "reply", "replies")].filter(Boolean).join(" · ");
   const menu = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     const items: MenuItem[] = [
       ...threadItems(room, root!),
-      { label: "Show in chat", icon: "chat", onSelect: () => useUi.getState().openRoom(room.roomId, threadId) },
-      { label: "Copy link", icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, threadId)), "Link copied") },
+      { label: tr`Show in chat`, icon: "chat", onSelect: () => useUi.getState().openRoom(room.roomId, threadId) },
+      { label: tr`Copy link`, icon: "link", onSelect: () => attempt(() => copyText(chatLink(room, threadId)), tr`Link copied`) },
     ];
     if (isTouch) openMenuFrom(e.currentTarget, items);
     else openMenu(items, { x: r.right - 200, y: r.bottom + 4 });
   };
   return (
     <header className="chat-header" data-tauri-drag-region>
-      {onBack && <IconButton icon="back" label="Back" size={28} onClick={onBack} />}
-      <button type="button" className="chat-peer" aria-label="Show in chat" onClick={() => useUi.getState().openRoom(room.roomId, threadId)}><span><b><span className="chat-name" dir="auto">{title}</span></b><small>{behind ?? about}</small></span></button>
+      {onBack && <IconButton icon="back" label={tr`Back`} size={28} onClick={onBack} />}
+      <button type="button" className="chat-peer" aria-label={tr`Show in chat`} onClick={() => useUi.getState().openRoom(room.roomId, threadId)}><span><b><span className="chat-name" dir="auto">{title}</span></b><small>{behind ?? about}</small></span></button>
       {isQuiet(threadLevel(room.client, threadId)) && <Icon name="mute" size={16} className="muted-icon" />}
       {root && n > 0 && <div className="page-actions">
-        {canMarkDone(room) && <IconButton icon="ok" label={done ? "Open again" : "Mark as done"} aria-pressed={!!done} className="done-btn" onClick={() => toggleDone(room, root)} />}
-        <IconButton icon="more" label="Thread options" onClick={menu} />
+        {canMarkDone(room) && <IconButton icon="ok" label={done ? tr`Open again` : tr`Mark as done`} aria-pressed={!!done} className="done-btn" onClick={() => toggleDone(room, root)} />}
+        <IconButton icon="more" label={tr`Thread options`} onClick={menu} />
       </div>}
     </header>
   );
@@ -280,9 +281,9 @@ function ThreadHeader({ room, threadId, onBack }: { room: Room; threadId: string
 export function confirmLeave(chat: Chat): void {
   const noun = chat.kind === "dm" ? "chat" : chat.kind === "channel" ? "channel" : chat.kind === "space" ? "space" : "group";
   confirmDialog({
-    title: chat.kind === "dm" ? "Delete chat" : `Leave ${noun}`,
-    text: chat.kind === "dm" ? `Leave the chat with ${chat.name} and remove it from your list? They keep their copy.` : `Leave “${chat.name}”?${chat.isPublic ? "" : " You'll need an invitation to come back."}`,
-    confirm: chat.kind === "dm" ? "Delete" : "Leave",
+    title: chat.kind === "dm" ? tr`Delete chat` : translate(`Leave ${noun}`),
+    text: chat.kind === "dm" ? tr`Leave the chat with ${chat.name} and remove it from your list? They keep their copy.` : chat.isPublic ? tr`Leave “${chat.name}”?` : tr`Leave “${chat.name}”? You'll need an invitation to come back.`,
+    confirm: chat.kind === "dm" ? tr`Delete` : tr`Leave`,
     danger: true,
     onConfirm: async () => {
       await leaveChat(chat.roomId);
@@ -313,9 +314,9 @@ function PinnedBar({ room, onJump }: { room: Room; onJump: (id: string) => void 
     <div className="pinned-bar">
       <button type="button" className="pinned-main" onClick={() => (onJump(id), setIndex((at + 1) % ids.length))}>
         <span className="pinned-track" aria-hidden>{ids.slice(-4).map((_, i, a) => <i key={i} data-on={i === a.length - 1 - (at % a.length) || undefined} />)}</span>
-        <span><b>Pinned message{ids.length > 1 ? ` ${ids.length - at} of ${ids.length}` : ""}</b><span>{ev ? truncate(summarize(ev, room), 90) : "Loading…"}</span></span>
+        <span><b>{tr`Pinned message`}{ids.length > 1 ? tr` ${ids.length - at} of ${ids.length}` : ""}</b><span>{ev ? truncate(summarize(ev, room), 90) : tr`Loading…`}</span></span>
       </button>
-      {canPin && <IconButton icon="close" size={20} label="Unpin" onClick={() => confirmDialog({ title: "Unpin message?", confirm: "Unpin", onConfirm: () => setPinnedMessage(room, id, false) })} />}
+      {canPin && <IconButton icon="close" size={20} label={tr`Unpin`} onClick={() => confirmDialog({ title: tr`Unpin message?`, confirm: tr`Unpin`, onConfirm: () => setPinnedMessage(room, id, false) })} />}
     </div>
   );
 }
@@ -325,10 +326,10 @@ function MiniPlayer() {
   if (!s.event) return null;
   return (
     <div className="mini-player">
-      <IconButton icon={s.playing ? "pause" : "play"} label={s.playing ? "Pause" : "Play"} onClick={() => void playAudio(s.event!)} />
+      <IconButton icon={s.playing ? "pause" : "play"} label={s.playing ? tr`Pause` : tr`Play`} onClick={() => void playAudio(s.event!)} />
       <span><b>{s.title}</b></span>
-      <button type="button" className="rate" onClick={cycleRate} aria-label={`Speed ${s.rate}x`}>{s.rate}×</button>
-      <IconButton icon="close" label="Stop" size={20} onClick={stopAudio} />
+      <button type="button" className="rate" onClick={cycleRate} aria-label={tr`Speed ${s.rate}x`}>{s.rate}×</button>
+      <IconButton icon="close" label={tr`Stop`} size={20} onClick={stopAudio} />
       <i style={{ width: `${(s.position / (s.duration || 1)) * 100}%` }} />
     </div>
   );
@@ -336,7 +337,7 @@ function MiniPlayer() {
 function LiveShareBar({ roomId }: { roomId: string }) {
   const share = useLiveShares((s) => s.shares.find((x) => x.roomId === roomId));
   if (!share) return null;
-  return <div className="mini-player live"><Icon name="pinmap" size={20} /><span>You're sharing your live location</span><button type="button" className="link" onClick={() => attempt(() => stopLiveLocation(roomId), "Stopped sharing")}>Stop</button></div>;
+  return <div className="mini-player live"><Icon name="pinmap" size={20} /><span>{tr`You're sharing your live location`}</span><button type="button" className="link" onClick={() => attempt(() => stopLiveLocation(roomId), tr`Stopped sharing`)}>{tr`Stop`}</button></div>;
 }
 function GroupCallBanner({ room }: { room: Room }) {
   const members = useGroupCallMembers(room);
@@ -346,8 +347,8 @@ function GroupCallBanner({ room }: { room: Room }) {
   return (
     <div className="call-banner">
       <span className="stacked">{members.slice(0, 3).map((id) => <Avatar key={id} id={id} name={memberName(room, id)} mxc={room.getMember(id)?.getMxcAvatarUrl()} size={28} />)}</span>
-      <span><b>{isDirect ? "Call" : "Group call"}</b><small>{plural(members.length, "participant")}</small></span>
-      <Button onClick={() => (isDirect ? attempt(() => startCall(room.roomId, false)) : openGroupCall(room.roomId, false))}>Join</Button>
+      <span><b>{isDirect ? tr`Call` : tr`Group call`}</b><small>{plural(members.length, "participant")}</small></span>
+      <Button onClick={() => (isDirect ? attempt(() => startCall(room.roomId, false)) : openGroupCall(room.roomId, false))}>{tr`Join`}</Button>
     </div>
   );
 }
@@ -376,15 +377,15 @@ function SearchBar({ room, onClose, onJump }: { room: Room; onClose: () => void;
   };
   return (
     <header className="chat-header search-header">
-      <IconButton icon="back" label="Close search" size={28} onClick={onClose} />
-      <SearchField value={q} onChange={setQ} autoFocus placeholder="Search this chat" onKeyDown={(e) => {
+      <IconButton icon="back" label={tr`Close search`} size={28} onClick={onClose} />
+      <SearchField value={q} onChange={setQ} autoFocus placeholder={tr`Search this chat`} onKeyDown={(e) => {
         if (e.key === "Enter") step(e.shiftKey ? -1 : 1);
         if (e.key === "Escape") (e.stopPropagation(), e.preventDefault(), onClose());
       }} />
-      <span className="search-count" role="status">{needle.length < 2 ? "" : hits.length ? `${at + 1} of ${hits.length}${done ? "" : "+"}` : loading ? `Searched ${scanned}…` : "No results"}</span>
-      {threadId && <IconButton icon="threads" label="Show in its thread" onClick={() => void openMessage(room.roomId, current!.getId()!, threadId)} />}
-      <IconButton icon="up" label="Older result" disabled={!hits.length || (at >= hits.length - 1 && done)} onClick={() => step(1)} />
-      <IconButton icon="down" label="Newer result" disabled={at === 0} onClick={() => step(-1)} />
+      <span className="search-count" role="status">{needle.length < 2 ? "" : hits.length ? tr`${at + 1} of ${hits.length}${done ? "" : "+"}` : loading ? tr`Searched ${scanned}…` : tr`No results`}</span>
+      {threadId && <IconButton icon="threads" label={tr`Show in its thread`} onClick={() => void openMessage(room.roomId, current!.getId()!, threadId)} />}
+      <IconButton icon="up" label={tr`Older result`} disabled={!hits.length || (at >= hits.length - 1 && done)} onClick={() => step(1)} />
+      <IconButton icon="down" label={tr`Newer result`} disabled={at === 0} onClick={() => step(-1)} />
     </header>
   );
 }
@@ -398,15 +399,15 @@ function SelectionBar({ room, ids, threadId }: { room: Room; ids: Set<string>; t
   const canDelete = events.every((e) => e.getSender() === client.getUserId() || room.currentState.maySendRedactionForEvent(e, client.getSafeUserId()));
   return (
     <div className="selection-bar">
-      <IconButton icon="close" label="Cancel selection" onClick={clear} />
-      <b>{ids.size} selected</b>
-      <IconButton icon="copy" label="Copy" onClick={() => attempt(async () => {
+      <IconButton icon="close" label={tr`Cancel selection`} onClick={clear} />
+      <b>{tr`${ids.size} selected`}</b>
+      <IconButton icon="copy" label={tr`Copy`} onClick={() => attempt(async () => {
         await copyText(events.map((e) => (events.length > 1 ? `${memberName(room, e.getSender())}: ${summarize(e, room)}` : summarize(e, room))).join("\n"));
         clear();
-      }, "Copied")} />
-      <IconButton icon="move" label="Move" disabled={!canMove(room, events)} onClick={() => openModal(<MoveDialog room={room} events={events} fromThread={threadId} />)} />
-      <IconButton icon="trash" label="Delete" disabled={!canDelete} onClick={() => confirmDelete(events, clear)} />
-      <Button onClick={() => useUi.setState({ forwarding: events })}><Icon name="forward" size={18} />Forward</Button>
+      }, tr`Copied`)} />
+      <IconButton icon="move" label={tr`Move`} disabled={!canMove(room, events)} onClick={() => openModal(<MoveDialog room={room} events={events} fromThread={threadId} />)} />
+      <IconButton icon="trash" label={tr`Delete`} disabled={!canDelete} onClick={() => confirmDelete(events, clear)} />
+      <Button onClick={() => useUi.setState({ forwarding: events })}><Icon name="forward" size={18} />{tr`Forward`}</Button>
     </div>
   );
 }
@@ -415,14 +416,14 @@ function ScheduledList({ room }: { room: Room }) {
   const { data, loading, error, reload } = useAsync(() => listScheduled(room.roomId), [room]);
   const act = (run: () => Promise<void>, done: string) => attempt(async () => (await run(), toast(done), reload()));
   return (
-    <Dialog title="Scheduled messages" actions={<Button variant="plain" onClick={closeModal}>Done</Button>}>
+    <Dialog title={tr`Scheduled messages`} actions={<Button variant="plain" onClick={closeModal}>{tr`Done`}</Button>}>
       <div className="dialog-list">
-        {loading && !data ? <Spinner /> : error ? <p className="error-text">{error.message}</p> : !data?.length ? <p className="muted center">Nothing scheduled. Write a message, then right-click or hold the send button.</p>
+        {loading && !data ? <Spinner /> : error ? <p className="error-text">{error.message}</p> : !data?.length ? <p className="muted center">{tr`Nothing scheduled. Write a message, then right-click or hold the send button.`}</p>
           : data.map((s) => (
             <div key={s.delayId} className="scheduled">
-              <span><b>{fullTime(s.sendAt)}</b><span>{s.content.ciphertext ? "Encrypted message scheduled on another device" : truncate(plainBody(s.content), 120)}</span></span>
-              <IconButton icon="send" size={20} label="Send now" onClick={() => act(() => sendScheduledNow(s.delayId), "Sent")} />
-              <IconButton icon="trash" size={20} label="Cancel message" onClick={() => act(() => cancelScheduled(s.delayId), "Cancelled")} />
+              <span><b>{fullTime(s.sendAt)}</b><span>{s.content.ciphertext ? tr`Encrypted message scheduled on another device` : truncate(plainBody(s.content), 120)}</span></span>
+              <IconButton icon="send" size={20} label={tr`Send now`} onClick={() => act(() => sendScheduledNow(s.delayId), tr`Sent`)} />
+              <IconButton icon="trash" size={20} label={tr`Cancel message`} onClick={() => act(() => cancelScheduled(s.delayId), tr`Cancelled`)} />
             </div>
           ))}
       </div>
@@ -451,21 +452,21 @@ function InviteView({ chat, room, onBack }: { chat: Chat; room: Room; onBack?: (
       <div className="invite-card">
         <Avatar id={chat.peerId ?? chat.roomId} name={chat.name} mxc={chat.avatarMxc} size={96} />
         <h2>{chat.name}</h2>
-        {chat.membership === "knock" ? <p>You asked to join. An admin needs to approve it.</p> : <p>{inviter ? `${memberName(room, inviter)} (${inviter}) invited you` : "You've been invited"}</p>}
+        {chat.membership === "knock" ? <p>{tr`You asked to join. An admin needs to approve it.`}</p> : <p>{inviter ? tr`${memberName(room, inviter)} (${inviter}) invited you` : tr`You've been invited`}</p>}
         {chat.kind === "space" && <p>{SPACE_NOTE}</p>}
         {reason && <blockquote>{reason}</blockquote>}
         <div className="invite-actions">
           {chat.membership === "invite" ? (
             <>
-              <Button busy={busy === "accept"} disabled={!!busy} onClick={() => act("accept", async () => (await acceptInvite(chat.roomId), chat.kind === "space" && openChat(chat.roomId, { space: true })))}>{chat.kind === "dm" || room.getDMInviter() ? "Start chatting" : "Join"}</Button>
-              <Button variant="plain" busy={busy === "decline"} disabled={!!busy} onClick={() => act("decline", async () => (await leaveChat(chat.roomId), useUi.getState().openRoom(null)))}>Decline</Button>
-              {inviter && <Button variant="danger" disabled={!!busy} onClick={() => confirmDialog({ title: "Block and decline", text: `${inviter} won't be able to invite you or message you again.`, confirm: "Block", danger: true, onConfirm: async () => {
+              <Button busy={busy === "accept"} disabled={!!busy} onClick={() => act("accept", async () => (await acceptInvite(chat.roomId), chat.kind === "space" && openChat(chat.roomId, { space: true })))}>{chat.kind === "dm" || room.getDMInviter() ? tr`Start chatting` : tr`Join`}</Button>
+              <Button variant="plain" busy={busy === "decline"} disabled={!!busy} onClick={() => act("decline", async () => (await leaveChat(chat.roomId), useUi.getState().openRoom(null)))}>{tr`Decline`}</Button>
+              {inviter && <Button variant="danger" disabled={!!busy} onClick={() => confirmDialog({ title: tr`Block and decline`, text: tr`${inviter} won't be able to invite you or message you again.`, confirm: tr`Block`, danger: true, onConfirm: async () => {
                 await client.setIgnoredUsers([...client.getIgnoredUsers(), inviter]);
                 await leaveChat(chat.roomId);
                 useUi.getState().openRoom(null);
-              } })}>Block</Button>}
+              } })}>{tr`Block`}</Button>}
             </>
-          ) : <Button variant="plain" busy={busy === "decline"} onClick={() => act("decline", () => leaveChat(chat.roomId))}>Cancel request</Button>}
+          ) : <Button variant="plain" busy={busy === "decline"} onClick={() => act("decline", () => leaveChat(chat.roomId))}>{tr`Cancel request`}</Button>}
         </div>
       </div>
     </div>

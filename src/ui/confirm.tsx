@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState, type ReactNode } from "react";
 import { Button, Dialog, Field } from "./kit";
 import { nativeAlert } from "@/platform";
@@ -28,7 +29,7 @@ function Confirm({ o }: { o: ConfirmOptions }) {
     }
   };
   return (
-    <Dialog alert title={o.title} actions={<><Button variant="plain" onClick={closeModal}>Cancel</Button><Button variant={o.danger ? "danger" : "primary"} busy={busy} onClick={() => void run()}>{o.confirm}</Button></>}>
+    <Dialog alert title={o.title} actions={<><Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button><Button variant={o.danger ? "danger" : "primary"} busy={busy} onClick={() => void run()}>{o.confirm}</Button></>}>
       {o.text && <div className="dialog-text">{o.text}</div>}
       {o.option && <label className="dialog-check"><input type="checkbox" checked={opt} onChange={(e) => setOpt(e.target.checked)} /> {o.option.label}</label>}
       {error && <p className="error-text" role="alert">{error}</p>}
@@ -72,8 +73,8 @@ function Prompt({ o }: { o: PromptOptions }) {
         {o.text && <div className="dialog-text">{o.text}</div>}
         <Field label={o.label} type={o.type} value={value} autoFocus onChange={(e) => setValue(e.target.value)} error={error} />
         <div className="dialog-actions">
-          <Button variant="plain" onClick={closeModal}>Cancel</Button>
-          <Button type="submit" busy={busy} disabled={!o.allowEmpty && !value.trim()}>{o.confirm ?? "Save"}</Button>
+          <Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button>
+          <Button type="submit" busy={busy} disabled={!o.allowEmpty && !value.trim()}>{o.confirm ?? tr`Save`}</Button>
         </div>
       </form>
     </Dialog>
@@ -82,7 +83,7 @@ function Prompt({ o }: { o: PromptOptions }) {
 export function promptDialog(o: PromptOptions): void {
   if (!nativeAlert || (o.text !== undefined && typeof o.text !== "string")) return openModal(<Prompt o={o} />);
   const ask = async (initial?: string): Promise<void> => {
-    const value = await nativeAlert!.prompt({ title: o.title, text: o.text as string | undefined, label: o.label, initial, confirm: o.confirm ?? "Save", secure: o.type === "password", allowEmpty: o.allowEmpty });
+    const value = await nativeAlert!.prompt({ title: o.title, text: o.text as string | undefined, label: o.label, initial, confirm: o.confirm ?? tr`Save`, secure: o.type === "password", allowEmpty: o.allowEmpty });
     if (value === null) return;
     try {
       await o.onSubmit(value.trim());

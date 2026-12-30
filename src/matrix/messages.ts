@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { fileNameOf } from "./events";
 import { encode as blurhashEncode } from "blurhash";
 import {
@@ -410,13 +411,13 @@ async function runUpload(u: PendingUpload, o: ComposeOptions): Promise<void> {
   }
 }
 
-export const TOO_FAR = "Your server doesn't allow scheduling that far ahead";
+export const TOO_FAR = tr`Your server doesn't allow scheduling that far ahead`;
 export const tooFarAhead = (e: unknown): boolean => (e as { data?: { "org.matrix.msc4140.errcode"?: string } }).data?.["org.matrix.msc4140.errcode"] === "M_MAX_DELAY_EXCEEDED";
 function uploadError(e: unknown): string {
   const code = (e as { errcode?: string }).errcode;
-  if (code === "M_TOO_LARGE") return "This file is too large for your server";
+  if (code === "M_TOO_LARGE") return tr`This file is too large for your server`;
   if (tooFarAhead(e)) return TOO_FAR;
-  return e instanceof Error ? e.message : "Upload failed";
+  return e instanceof Error ? e.message : tr`Upload failed`;
 }
 
 /** Times for the words, unless the text was changed or it would take too much of the 64 KB a message can have. */
@@ -473,7 +474,7 @@ async function uploadMedia(a: Attachment, o: ComposeOptions, abort: AbortControl
   }
   info.mimetype = blob.type || "application/octet-stream";
   info.size = blob.size;
-  if (limit && blob.size > limit) throw new Error(`Your server accepts files up to ${Math.floor(limit / 1024 / 1024)} MB`);
+  if (limit && blob.size > limit) throw new Error(tr`Your server accepts files up to ${Math.floor(limit / 1024 / 1024)} MB`);
 
   const upload = async (data: Blob, filename: string, progress?: (p: number) => void) => {
     const opts = { abortController: abort, progressHandler: progress ? (p: { loaded: number; total: number }) => progress(p.total ? p.loaded / p.total : 0) : undefined };
@@ -519,7 +520,7 @@ function drawScaled(src: CanvasImageSource, w: number, h: number, max: number): 
   return { canvas, w: canvas.width, h: canvas.height };
 }
 const toBlob = (c: HTMLCanvasElement, type: string, q?: number) =>
-  new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not process the image"))), type, q));
+  new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error(tr`Could not process the image`))), type, q));
 function hashOf(src: CanvasImageSource, w: number, h: number): string {
   const s = drawScaled(src, w, h, 32);
   const px = s.canvas.getContext("2d")!.getImageData(0, 0, s.w, s.h);
@@ -584,9 +585,9 @@ async function probeAudio(file: File): Promise<number | undefined> {
 }
 function waitFor(el: HTMLMediaElement, event: string, start: () => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Could not read the media file")), 10_000);
+    const timer = setTimeout(() => reject(new Error(tr`Could not read the media file`)), 10_000);
     el.addEventListener(event, () => (clearTimeout(timer), resolve()), { once: true });
-    el.addEventListener("error", () => (clearTimeout(timer), reject(new Error("Could not read the media file"))), { once: true });
+    el.addEventListener("error", () => (clearTimeout(timer), reject(new Error(tr`Could not read the media file`))), { once: true });
     start();
   });
 }

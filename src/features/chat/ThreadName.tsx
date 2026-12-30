@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useState } from "react";
 import { cancelModel, checkModel, downloadModel, suggestNames, useModel, type About } from "@/suggest";
 import { Button, Dialog, Field } from "@/ui/kit";
@@ -24,11 +25,11 @@ export function ThreadName({ title, initial, about, onSave }: { title: string; i
   return (
     <Dialog title={title}>
       <form onSubmit={(e) => (e.preventDefault(), void save())}>
-        <Field label="Name" value={value} autoFocus onChange={(e) => setValue(e.target.value)} error={error} />
+        <Field label={tr`Name`} value={value} autoFocus onChange={(e) => setValue(e.target.value)} error={error} />
         <Suggestions about={about} current={initial} value={value} onPick={setValue} />
         <div className="dialog-actions">
-          <Button variant="plain" onClick={closeModal}>Cancel</Button>
-          <Button type="submit" busy={busy} disabled={!initial && !value.trim()}>Save</Button>
+          <Button variant="plain" onClick={closeModal}>{tr`Cancel`}</Button>
+          <Button type="submit" busy={busy} disabled={!initial && !value.trim()}>{tr`Save`}</Button>
         </div>
       </form>
     </Dialog>
@@ -63,22 +64,22 @@ function Suggestions({ about, current, value, onPick }: { about: About; current:
     <div className="suggest" onMouseDown={stay} aria-live="polite">
       {status === "downloading" ? (
         <div className="suggest-line">
-          <span>Downloading the model, {Math.round(model.progress * 100)}%</span>
-          <button type="button" className="link-btn" onClick={() => (setAsked(false), void cancelModel().catch(failed))}>Stop</button>
-          <progress max={1} value={model.progress} aria-label="Download" />
-          <span>You can close this. The download goes on.</span>
+          <span>{tr`Downloading the model, ${Math.round(model.progress * 100)}%`}</span>
+          <button type="button" className="link-btn" onClick={() => (setAsked(false), void cancelModel().catch(failed))}>{tr`Stop`}</button>
+          <progress max={1} value={model.progress} aria-label={tr`Download`} />
+          <span>{tr`You can close this. The download goes on.`}</span>
         </div>
       ) : status === "absent" && asked ? (
         <>
-          <p>Gemma 4, a small model by Google, can suggest names. It works on this device, so your messages stay here. It's a big download, so Wi-Fi is best. It comes from Hugging Face, which sees your IP address.</p>
-          <button type="button" className="suggest-chip" onClick={() => (setError(null), void downloadModel().catch(failed))}><Icon name="download" size={17} />Download {fileSize(model.bytes)}</button>
+          <p>{tr`Gemma 4, a small model by Google, can suggest names. It works on this device, so your messages stay here. It's a big download, so Wi-Fi is best. It comes from Hugging Face, which sees your IP address.`}</p>
+          <button type="button" className="suggest-chip" onClick={() => (setError(null), void downloadModel().catch(failed))}><Icon name="download" size={17} />{tr`Download ${fileSize(model.bytes)}`}</button>
         </>
       ) : names?.length ? (
-        <div className="suggest-names" role="group" aria-label="Suggested names">{names.map((n) => <button key={n} type="button" className="suggest-chip" aria-pressed={n === value} onClick={() => onPick(n)}>{n}</button>)}</div>
+        <div className="suggest-names" role="group" aria-label={tr`Suggested names`}>{names.map((n) => <button key={n} type="button" className="suggest-chip" aria-pressed={n === value} onClick={() => onPick(n)}>{n}</button>)}</div>
       ) : names ? (
-        <p>Nothing good came to mind. A short name of your own works best here.</p>
+        <p>{tr`Nothing good came to mind. A short name of your own works best here.`}</p>
       ) : (
-        <button type="button" className="suggest-chip" disabled={working} onClick={() => setAsked(true)}><Icon name="sparkles" size={17} />{working ? "Thinking of names…" : "Suggest a name"}</button>
+        <button type="button" className="suggest-chip" disabled={working} onClick={() => setAsked(true)}><Icon name="sparkles" size={17} />{working ? tr`Thinking of names…` : tr`Suggest a name`}</button>
       )}
       {problem && <p className="error-text" role="alert">{problem}</p>}
     </div>

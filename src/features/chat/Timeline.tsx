@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { sendReceipt } from "@/matrix/receipts";
 import { isAway } from "@/ui/away";
 import { fitEdges, floorOf } from "./edges";
@@ -62,7 +63,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     setUnreadAfter(id);
     setReadTo({ id, ts: room.findEventById(id)?.getTs() ?? 0 });
     opened.current = false;
-  });
+  }, () => bottom.current.fromBottom < 60 || !!goingDown.current);
   const scroller = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
@@ -110,7 +111,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     pendingJump.current = { id, flash: true };
     api.focus(id).catch(() => {
       pendingJump.current = null;
-      toast("Couldn't find that message. It may have been deleted.");
+      toast(tr`Couldn't find that message. It may have been deleted.`);
     });
   });
   const follow = useEvent((id: string) => {
@@ -215,7 +216,7 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   const unreadFrom = useRef("");
   const newest = useRef("");
   const toLine = useRef(false);
-  const bottom = useRef<{ key: string | null; height: number; fromBottom: number; live: boolean }>({ key: null, height: 0, fromBottom: 0, live: false });
+  const bottom = useRef<{ key: string | null; height: number; fromBottom: number; follows: boolean }>({ key: null, height: 0, fromBottom: 0, follows: false });
   useLayoutEffect(() => {
     if (peek || !readTo || !opened.current || guessed.current || pendingJump.current) return;
     const events = api.events;
@@ -309,13 +310,13 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     const prev = bottom.current;
     // At the end of what's loaded, but not of the chat, someone isn't following it. A chat that opened at a message, with
     // nothing after it yet, went along to the newest one.
-    if (prev.key && (prev.fromBottom > 60 || !prev.live) && !goingDown.current) {
+    if (prev.key && (prev.fromBottom > 60 || !prev.follows) && !goingDown.current) {
       const el = i.querySelector<HTMLElement>(`[data-id="${CSS.escape(prev.key)}"]`);
       const added = el ? below(el) - prev.height : 0;
       if (added > 0) s.scrollTop -= added;
     }
     const last = [...i.querySelectorAll<HTMLElement>("[data-id]")].at(-1);
-    bottom.current = { key: last?.dataset.id ?? null, height: last ? below(last) : 0, fromBottom: -s.scrollTop, live: api.live };
+    bottom.current = { key: last?.dataset.id ?? null, height: last ? below(last) : 0, fromBottom: -s.scrollTop, follows: api.follows };
   });
   useLayoutEffect(keepPlace, [lastId, days]);
   // Link previews and the like come later. The browser reports them before it paints, so nothing is seen to move.
@@ -457,21 +458,21 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
   };
 
   if (api.error) {
-    return <div className="timeline-state"><p>{api.error}</p><Button variant="tinted" onClick={() => void api.focus(null)}>Try again</Button></div>;
+    return <div className="timeline-state"><p>{api.error}</p><Button variant="tinted" onClick={() => void api.focus(null)}>{tr`Try again`}</Button></div>;
   }
   const groupProps = { ctx, readIds, unseen, selection, highlight, isGroup: base.isGroup };
   return (
     <div className="timeline-wrap">
-      <div className="timeline" ref={scroller} onScroll={onScroll} role="log" aria-label="Messages" tabIndex={-1}>
+      <div className="timeline" ref={scroller} onScroll={onScroll} role="log" aria-label={tr`Messages`} tabIndex={-1}>
         <div className="timeline-fill"><div className="timeline-inner" ref={inner}>
           {api.loadingOlder && !api.loading && <div className="timeline-spinner"><Spinner size={22} /></div>}
           {api.loading && <div className="timeline-spinner"><Spinner /></div>}
           {!api.loading && !days.length && !uploads.length && <EmptyChat saved={base.isSaved} thread={!!threadId} />}
           {days.map((d) => (
             <section key={d.key} className="day">
-              <button type="button" className="date-chip" title="Jump to a date" onClick={() => !threadId && openModal(<DateJump room={room} initial={d.ts} onPick={jump} />)}>{dayLabel(d.ts)}</button>
+              <button type="button" className="date-chip" title={tr`Jump to a date`} onClick={() => !threadId && openModal(<DateJump room={room} initial={d.ts} onPick={jump} />)}>{dayLabel(d.ts)}</button>
               {d.blocks.map((b) =>
-                b.kind === "unread" ? <div key={b.key} className="unread-divider"><span>Unread messages</span></div>
+                b.kind === "unread" ? <div key={b.key} className="unread-divider"><span>{tr`Unread messages`}</span></div>
                 : b.kind === "service" ? <div key={b.key} className="service" data-id={b.ev.getId()} data-highlight={highlight === b.ev.getId() || undefined}><span>{b.text}</span></div>
                 : <GroupView key={b.key} group={b.group} {...groupProps} />,
               )}
@@ -483,17 +484,17 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       <div className="timeline-tools">
       {!peek && pullForNext && <NextUnread scroller={scroller} here={{ roomId: room.roomId, threadId }} atEnd={() => api.live && !api.loading} seen={markSeen} />}
       {newInThreads > 0 && (
-        <button type="button" className="to-bottom to-thread" data-raised={away || undefined} aria-label={`${plural(newInThreads, "unread reply", "unread replies")} in threads`} onClick={openUnreadThread}>
+        <button type="button" className="to-bottom to-thread" data-raised={away || undefined} aria-label={tr`${plural(newInThreads, "unread reply", "unread replies")} in threads`} onClick={openUnreadThread}>
           <Icon name="threads" size={22} /><span className="badge">{compactCount(newInThreads)}</span>
         </button>
       )}
       {mentions.ids.length > 0 && (
-        <button type="button" className="to-bottom to-mention" style={{ "--up": Number(away) + Number(newInThreads > 0) } as React.CSSProperties} aria-label={`Go to ${plural(mentions.ids.length, "new mention")}`} onClick={() => jump(mentions.ids[0]!)}>
+        <button type="button" className="to-bottom to-mention" style={{ "--up": Number(away) + Number(newInThreads > 0) } as React.CSSProperties} aria-label={tr`Go to ${plural(mentions.ids.length, "new mention")}`} onClick={() => jump(mentions.ids[0]!)}>
           <Icon name="at" size={22} /><span className="badge">{compactCount(mentions.ids.length)}</span>
         </button>
       )}
       {away && (
-        <button type="button" className="to-bottom" aria-label={unread ? `Go to newest messages, ${unread} unread` : "Go to newest messages"} onClick={goDown}>
+        <button type="button" className="to-bottom" aria-label={unread ? tr`Go to newest messages, ${unread} unread` : tr`Go to newest messages`} onClick={goDown}>
           <Icon name="down" size={26} />
           {unread > 0 && <span className="badge">{compactCount(unread)}</span>}
         </button>
@@ -569,14 +570,14 @@ function GalleryUploadRow({ uploads }: { uploads: PendingUpload[] }) {
               {row.map(({ id, attachment: a, progress }) => (
                 <div key={id} className="media-tile" data-fill>
                   {a.as === "photo" || !a.previewUrl?.startsWith("blob:") ? <img src={a.previewUrl} alt="" /> : <video src={a.previewUrl} muted playsInline />}
-                  <button type="button" className="media-overlay" aria-label="Cancel upload" onClick={() => cancelUpload(id)}><ProgressRing value={progress} /><Icon name="close" size={20} className="cancel" /></button>
+                  <button type="button" className="media-overlay" aria-label={tr`Cancel upload`} onClick={() => cancelUpload(id)}><ProgressRing value={progress} /><Icon name="close" size={20} className="cancel" /></button>
                 </div>
               ))}
             </div>
           ))}
         </div>
         {caption && <div className="caption">{caption}</div>}
-        {failed && <button type="button" className="retry" onClick={() => retryUpload(failed.id)}><Icon name="refresh" size={14} />{failed.error}. Tap to retry</button>}
+        {failed && <button type="button" className="retry" onClick={() => retryUpload(failed.id)}><Icon name="refresh" size={14} />{tr`${failed.error}. Tap to retry`}</button>}
       </div></div>
     </div></div></div>
   );
@@ -591,16 +592,16 @@ function UploadRow({ upload: u }: { upload: PendingUpload }) {
         {visual ? (
           <div className="upload-media">
             {a.as === "photo" || !a.previewUrl!.startsWith("blob:") ? <img src={a.previewUrl} alt="" /> : <video src={a.previewUrl} muted playsInline />}
-            <button type="button" className="media-overlay" aria-label="Cancel upload" onClick={() => cancelUpload(u.id)}><ProgressRing value={u.progress} /><Icon name="close" size={20} className="cancel" /></button>
+            <button type="button" className="media-overlay" aria-label={tr`Cancel upload`} onClick={() => cancelUpload(u.id)}><ProgressRing value={u.progress} /><Icon name="close" size={20} className="cancel" /></button>
           </div>
         ) : (
           <div className="file">
-            <button type="button" className="file-icon" aria-label="Cancel upload" onClick={() => cancelUpload(u.id)}><ProgressRing value={u.progress} size={42} /><Icon name="close" size={16} className="cancel" /></button>
-            <span className="file-main"><span className="file-name">{a.as === "voice" ? "Voice message" : a.file.name}</span><span className="file-size">{a.file.size ? `${Math.round(u.progress * 100)}% of ${fileSize(a.file.size)}` : "Getting it ready…"}</span></span>
+            <button type="button" className="file-icon" aria-label={tr`Cancel upload`} onClick={() => cancelUpload(u.id)}><ProgressRing value={u.progress} size={42} /><Icon name="close" size={16} className="cancel" /></button>
+            <span className="file-main"><span className="file-name">{a.as === "voice" ? tr`Voice message` : a.file.name}</span><span className="file-size">{a.file.size ? tr`${Math.round(u.progress * 100)}% of ${fileSize(a.file.size)}` : tr`Getting it ready…`}</span></span>
           </div>
         )}
         {u.caption && <div className="caption">{u.caption}</div>}
-        {u.error && <button type="button" className="retry" onClick={() => retryUpload(u.id)}><Icon name="refresh" size={14} />{u.error}. Tap to retry</button>}
+        {u.error && <button type="button" className="retry" onClick={() => retryUpload(u.id)}><Icon name="refresh" size={14} />{tr`${u.error}. Tap to retry`}</button>}
       </div></div>
     </div></div></div>
   );
@@ -610,9 +611,9 @@ function EmptyChat({ saved, thread }: { saved: boolean; thread: boolean }) {
   return (
     <div className="empty-chat">
       {saved ? (
-        <><Icon name="bookmark" size={40} stroke={1.5} /><h3>Your cloud storage</h3><ul><li>Forward messages here to save them</li><li>Send photos and files to keep them</li><li>Reach this chat from any device</li></ul></>
+        <><Icon name="bookmark" size={40} stroke={1.5} /><h3>{tr`Your cloud storage`}</h3><ul><li>{tr`Forward messages here to save them`}</li><li>{tr`Send photos and files to keep them`}</li><li>{tr`Reach this chat from any device`}</li></ul></>
       ) : (
-        <><span className="emoji">👋</span><h3>{thread ? "No replies yet" : "No messages here yet"}</h3><p>{thread ? "Start the thread with a reply." : "Send a message to say hello."}</p></>
+        <><span className="emoji">👋</span><h3>{thread ? tr`No replies yet` : tr`No messages here yet`}</h3><p>{thread ? tr`Start the thread with a reply.` : tr`Send a message to say hello.`}</p></>
       )}
     </div>
   );

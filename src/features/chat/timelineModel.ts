@@ -8,10 +8,11 @@ import {
   type MatrixEvent,
   type Room,
 } from "matrix-js-sdk";
+import { tr } from "@/i18n";
 import { loadThread } from "@/matrix/threadLoad";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { caughtUp, getClient } from "@/matrix/client";
-import { captionOf, isCallEvent, isMessageLike, isVisible, serviceText } from "@/matrix/events";
+import { captionOf, isCallEvent, isMessageLike, isVisible, joinedBy, serviceText } from "@/matrix/events";
 import { useRoomTick } from "@/matrix/hub";
 import { isAppFocused, isTouch } from "@/platform";
 import { dayKey } from "@/ui/time";
@@ -33,6 +34,8 @@ export interface TimelineApi {
   canLoadNewer: boolean;
   /** True when the window includes the newest message. */
   live: boolean;
+  /** Also true while the newest messages are being fetched after a gap. */
+  follows: boolean;
   error: string | null;
   loadOlder(): void;
   loadNewer(): void;
@@ -55,7 +58,7 @@ const PATIENCE = 6000;
 const fromOthers = (events: MatrixEvent[], me: string) => events.filter((e) => e.getSender() !== me && isMessageLike(e) && !e.isRedacted());
 
 /** A window onto a room's (or thread's) history that follows live updates. `found` hears of a far place just before it shows. */
-export function useTimeline(room: Room, threadId: string | null, initialEventId: string | null, place: ReadPlace | null = null, found?: (id: string) => void): TimelineApi {
+export function useTimeline(room: Room, threadId: string | null, initialEventId: string | null, place: ReadPlace | null = null, found?: (id: string) => void, atEnd: () => boolean = () => true): TimelineApi {
   const tick = useRoomTick(room.roomId);
   const [, render] = useReducer((n: number) => n + 1, 0);
   // Messages that are on this device are there in the very first frame.
@@ -79,6 +82,8 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
   const win = useRef<TimelineWindow | null>(first);
   const busy = useRef({ older: false, newer: false });
   const generation = useRef(0);
+  /** After a gap, until the newest messages are here again. Whoever followed the chat before still does. */
+  const returning = useRef(false);
 
   const timelineSet = (): EventTimelineSet => {
     if (!threadId) return room.getUnfilteredTimelineSet();
@@ -89,6 +94,7 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
 
   const focus = async (eventId: string | null, ready?: TimelineWindow, far = false) => {
     const gen = ++generation.current;
+    if (eventId) returning.current = false;
     setError(null);
     const next = ready ?? new TimelineWindow(getClient(), timelineSet(), { windowLimit: WINDOW });
     try {
@@ -99,7 +105,7 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
           const events = next.getEvents();
           return fromOthers(events.slice(events.findIndex((e) => e.getId() === eventId) + 1), getClient().getSafeUserId()).length >= SCREENFUL;
         };
-        if (!next.getEvents().some((e) => e.getId() === eventId)) throw new Error("That message isn't part of the chat");
+        if (!next.getEvents().some((e) => e.getId() === eventId)) throw new Error(tr`That message isn't part of the chat`);
         for (let i = 0; i < 4 && gen === generation.current && !news() && next.canPaginate(Direction.Forward); i++) await next.paginate(Direction.Forward, PAGE);
       }
       if (gen !== generation.current) return;
@@ -133,14 +139,17 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
       for (let i = 0; i < 4 && next.canPaginate(Direction.Backward); i++) {
         if (next.getEvents().filter((e) => isVisible(e, room)).length >= PAGE / 2) break;
         await next.paginate(Direction.Backward, PAGE);
+        if (gen !== generation.current) return;
       }
+      // Right after a gap the end of the chat was still empty above, and only now has something to show.
+      if (next.getEvents().length) win.current = next;
     } catch (e) {
       if (gen !== generation.current || (win.current === next && next.getEvents().length)) return;
       if (eventId) {
         if (!far) await focus(null);
         throw e;
       }
-      setError(e instanceof Error ? e.message : "Couldn't load messages");
+      setError(e instanceof Error ? e.message : tr`Couldn't load messages`);
     } finally {
       if (gen === generation.current && (!far || win.current)) {
         setLoading(false);
@@ -181,9 +190,10 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
       const cur = win.current;
       const last = threadId ? undefined : cur?.getEvents().findLast((e) => e.getId()?.startsWith("$"))?.getId();
       searching.current = !!place?.reaches;
+      returning.current = follows.current && atEnd();
       if (!cur || !last) return void focus(null);
       // Someone reading further up stays there.
-      if (!wasLive.current) return render();
+      if (!returning.current) return render();
       // So many at once that the server left some out. Whoever is looking follows the conversation.
       if (isAppFocused() && caughtUp() && client.getSyncState() === SyncState.Syncing) return void focus(null);
       // After a time without news, go on from the last message that was here.
@@ -201,8 +211,9 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
   const endIndex = w?.getTimelineIndex(Direction.Forward);
   const live = !!w && !!endIndex && endIndex.timeline === timelineSet().getLiveTimeline();
   if (live) w.extend(Direction.Forward, 200);
-  const wasLive = useRef(live);
-  wasLive.current = live;
+  if (live) returning.current = false;
+  const follows = useRef(live);
+  follows.current = live || returning.current;
 
   const loadOlder = () => {
     const cur = win.current;
@@ -219,7 +230,8 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
   };
   const loadNewer = () => {
     const cur = win.current;
-    if (!cur || busy.current.newer || !cur.canPaginate(EventTimeline.FORWARDS)) return;
+    // After a gap the newest messages are on their way already. Step by step from the old ones would only get in between.
+    if (!cur || returning.current || busy.current.newer || !cur.canPaginate(EventTimeline.FORWARDS)) return;
     busy.current.newer = true;
     cur
       .paginate(Direction.Forward, PAGE)
@@ -248,6 +260,7 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
     canLoadOlder,
     canLoadNewer: !!w && !live && w.canPaginate(Direction.Forward),
     live,
+    follows: follows.current,
     error,
     loadOlder,
     loadNewer,
@@ -348,11 +361,11 @@ export function buildTimeline(events: MatrixEvent[], room: Room, opts: { unreadA
       } else {
         group = null;
         const text = serviceText(ev, room)!;
-        const joined = /^(.+) joined$/.exec(text)?.[1];
+        const joined = joinedBy(ev, room);
         if (joined && joins) {
           joins.names.push(joined);
           const [a, b] = joins.names;
-          joins.item.text = joins.names.length === 2 ? `${a} and ${b} joined` : `${a}, ${b} and ${joins.names.length - 2} more joined`;
+          joins.item.text = joins.names.length === 2 ? tr`${a} and ${b} joined` : tr`${a}, ${b} and ${joins.names.length - 2} more joined`;
         } else {
           const item: ServiceItem = { kind: "service", key: stableKey(ev), ev, text };
           day.blocks.push(item);

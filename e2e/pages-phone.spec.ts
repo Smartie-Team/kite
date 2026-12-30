@@ -74,12 +74,16 @@ test("a finger moves between folders, and past the last one between sections", a
   await section("Inbox");
   await expect(here.getByRole("heading", { name: "Inbox" })).toBeVisible();
   await expect.poll(() => left(here)).toBe(0);
-  // The inbox has two pages of its own, then come the settings.
+  // The inbox has three pages of its own, then come the settings.
   await drag(here.locator(".thread-list").first(), 300, 120);
   await expect(here.getByRole("tab", { name: "Recent" })).toHaveAttribute("aria-selected", "true");
   await section("Inbox");
   await a.waitForTimeout(600);
   await drag(here.locator(".thread-list").last(), 300, 120);
+  await expect(here.getByRole("tab", { name: "Mentions" })).toHaveAttribute("aria-selected", "true");
+  await section("Inbox");
+  await a.waitForTimeout(600);
+  await drag(here, 300, 120);
   await section("Settings");
   await a.waitForTimeout(600);
   await drag(here, 300, 120); // Nothing comes after it.
@@ -89,6 +93,9 @@ test("a finger moves between folders, and past the last one between sections", a
   await section("Inbox");
   await a.waitForTimeout(600);
   await drag(here.locator(".thread-list").last(), 100, 280);
+  await expect(here.getByRole("tab", { name: "Recent" })).toHaveAttribute("aria-selected", "true");
+  await a.waitForTimeout(600);
+  await drag(here.locator(".thread-list").nth(1), 100, 280);
   await expect(here.getByRole("tab", { name: "Unread" })).toHaveAttribute("aria-selected", "true");
   await a.waitForTimeout(600);
   await drag(here.locator(".thread-list").first(), 100, 280);

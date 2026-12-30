@@ -23,7 +23,7 @@ const OWN = 24;
 const MORE = 100;
 const SAVE_MS = 10_000;
 /** Instead of a place from the server: the message that comes after what's wanted. */
-const PLACE = "kite:";
+export const PLACE = "kite:";
 
 const store = roomStore<Stretch>("kite-history");
 /** Accounts that have left this device. Nothing may be written for them any more. */
@@ -79,11 +79,14 @@ const isMessage = (e: IRoomEvent) => (e.type === EventType.RoomMessage || e.type
 const raw = (ev: MatrixEvent) => ev.event as IRoomEvent;
 const settled = (ev: MatrixEvent) => !ev.status && !!ev.getId()?.startsWith("$");
 /** Where messages delete themselves, they do so here as well. */
-function oldestAllowed(room: Room): number {
+export function oldestAllowed(room: Room): number {
   const life = (room.currentState.getStateEvents("m.room.retention", "")?.getContent() as { max_lifetime?: unknown } | undefined)?.max_lifetime;
   return typeof life === "number" && life > 0 ? Date.now() - life : 0;
 }
-function current(room: Room): Stretch {
+/** Says something about another message: that it's deleted, or what it says now. */
+const isAbout = (e: IRoomEvent) => e.type === EventType.RoomRedaction || (e.content as { "m.relates_to"?: { rel_type?: string } })["m.relates_to"]?.rel_type === "m.replace";
+/** `about`: what the server sent about messages that aren't here. The SDK drops those, and a deleted message stayed on the device. */
+function current(room: Room, about: Iterable<IRoomEvent> = []): Stretch {
   let tl = room.getLiveTimeline();
   let events = tl.getEvents().filter(settled);
   for (let older = tl.getNeighbouringTimeline(Direction.Backward); older && events.length < KEPT; older = tl.getNeighbouringTimeline(Direction.Backward)) {
@@ -95,10 +98,12 @@ function current(room: Room): Stretch {
   // Replies in threads aren't part of the chat's own list, but the server sends them among the others.
   const ids = new Set(events.map((e) => e.getId()));
   const replies = room.getThreads().flatMap((t) => t.liveTimeline.getEvents()).filter((e) => settled(e) && !ids.has(e.getId()) && e.getTs() > from);
-  const all = [...events];
-  for (const r of replies.sort((a, b) => a.getTs() - b.getTs())) all.splice(Math.max(1, all.findLastIndex((e) => e.getTs() <= r.getTs()) + 1), 0, r);
+  const all = events.map(raw);
+  const known = new Set([...ids, ...replies.map((r) => r.getId())]);
+  const more = [...replies.map(raw), ...[...about].filter((e) => !known.has(e.event_id) && e.origin_server_ts > from)];
+  for (const r of more.sort((a, b) => a.origin_server_ts - b.origin_server_ts)) all.splice(Math.max(1, all.findLastIndex((e) => e.origin_server_ts <= r.origin_server_ts) + 1), 0, r);
   const token = tl.getPaginationToken(Direction.Backward);
-  return { events: all.map(raw), token: token?.startsWith(PLACE) ? undefined : token };
+  return { events: all, token: token?.startsWith(PLACE) ? undefined : token };
 }
 
 /* ---------- reading ---------- */
@@ -154,6 +159,7 @@ export function keepHistory(client: MatrixClient): () => void {
   const { tails } = news;
   /** Where each chat's last page ended. */
   const ends = new Map<string, string>();
+  const about = new Map<string, Map<string, IRoomEvent>>();
   const anchorOf = (roomId: string, token: string | null): string | undefined => {
     if (token?.startsWith(PLACE)) return token.slice(PLACE.length);
     const tail = tails.get(roomId);
@@ -176,10 +182,7 @@ export function keepHistory(client: MatrixClient): () => void {
       const anchor = !filter && anchorOf(roomId, from);
       const room = client.getRoom(roomId);
       if (!anchor || !room) return null;
-      // What was there from the start hasn't been put together with what's kept.
-      if (tails.has(roomId) && !together.has(roomId)) (together.add(roomId), changed.add(roomId));
-      await saveNow(roomId);
-      const chunk = before(await store.get(me, roomId), anchor, limit, oldestAllowed(room));
+      const chunk = before(await keeps.get(client)!(roomId), anchor, limit, oldestAllowed(room));
       return chunk && { chunk, start: from ?? "", end: PLACE + chunk.at(-1)!.event_id } as Page;
     };
     const page = await kept().catch(() => null) ?? await fromServer().catch(async (e: unknown) => {
@@ -188,6 +191,11 @@ export function keepHistory(client: MatrixClient): () => void {
       throw e;
     });
     if (page.end) ends.set(roomId, page.end);
+    for (const e of (page.chunk as IRoomEvent[]).filter(isAbout)) {
+      if (!about.has(roomId)) about.set(roomId, new Map());
+      about.get(roomId)!.set(e.event_id, e);
+      touch(roomId);
+    }
     return page;
   };
 
@@ -202,7 +210,7 @@ export function keepHistory(client: MatrixClient): () => void {
     const tail = tails.get(roomId);
     const old = await store.get(me, roomId);
     const heard = tail ? joined(old, tail) : old;
-    const here = current(room);
+    const here = current(room, about.get(roomId)?.values());
     // What the server sent is complete. What the SDK has on hand lacks the replies in threads it hasn't loaded.
     const ids = new Set(heard?.events.map((e) => e.event_id));
     const s = tail && heard && here.events.every((e) => ids.has(e.event_id)) ? heard : joined(heard, here);
@@ -224,6 +232,7 @@ export function keepHistory(client: MatrixClient): () => void {
   const onGone = (room: Room, membership: string) => {
     if (membership === "join") return;
     tails.delete(room.roomId);
+    about.delete(room.roomId);
     void store.forget(me, room.roomId).catch(() => undefined);
   };
   const onHide = () => document.visibilityState === "hidden" && save();
@@ -231,6 +240,12 @@ export function keepHistory(client: MatrixClient): () => void {
   client.on(RoomEvent.Redaction, onRedaction);
   client.on(RoomEvent.MyMembership, onGone);
   document.addEventListener("visibilitychange", onHide);
+  keeps.set(client, async (roomId) => {
+    // What was there from the start hasn't been put together with what's kept.
+    if (tails.has(roomId) && !together.has(roomId)) (together.add(roomId), changed.add(roomId));
+    await saveNow(roomId);
+    return store.get(me, roomId);
+  });
   topUps.set(client, async (room) => {
     touch(room.roomId);
     await saveNow(room.roomId);
@@ -256,6 +271,9 @@ export function keepHistory(client: MatrixClient): () => void {
     delete news.onChange;
   };
 }
+const keeps = new WeakMap<MatrixClient, (roomId: string) => Promise<Stretch | undefined>>();
+/** What this device has of a chat, up to its newest message. */
+export const kept = async (client: MatrixClient, roomId: string): Promise<Stretch | undefined> => keeps.get(client)?.(roomId);
 const topUps = new WeakMap<MatrixClient, (room: Room) => Promise<void>>();
 /** Fetches a bit more for a chat people are likely to open, without showing or decrypting it. */
 export const keepMore = async (client: MatrixClient, room: Room): Promise<void> => topUps.get(client)?.(room);

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { haptic, isTouch } from "@/platform";
 import { Icon, type IconName } from "./Icon";
@@ -8,7 +9,7 @@ import { closeMenu, useUi, type MenuItem } from "./store";
 export function MenuList({ items, onMore, onBack }: { items: MenuItem[]; onMore?: (items: MenuItem[]) => void; onBack?: () => void }) {
   return (
     <div className="menu" role="menu" tabIndex={-1}>
-      {onBack && <button type="button" role="menuitem" className="menu-back" onClick={onBack}><Icon name="back" size={20} /><span>Back</span></button>}
+      {onBack && <button type="button" role="menuitem" className="menu-back" onClick={onBack}><Icon name="back" size={20} /><span>{tr`Back`}</span></button>}
       {items.map((it) => (
         <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : ""} data-separator={it.separator || undefined} disabled={it.disabled} onClick={() => { if (it.more) return onMore?.(it.more); closeMenu(); it.onSelect(); }}>
           {it.icon && <Icon name={it.icon as IconName} size={20} />}

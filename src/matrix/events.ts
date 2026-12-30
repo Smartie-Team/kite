@@ -1,4 +1,5 @@
 /** Pure helpers for reading Matrix events: what is shown, how it is summarised, who did what. */
+import { tr, translate } from "@/i18n";
 import { wordsToText, type Word } from "@/speech/protocol";
 import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MatrixEvent, MsgType, THREAD_RELATION_TYPE, type MatrixClient, type Room } from "matrix-js-sdk";
 import { KEYS } from "@/config";
@@ -80,7 +81,7 @@ export function isVisible(ev: MatrixEvent, room: Room): boolean {
 /** Names the server was asked for, see `askName`. */
 export const askedNames = new WeakMap<Room, Map<string, string>>();
 export function memberName(room: Room, userId: string | undefined | null): string {
-  if (!userId) return "Someone";
+  if (!userId) return tr`Someone`;
   return room.getMember(userId)?.rawDisplayName || askedNames.get(room)?.get(userId) || userId.slice(1).split(":")[0] || userId;
 }
 
@@ -92,7 +93,7 @@ export function peopleIn(room: Room, content: Record<string, any>): People {
 }
 
 export function fileNameOf(content: Record<string, any>): string {
-  return [content.filename, content.body].find((v) => typeof v === "string") ?? "File";
+  return [content.filename, content.body].find((v) => typeof v === "string") ?? tr`File`;
 }
 /** Media captions share `body` with the file name; only a distinct `filename` makes it a caption. */
 export function captionOf(content: Record<string, any>): string | undefined {
@@ -124,37 +125,37 @@ const withNames = (text: string, room: Room) => text.replace(USER_ID, (id) => `@
 /** One-line summary for the chat list, replies, pins and notifications. */
 export function summarize(ev: MatrixEvent, room: Room): string {
   // Quotes, pinned messages and names of threads can still lead there.
-  if (isBlocked(ev)) return "From someone you blocked";
-  if (ev.isRedacted()) return "Deleted message";
-  if (ev.isDecryptionFailure()) return "Encrypted message";
-  if (ev.getType() === EventType.RoomMessageEncrypted) return "Encrypted message";
+  if (isBlocked(ev)) return tr`From someone you blocked`;
+  if (ev.isRedacted()) return tr`Deleted message`;
+  if (ev.isDecryptionFailure()) return tr`Encrypted message`;
+  if (ev.getType() === EventType.RoomMessageEncrypted) return tr`Encrypted message`;
   if (isPollStart(ev)) return `📊 ${pollQuestion(ev)}`;
-  if (isBeaconStart(ev)) return "📍 Live location";
+  if (isBeaconStart(ev)) return tr`📍 Live location`;
   if (isCallEvent(ev)) return callSummary(ev, room).text;
   const c = ev.getContent();
-  if (ev.getType() === EventType.Sticker) return `${c.body || ""} Sticker`.trim();
+  if (ev.getType() === EventType.Sticker) return tr`${c.body || ""} Sticker`.trim();
   if (ev.getType() === EventType.RoomMessage) {
     // A caption can have mentions and bold words like any text.
     const caption = captionOf(c) && withNames(plainBody(c), room);
     if (isGallery(c)) return caption ? `🖼 ${caption}` : galleryName(c);
     switch (c.msgtype) {
       case MsgType.Image:
-        return caption ? `🖼 ${caption}` : (c.info as { mimetype?: string })?.mimetype === "image/gif" ? "GIF" : "🖼 Photo";
+        return caption ? `🖼 ${caption}` : (c.info as { mimetype?: string })?.mimetype === "image/gif" ? tr`GIF` : tr`🖼 Photo`;
       case MsgType.Video:
-        return isRoundVideo(c) ? "🎥 Video message" : caption ? `📹 ${caption}` : "📹 Video";
+        return isRoundVideo(c) ? tr`🎥 Video message` : caption ? `📹 ${caption}` : tr`📹 Video`;
       case MsgType.Audio:
-        return isVoice(c) ? `🎤 ${caption ?? "Voice message"}` : `🎵 ${fileNameOf(c)}`;
+        return isVoice(c) ? `🎤 ${caption ?? tr`Voice message`}` : `🎵 ${fileNameOf(c)}`;
       case MsgType.File:
         return `📎 ${caption ?? fileNameOf(c)}`;
       case MsgType.Location:
-        return "📍 Location";
+        return tr`📍 Location`;
       case MsgType.Emote:
         return `${memberName(room, ev.getSender())} ${withNames(plainBody(c), room)}`;
       default:
         return withNames(plainBody(c), room);
     }
   }
-  return serviceText(ev, room) ?? "Message";
+  return serviceText(ev, room) ?? tr`Message`;
 }
 
 const textCache = new WeakMap<object, string>();
@@ -206,7 +207,7 @@ export function pollQuestion(ev: MatrixEvent): string {
   const c = ev.getContent();
   const start = (c[M_POLL_START.name] ?? c[M_POLL_START.altName]) as { question?: Record<string, unknown> } | undefined;
   const q = start?.question ?? {};
-  return String(q["m.text"] ?? q["org.matrix.msc1767.text"] ?? q.body ?? "Poll");
+  return String(q["m.text"] ?? q["org.matrix.msc1767.text"] ?? q.body ?? tr`Poll`);
 }
 
 export interface CallSummary {
@@ -240,12 +241,12 @@ function ringSummary(ev: MatrixEvent, room: Room): CallSummary {
   const direction = outgoing ? "Outgoing" : "Incoming";
   if (answered) {
     const secs = ended && Math.max(0, Math.round((ended.getTs() - answered.getTs()) / 1000));
-    return { text: `${direction} ${noun}${secs === undefined ? "" : ` (${formatCallDuration(secs)})`}`, video, missed: false, outgoing };
+    return { text: translate(`${direction} ${noun}`) + (secs === undefined ? "" : ` (${formatCallDuration(secs)})`), video, missed: false, outgoing };
   }
-  if (declined) return { text: `Declined ${noun}`, video, missed: !outgoing, outgoing };
+  if (declined) return { text: translate(`Declined ${noun}`), video, missed: !outgoing, outgoing };
   const expired = Date.now() - ev.getTs() > ((ev.getContent().lifetime as number) ?? 60_000);
-  if (ended || expired) return { text: outgoing ? `Cancelled ${noun}` : `Missed ${noun}`, video, missed: !outgoing, outgoing };
-  return { text: `${direction} ${noun}…`, video, missed: false, outgoing };
+  if (ended || expired) return { text: outgoing ? translate(`Cancelled ${noun}`) : translate(`Missed ${noun}`), video, missed: !outgoing, outgoing };
+  return { text: `${translate(`${direction} ${noun}`)}…`, video, missed: false, outgoing };
 }
 
 export function callSummary(ev: MatrixEvent, room: Room): CallSummary {
@@ -268,19 +269,19 @@ export function callSummary(ev: MatrixEvent, room: Room): CallSummary {
   const noun = video ? "video call" : "call";
   if (answered && ended) {
     const secs = Math.max(0, Math.round((ended.getTs() - answered.getTs()) / 1000));
-    return { text: `${outgoing ? "Outgoing" : "Incoming"} ${noun} (${formatCallDuration(secs)})`, video, missed: false, outgoing };
+    return { text: `${translate(`${outgoing ? "Outgoing" : "Incoming"} ${noun}`)} (${formatCallDuration(secs)})`, video, missed: false, outgoing };
   }
-  if (answered) return { text: `${outgoing ? "Outgoing" : "Incoming"} ${noun}`, video, missed: false, outgoing };
-  if (ended?.getType() === EventType.CallReject) return { text: `Declined ${noun}`, video, missed: !outgoing, outgoing };
+  if (answered) return { text: translate(`${outgoing ? "Outgoing" : "Incoming"} ${noun}`), video, missed: false, outgoing };
+  if (ended?.getType() === EventType.CallReject) return { text: translate(`Declined ${noun}`), video, missed: !outgoing, outgoing };
   const expired = Date.now() - ev.getTs() > ((c.lifetime as number) ?? 60_000);
-  if (ended || expired) return { text: outgoing ? `Cancelled ${noun}` : `Missed ${noun}`, video, missed: !outgoing, outgoing };
-  return { text: `${outgoing ? "Outgoing" : "Incoming"} ${noun}…`, video, missed: false, outgoing };
+  if (ended || expired) return { text: outgoing ? translate(`Cancelled ${noun}`) : translate(`Missed ${noun}`), video, missed: !outgoing, outgoing };
+  return { text: `${translate(`${outgoing ? "Outgoing" : "Incoming"} ${noun}`)}…`, video, missed: false, outgoing };
 }
 
 function formatCallDuration(secs: number): string {
-  if (secs < 60) return `${secs} sec`;
+  if (secs < 60) return tr`${secs} sec`;
   const m = Math.round(secs / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return m < 60 ? tr`${m} min` : tr`${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
 /** Text for the small centred notices ("Ann joined the group"). Null means the event isn't shown at all. */
@@ -301,41 +302,41 @@ function isSetup(ev: MatrixEvent, room: Room): boolean {
   }
 }
 export function serviceText(ev: MatrixEvent, room: Room): string | null {
-  if (!ev.isState()) return ev.getType() === GROUP_CALL_NOTIFY ? `${memberName(room, ev.getSender())} started a group call` : null;
+  if (!ev.isState()) return ev.getType() === GROUP_CALL_NOTIFY ? tr`${memberName(room, ev.getSender())} started a group call` : null;
   const who = memberName(room, ev.getSender());
   const c = ev.getContent();
   const prev = ev.getPrevContent();
   if (isSetup(ev, room)) return null;
   switch (ev.getType()) {
     case EventType.RoomCreate: {
-      const by = ev.getSender() === room.myUserId ? "You" : who;
+      const by = ev.getSender() === room.myUserId ? tr`You` : who;
       const name = room.currentState.getStateEvents(EventType.RoomName, "")?.getContent().name as string | undefined;
-      return name ? `${by} created “${name}”` : `${by} started the chat`;
+      return name ? tr`${by} created “${name}”` : tr`${by} started the chat`;
     }
     case EventType.RoomName:
-      return c.name ? `${who} changed the name to “${c.name}”` : `${who} removed the name`;
+      return c.name ? tr`${who} changed the name to “${c.name}”` : tr`${who} removed the name`;
     case EventType.RoomTopic:
-      return c.topic ? `${who} changed the description` : `${who} removed the description`;
+      return c.topic ? tr`${who} changed the description` : tr`${who} removed the description`;
     case EventType.RoomAvatar:
-      return c.url ? `${who} updated the photo` : `${who} removed the photo`;
+      return c.url ? tr`${who} updated the photo` : tr`${who} removed the photo`;
     case EventType.RoomEncryption:
-      return "Messages here are end-to-end encrypted";
+      return tr`Messages here are end-to-end encrypted`;
     case EventType.RoomTombstone:
-      return "This chat was upgraded";
+      return tr`This chat was upgraded`;
     case EventType.RoomPinnedEvents: {
       const now = (c.pinned as string[] | undefined) ?? [];
       const before = (prev.pinned as string[] | undefined) ?? [];
       const added = now.find((id) => !before.includes(id));
       if (!added) return null;
       const target = room.findEventById(added);
-      return target && !target.isRedacted() ? `${who} pinned “${truncate(summarize(target, room), 40)}”` : `${who} pinned a message`;
+      return target && !target.isRedacted() ? tr`${who} pinned “${truncate(summarize(target, room), 40)}”` : tr`${who} pinned a message`;
     }
     case EventType.RoomJoinRules:
       if (!prev.join_rule || prev.join_rule === c.join_rule) return null;
-      return c.join_rule === "public" ? `${who} made the chat public` : `${who} made the chat private`;
+      return c.join_rule === "public" ? tr`${who} made the chat public` : tr`${who} made the chat private`;
     case "m.room.retention":
     case "org.matrix.msc1763.retention":
-      return c.max_lifetime ? `${who} turned on auto-delete` : `${who} turned off auto-delete`;
+      return c.max_lifetime ? tr`${who} turned on auto-delete` : tr`${who} turned off auto-delete`;
     case EventType.RoomMember:
       return memberText(ev, room, who);
     default:
@@ -343,27 +344,33 @@ export function serviceText(ev: MatrixEvent, room: Room): string | null {
   }
 }
 
+/** Who came in with this, or null if it's about something else. */
+export const joinedBy = (ev: MatrixEvent, room: Room): string | null =>
+  ev.getType() === EventType.RoomMember && ev.getContent().membership === "join" && ev.getPrevContent().membership !== "join" ? personIn(ev, room) : null;
+const personIn = (ev: MatrixEvent, room: Room): string =>
+  (ev.getContent().displayname as string) || (ev.getPrevContent().displayname as string) || memberName(room, ev.getStateKey()!);
+
 function memberText(ev: MatrixEvent, room: Room, who: string): string | null {
   const c = ev.getContent();
   const prev = ev.getPrevContent();
   const targetId = ev.getStateKey()!;
   const self = targetId === ev.getSender();
-  const target = (c.displayname as string) || (prev.displayname as string) || memberName(room, targetId);
+  const target = personIn(ev, room);
   switch (c.membership) {
     case "join":
       if (prev.membership === "join") return null; // Profile changes are noise.
-      return `${target} joined`;
+      return tr`${target} joined`;
     case "invite":
-      return `${who} invited ${target}`;
+      return tr`${who} invited ${target}`;
     case "knock":
-      return `${target} asked to join`;
+      return tr`${target} asked to join`;
     case "ban":
-      return `${who} banned ${target}`;
+      return tr`${who} banned ${target}`;
     case "leave":
-      if (prev.membership === "ban") return `${who} unbanned ${target}`;
-      if (prev.membership === "invite") return self ? `${target} declined the invitation` : `${who} withdrew ${target}'s invitation`;
-      if (prev.membership === "knock") return self ? null : `${who} declined ${target}'s request`;
-      return self ? `${target} left` : `${who} removed ${target}`;
+      if (prev.membership === "ban") return tr`${who} unbanned ${target}`;
+      if (prev.membership === "invite") return self ? tr`${target} declined the invitation` : tr`${who} withdrew ${target}'s invitation`;
+      if (prev.membership === "knock") return self ? null : tr`${who} declined ${target}'s request`;
+      return self ? tr`${target} left` : tr`${who} removed ${target}`;
     default:
       return null;
   }

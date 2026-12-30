@@ -1,4 +1,5 @@
 /** Sticker and custom emoji packs, using the MSC2545 format shared with other Matrix clients. */
+import { tr } from "@/i18n";
 import { savedGifsKey } from "./session";
 import { type MatrixClient, type Room } from "matrix-js-sdk";
 import { KEYS } from "@/config";
@@ -105,7 +106,7 @@ export async function createSticker(file: File, usage: "sticker" | "emoticon"): 
   canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
-  if (!blob) throw new Error("Could not process the image");
+  if (!blob) throw new Error(tr`Could not process the image`);
   const { content_uri } = await getClient().uploadContent(blob, { name: file.name, type: blob.type });
   await addToPersonalPack({ mxc: content_uri, body: file.name.replace(/\.\w+$/, ""), info: { w: canvas.width, h: canvas.height, mimetype: blob.type, size: blob.size } }, usage);
 }

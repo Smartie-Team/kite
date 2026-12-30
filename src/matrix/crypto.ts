@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { ClientEvent, ClientPrefix, Method, type MatrixClient, type MatrixError, type MatrixEvent } from "matrix-js-sdk";
 import {
   CryptoEvent,
@@ -60,9 +61,9 @@ function uiaCallback(client: MatrixClient, knownPassword: string | null): UIAuth
       const data = (e as { data?: { session?: string; flows?: { stages: string[] }[] } }).data;
       if (!data?.flows) throw e;
       if (!data.flows.some((f) => f.stages.includes("m.login.password"))) {
-        throw new Error("Your server needs you to approve this on its account page first.");
+        throw new Error(tr`Your server needs you to approve this on its account page first.`);
       }
-      const password = knownPassword ?? (await requestPassword("Confirm your password to set up encryption"));
+      const password = knownPassword ?? (await requestPassword(tr`Confirm your password to set up encryption`));
       await makeRequest({
         type: "m.login.password",
         identifier: { type: "m.id.user", user: client.getSafeUserId() },
@@ -165,7 +166,7 @@ export async function showUnsavedKey(client: MatrixClient): Promise<void> {
   if (is === "works") tell(client, { newRecoveryKey: encoded });
   else if (is === "incomplete") await make(() => putOnServer(client, { privateKey, encodedPrivateKey: encoded }));
   else if (is === "replaced") {
-    if (useCryptoStore.getState().newRecoveryKey === encoded) toast("Another of your devices has made a newer recovery key. This one no longer works.");
+    if (useCryptoStore.getState().newRecoveryKey === encoded) toast(tr`Another of your devices has made a newer recovery key. This one no longer works.`);
     await forgetNewKey(client.getSafeUserId());
   }
 }
@@ -316,8 +317,8 @@ export function watchCrypto(client: MatrixClient): () => void {
   };
 }
 
-const CANT_OPEN = "Your account has a message backup that this device can't open. Enter your recovery key first, or make the new key on a device that shows your older messages.";
-const NO_IDENTITY = "This device doesn't have all of your account's keys. Enter your recovery key first, or make the new key on a device you've used for longer.";
+const CANT_OPEN = tr`Your account has a message backup that this device can't open. Enter your recovery key first, or make the new key on a device that shows your older messages.`;
+const NO_IDENTITY = tr`This device doesn't have all of your account's keys. Enter your recovery key first, or make the new key on a device you've used for longer.`;
 /** A new key would replace the old one without holding what it opened. */
 async function mayReplace(client: MatrixClient): Promise<{ backup: KeyBackupInfo | null }> {
   const backup = await backupOnServer(client);
@@ -377,7 +378,7 @@ async function putOnServer(client: MatrixClient, key: GeneratedSecretStorageKey)
   await crypto.bootstrapSecretStorage({ createSecretStorageKey: async () => key, setupNewSecretStorage: true, setupNewKeyBackup: !backup });
   await crypto.checkKeyBackupAndEnable();
   const is = await worth(client, key.privateKey as Uint8Array<ArrayBuffer>);
-  if (is !== "works") throw new Error("Your server hasn't stored the new recovery key completely. Kite will try again.");
+  if (is !== "works") throw new Error(tr`Your server hasn't stored the new recovery key completely. Kite will try again.`);
   tell(client, { newRecoveryKey: key.encodedPrivateKey! });
   await refreshCryptoStatus(client);
 }
@@ -413,7 +414,7 @@ export async function lostWithDevice(client: MatrixClient): Promise<{ recovery: 
 /** Trusts this device using the recovery key or passphrase, then restores message history. */
 export async function recoverWithKey(client: MatrixClient, input: string): Promise<{ restored: number; total: number }> {
   const entry = await client.secretStorage.getKey();
-  if (!entry) throw new Error("This account has no recovery key. Verify with another device instead.");
+  if (!entry) throw new Error(tr`This account has no recovery key. Verify with another device instead.`);
   const [keyId, info] = entry;
   let key: Uint8Array<ArrayBuffer> | null = null;
   try {
@@ -423,7 +424,7 @@ export async function recoverWithKey(client: MatrixClient, input: string): Promi
       key = (await deriveRecoveryKeyFromPassphrase(input, info.passphrase.salt, info.passphrase.iterations)) as Uint8Array<ArrayBuffer>;
     }
   }
-  if (!key || !(await client.secretStorage.checkKey(key, info))) throw new Error("That recovery key is not correct");
+  if (!key || !(await client.secretStorage.checkKey(key, info))) throw new Error(tr`That recovery key is not correct`);
   cachedKey = { keyId, key };
 
   const crypto = client.getCrypto()!;
@@ -433,11 +434,11 @@ export async function recoverWithKey(client: MatrixClient, input: string): Promi
     if (stored.slice(0, 3).every((under) => under?.[keyId])) {
       await crypto.bootstrapCrossSigning({});
       await crypto.crossSignDevice(client.getDeviceId()!);
-    } else if (!stored[3]?.[keyId]) throw new Error("This recovery key is right, but nothing is stored under it. Verify with another device instead.");
+    } else if (!stored[3]?.[keyId]) throw new Error(tr`This recovery key is right, but nothing is stored under it. Verify with another device instead.`);
     const backup = await backupOnServer(client);
     if (!backup) return { restored: 0, total: 0 };
     if (!(await opens(client, backup))) await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
-    if (!(await opens(client, backup))) throw new Error("Your recovery key is right, but it doesn't open the newest message backup. Make a new recovery key on a device that shows your older messages.");
+    if (!(await opens(client, backup))) throw new Error(tr`Your recovery key is right, but it doesn't open the newest message backup. Make a new recovery key on a device that shows your older messages.`);
     await crypto.checkKeyBackupAndEnable();
     const { imported, total } = await crypto.restoreKeyBackup();
     return { restored: imported, total };

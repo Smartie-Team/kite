@@ -1,5 +1,5 @@
 import { MatrixEvent, type Room } from "matrix-js-sdk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildTimeline } from "@/features/chat/timelineModel";
 import { inFolder, newFolder } from "@/matrix/folders";
 import type { Chat } from "@/matrix/rooms";
@@ -20,6 +20,18 @@ describe("buildTimeline", () => {
     const [g] = groups([msg("@a:hs", T, photo), msg("@a:hs", T + 500, photo), msg("@a:hs", T + 900, photo)]);
     expect(g!.items).toHaveLength(1);
     expect(g!.items[0]!.album).toHaveLength(3);
+  });
+  it.each(["en", "uk"])("shows people who came in one after another as one line, in %s", async (lang) => {
+    vi.resetModules();
+    vi.stubGlobal("navigator", { ...navigator, language: lang, languages: [lang], userAgent: "" });
+    const { buildTimeline } = await import("@/features/chat/timelineModel");
+    const { MatrixEvent } = await import("matrix-js-sdk");
+    const join = (name: string) => new MatrixEvent({ type: "m.room.member", state_key: `@${name}:hs`, event_id: `$${n++}`, sender: `@${name}:hs`, origin_server_ts: T, room_id: "!r", content: { membership: "join", displayname: name } });
+    const lines = buildTimeline(["Ann", "Bo", "Cy", "Di"].map(join), room, { unreadAfter: null, me: "@me:hs" }).flatMap((d) => d.blocks).flatMap((b) => (b.kind === "service" ? [b.text] : []));
+    vi.unstubAllGlobals();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("Ann, Bo");
+    expect(lines[0]).toMatch(lang === "uk" ? /2 .*[а-яії]/ : /2 more joined/);
   });
   it("puts the unread line after the last read message", () => {
     const events = [msg("@a:hs", T), msg("@a:hs", T + 1000)];

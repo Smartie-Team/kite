@@ -1,4 +1,5 @@
 /** Downloading, decrypting and caching media, plus the encryption used for uploads. */
+import { tr } from "@/i18n";
 import type { MatrixClient } from "matrix-js-sdk";
 import type { EncryptedFile } from "matrix-js-sdk/lib/types";
 import { useEffect, useState } from "react";
@@ -105,10 +106,10 @@ async function fetchBytes(client: MatrixClient, mxc: string, thumb?: ThumbSize, 
     return hit;
   }
   const url = client.mxcUrlToHttp(mxc, thumb?.w, thumb?.h, thumb ? (thumb.crop ? "crop" : "scale") : undefined, false, true, true);
-  if (!url) throw new Error("Invalid media address");
+  if (!url) throw new Error(tr`Invalid media address`);
   // Kite has a store of its own for this, which it can empty. The browser's would outlive the account.
   const res = await fetch(url, { headers: { Authorization: `Bearer ${client.getAccessToken()}` }, signal, cache: "no-store" });
-  if (!res.ok) throw new Error(res.status === 404 ? "This file is no longer available" : `Download failed (${res.status})`);
+  if (!res.ok) throw new Error(res.status === 404 ? tr`This file is no longer available` : tr`Download failed (${res.status})`);
   const type = res.headers.get("content-type") ?? "application/octet-stream";
   let data: ArrayBuffer;
   const total = Number(res.headers.get("content-length") ?? 0);
@@ -279,7 +280,7 @@ export async function encryptAttachment(data: ArrayBuffer): Promise<{ data: Arra
 
 export async function decryptAttachment(data: ArrayBuffer, file: EncryptedFile): Promise<ArrayBuffer> {
   const hash = unpad(b64(new Uint8Array(await crypto.subtle.digest("SHA-256", data))));
-  if (hash !== unpad(file.hashes.sha256 ?? "")) throw new Error("This file was damaged or tampered with");
+  if (hash !== unpad(file.hashes.sha256 ?? "")) throw new Error(tr`This file was damaged or tampered with`);
   const key = await crypto.subtle.importKey("raw", fromUnpadded(file.key.k), "AES-CTR", false, ["decrypt"]);
   return crypto.subtle.decrypt({ name: "AES-CTR", counter: fromUnpadded(file.iv), length: 64 }, key, data);
 }
