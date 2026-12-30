@@ -36,7 +36,7 @@ import { MenuHost, ToastHost } from "./ui/Menu";
 import { isClaimed, Pager } from "./ui/Pager";
 import { away, isAway } from "./ui/away";
 import { useTabLens } from "./ui/tabLens";
-import { openMenu, toast, useUi, type InfoPage, type Tab } from "./ui/store";
+import { closeModal, openMenu, toast, useUi, type InfoPage, type Tab } from "./ui/store";
 import { APP_NAME } from "./config";
 
 export function App() {
@@ -74,9 +74,13 @@ export function App() {
 function ModalHost({ locked }: { locked: boolean }) {
   const modal = useUi((s) => s.modal);
   const { value, leaving } = usePresence(modal, 260);
-  const shown = useRef({ modal, n: 0 });
-  if (modal && modal !== shown.current.modal) shown.current = { modal, n: shown.current.n + 1 };
-  if (!value || (leaving && locked)) return null;
+  const client = useClientStore((s) => s.client);
+  const shown = useRef({ modal, client, n: 0 });
+  if (modal && modal !== shown.current.modal) shown.current = { modal, client, n: shown.current.n + 1 };
+  // Another device can sign this one out at any time. What was open for that account goes with it.
+  const over = !!shown.current.client && !client;
+  useEffect(() => (over ? closeModal() : undefined), [over]);
+  if (!value || over || (leaving && locked)) return null;
   return <div key={shown.current.n} className="modal-host" data-leaving={leaving || undefined} inert={leaving}>{value}</div>;
 }
 

@@ -24,7 +24,7 @@ const thread = {
 const room = {
   roomId: "!r:hs", myUserId: ME,
   getThread: () => (loaded ? thread : null),
-  getLastUnthreadedReceiptFor: () => (wholeChat ? { ts: wholeChat } : undefined),
+  getReadReceiptForUserId: () => null, getLastUnthreadedReceiptFor: () => (wholeChat ? { ts: wholeChat } : undefined),
   get cachedThreadReadReceipts() { return new Map([["$root", aside]]); },
 } as unknown as Room;
 const left = (counted = 0) => heldUnread(room, "$root", counted);

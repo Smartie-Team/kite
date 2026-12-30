@@ -1,11 +1,15 @@
-import { EventStatus,
+import {
   ClientEvent,
+  Direction,
+  EventStatus,
   EventType,
   JoinRule,
   KnownMembership,
   NotificationCountType,
   RestrictedAllowType,
-  type MatrixClient,
+  THREAD_RELATION_TYPE,
+  ThreadFilterType,
+  type EventTimeline, type MatrixClient,
   type MatrixEvent,
   Room,
 } from "matrix-js-sdk";
@@ -15,11 +19,13 @@ import { chatLevel, chosenLevel, setChatLevel, type ChatLevel } from "./chatNoti
 import { isQuiet, threadLevel } from "./threadNotify";
 import { getClient, pokeSync } from "./client";
 import { caughtUp } from "./rounds";
-import { isCallEvent, isMentionOf, isMessageLike, memberName, sendState, serviceText, summarize, type SendState } from "./events";
+import { askedNames, hasReadBy, isBlocked, isCallEvent, isMentionOf, isMessageLike, memberName, sendState, serviceText, setBlocked, summarize, type SendState } from "./events";
 import { heldMentions, heldThreads, heldUnread, hold, release } from "./held";
 import { atOnce, forgetHopes, withHopes } from "./hopes";
 import { attachHub, bump, onRoomsChanged } from "./hub";
-import { isStray, lastReply, ownReceipt, readIndex, straysAfterRead, unreadReplies, unseenStrays } from "./strays";
+import type { Thread } from "matrix-js-sdk/lib/models/thread";
+import { loadThread } from "./threadLoad";
+import { isStray, lastRead, lastReply, ownReceipt, readIndex, straysAfterRead, unreadReplies, unseenStrays } from "./strays";
 
 export type ChatKind = "dm" | "group" | "channel" | "saved" | "space";
 
@@ -124,7 +130,7 @@ function nameOfGone(client: MatrixClient, room: Room, peerId: string): string | 
   return (last!.getContent().displayname as string) || (last!.getPrevContent().displayname as string) || client.getUser(peerId)?.displayName || memberName(room, peerId);
 }
 
-const PREVIEW_CACHE = new WeakMap<Room, { key: string; event: MatrixEvent | null }>();
+let PREVIEW_CACHE = new WeakMap<Room, { key: string; event: MatrixEvent | null }>();
 function lastDisplayable(room: Room): MatrixEvent | null {
   const events = room.getLiveTimeline().getEvents();
   const pending = room.getPendingEvents();
@@ -133,18 +139,14 @@ function lastDisplayable(room: Room): MatrixEvent | null {
   if (sending && (sending.status !== EventStatus.NOT_SENT || sending.getTs() >= (events.at(-1)?.getTs() ?? 0))) return sending;
   const key = `${events.length}:${events.at(-1)?.getId()}:${events.at(-1)?.isRedacted()}`;
   const hit = PREVIEW_CACHE.get(room);
-  if (hit?.key === key && hit.event && !hit.event.isRedacted()) return hit.event;
-  let found: MatrixEvent | null = null;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const ev = events[i]!;
-    if (ev.isRedacted() || (ev.threadRootId && ev.threadRootId !== ev.getId())) continue;
-    if (isMessageLike(ev) || isCallEvent(ev) || serviceText(ev, room)) {
-      found = ev;
-      break;
-    }
+  if (hit?.key === key && hit.event && !hit.event.isRedacted() && !isBlocked(hit.event)) return hit.event;
+  let found: MatrixEvent | undefined;
+  // What came after a gap may be nothing but reactions. Once the gap is filled, what's before it is linked to that.
+  for (let line: EventTimeline | null = room.getLiveTimeline(); line && !found; line = line.getNeighbouringTimeline(Direction.Backward)) {
+    found = line.getEvents().findLast((ev) => !ev.isRedacted() && (!ev.threadRootId || ev.threadRootId === ev.getId()) && (isMessageLike(ev) || isCallEvent(ev) || serviceText(ev, room)));
   }
-  PREVIEW_CACHE.set(room, { key, event: found });
-  return found;
+  PREVIEW_CACHE.set(room, { key, event: found ?? null });
+  return found ?? null;
 }
 
 /** The newest reply in any thread. A chat where people only write in threads is still an active one. */
@@ -157,22 +159,40 @@ function lastInThreads(room: Room): MatrixEvent | null {
   return found;
 }
 
+const cameIn = (e: MatrixEvent, me: string) => e.getType() === EventType.RoomMember && e.getStateKey() === me && e.getContent().membership === "join" && e.getPrevContent().membership !== "join";
 /**
- * The server only counts messages that would notify, so muted chats report zero.
- * Count what's loaded after our read receipt to show them a (grey) number too.
+ * What someone hasn't read in the chat itself, going by receipts and own messages. The server counts other things: it goes on
+ * counting what was deleted since, doesn't take an own message from another device as having read what's before it, and says
+ * zero for muted chats. Undefined if reading stopped further up than what's on this device.
  */
-export function localUnread(room: Room, me: string): number {
-  if (!room.getEventReadUpTo(me)) return 0;
-  const events = room.getLiveTimeline().getEvents();
-  const read = readIndex(room, me, events);
-  let n = 0;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const ev = events[i]!;
-    if (i <= read || ev.getSender() === me) return n;
-    if (isMessageLike(ev) && !ev.isRedacted()) n++;
+export function unreadHere(room: Room, me: string): MatrixEvent[] | undefined {
+  // Someone who has never read anything here begins with what came after they joined.
+  const start = lastRead(room, me)
+    ? () => Math.max(readIndex(room, me, events), events.findLastIndex((e) => hasReadBy(e, me)))
+    : () => events.findLastIndex((e) => hasReadBy(e, me) || cameIn(e, me));
+  let line = room.getLiveTimeline();
+  let events = line.getEvents();
+  let from = start();
+  // Once a gap has been filled, what's before it is linked to the newest part.
+  for (let older = line.getNeighbouringTimeline(Direction.Backward); from < 0 && older; older = line.getNeighbouringTimeline(Direction.Backward)) {
+    line = older;
+    events = [...line.getEvents(), ...events];
+    from = start();
   }
-  return n;
+  if (from < 0 && (line.getPaginationToken(Direction.Backward) || !lastRead(room, me))) return undefined;
+  return events.slice(from + 1).filter((e) => (isMessageLike(e) || isCallEvent(e)) && !e.isRedacted());
 }
+/** What came after the last message someone has read, as far as it's on this device. */
+function newOnDevice(room: Room, me: string): MatrixEvent[] {
+  const here = unreadHere(room, me);
+  const read = lastRead(room, me);
+  if (here || !read) return here ?? [];
+  const older = beforeGap.get(room);
+  return [...(older?.read === read ? older.unread : []), ...room.getLiveTimeline().getEvents()].filter((e) => isMessageLike(e) && !e.isRedacted());
+}
+/** What was unread when a gap came. It still is, as long as the receipt hasn't moved, until the gap is filled. */
+const beforeGap = new WeakMap<Room, { read: string | null; unread: MatrixEvent[] }>();
+export const localUnread = (room: Room, me: string): number => newOnDevice(room, me).length;
 
 /**
  * The threads each server says have something unread. In encrypted chats the SDK drops the server's count, misses the reply
@@ -209,8 +229,78 @@ Room.prototype.setThreadUnreadNotificationCount = function (threadId, type, coun
   }
   setCount.call(this, threadId, type, count);
 };
-const mentionsIn = (room: Room, threadId: string): number =>
-  Math.max(room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Highlight), heldMentions(room, threadId));
+/**
+ * Something this person wrote on another device may have set all threads to zero before new replies even got here. So those
+ * are held as well, unless a receipt says that they've been read.
+ */
+const { addLiveEvents } = Room.prototype;
+Room.prototype.addLiveEvents = async function (this: Room, ...args: Parameters<typeof addLiveEvents>) {
+  // The first answer after signing in is history. What's unread there only the server knows.
+  const news = !args[1].fromCache && !!this.client.getSyncState() && !isMuted(this.client, this.roomId);
+  const held = new Map(heldThreads(this).map((id) => [id, heldUnread(this, id, 0)]));
+  await addLiveEvents.apply(this, args);
+  // A chat that has just been joined comes with its history as well.
+  if (!news || (args[1].timelineWasEmpty && !gaps.has(this))) return void gaps.delete(this);
+  const joined = args[0].findLastIndex((e) => cameIn(e, this.myUserId));
+  if (joined >= 0) gaps.delete(this);
+  const came = new Map<string, MatrixEvent[]>();
+  for (const ev of args[0].slice(joined + 1)) {
+    const id = ev.threadRootId;
+    if (!id || id === ev.getId()) continue;
+    // An own reply says that everything before it has been read.
+    if (hasReadBy(ev, this.myUserId)) came.set(id, []), held.delete(id);
+    else if (isMessageLike(ev) && !ev.isRedacted()) came.set(id, [...(came.get(id) ?? []), ev]);
+  }
+  for (const [id, replies] of came) holdNew(this, id, held.get(id) ?? 0, replies);
+  void newInGap(this, args[0].some((e) => e.getSender() === this.myUserId)).catch(() => undefined);
+};
+function holdNew(room: Room, id: string, before: number, replies: MatrixEvent[]): void {
+  const want = before + replies.length;
+  if (isQuiet(threadLevel(room.client, id)) || threadUnread(room, id) >= want) return;
+  hold(room, id, want - countedIn(room, id), heldMentions(room, id) + replies.filter((e) => isMentionOf(room.client, e)).length);
+}
+/** After a gap the news have only the last few messages. What else is new in a thread shows once it has loaded. */
+function holdSince(room: Room, newest: number, thread: Thread, unread: number): void {
+  void loadThread(thread).then(() => {
+    const own = thread.timeline.findLastIndex((e) => e.getId() !== thread.id && hasReadBy(e, room.myUserId));
+    const joined = room.getMember(room.myUserId)?.events.member;
+    const since = joined && cameIn(joined, room.myUserId) ? Math.max(newest, joined.getTs()) : newest;
+    const came = thread.timeline.slice(own + 1).filter((e) => e.getTs() > since && e.getId() !== thread.id && isMessageLike(e) && !e.isRedacted());
+    if (!came.length) return;
+    holdNew(room, thread.id, own >= 0 && thread.timeline[own]!.getTs() > newest ? 0 : unread, came);
+    bump(room.roomId);
+  }, () => undefined);
+}
+/** Until the news after a gap are in: when the newest message was that was here before, and which threads were. */
+const gaps = new WeakMap<Room, { newest: number; threads: Set<string> }>();
+const { resetLiveTimeline } = Room.prototype;
+Room.prototype.resetLiveTimeline = function (this: Room, ...args: Parameters<typeof resetLiveTimeline>) {
+  const threads = this.client.getSyncState() && !isMuted(this.client, this.roomId) ? this.getThreads() : [];
+  const newest = Math.max(0, ...[...this.getLiveTimeline().getEvents(), ...threads.flatMap((t) => t.replyToEvent ?? [])].map((e) => e.getTs()));
+  const before = threads.map((t) => [t, threadUnread(this, t.id)] as const);
+  beforeGap.set(this, { read: lastRead(this, this.myUserId), unread: newOnDevice(this, this.myUserId) });
+  resetLiveTimeline.apply(this, args);
+  if (!newest) return;
+  gaps.set(this, { newest, threads: new Set(threads.map((t) => t.id)) });
+  for (const [thread, unread] of before) holdSince(this, newest, thread, unread);
+};
+/** Threads that began in the gap. If this person wrote something meanwhile, the server may not say a word about them. */
+async function newInGap(room: Room, silent: boolean): Promise<void> {
+  const gap = gaps.get(room);
+  gaps.delete(room);
+  if (!gap) return;
+  if (silent) {
+    const { chunk } = await room.client.createThreadListMessagesRequest(room.roomId, null, 20, Direction.Backward, ThreadFilterType.All);
+    const roots = chunk.map(room.client.getEventMapper()).filter((e) => !room.getThread(e.getId()!) && (e.getServerAggregatedRelation<{ latest_event?: { origin_server_ts?: number } }>(THREAD_RELATION_TYPE.name)?.latest_event?.origin_server_ts ?? 0) > gap.newest);
+    room.processThreadRoots(roots, false);
+  }
+  for (const thread of room.getThreads()) if (!gap.threads.has(thread.id)) holdSince(room, gap.newest, thread, 0);
+}
+const mentionsIn = (room: Room, threadId: string): number => {
+  const counted = Math.max(room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Highlight), heldMentions(room, threadId));
+  const here = counted ? stillThere(room, threadId) : undefined;
+  return here && !here.some((e) => e.isBeingDecrypted()) ? Math.min(counted, here.filter((e) => isMentionOf(room.client, e)).length) : counted;
+};
 /** Unread replies in one thread. */
 export function threadUnread(room: Room, threadId: string): number {
   const strays = unseenStrays(room, room.myUserId, threadId);
@@ -224,8 +314,9 @@ export function threadUnread(room: Room, threadId: string): number {
     if (known) return known.length;
   }
   const counted = countedIn(room, threadId);
+  const most = stillThere(room, threadId)?.length ?? Infinity;
   // In encrypted chats the SDK counts by itself, and already puts the strays in the thread.
-  return counted + heldUnread(room, threadId, counted) + (encrypted && total ? 0 : strays);
+  return Math.min(most, counted + heldUnread(room, threadId, counted)) + (encrypted && total ? 0 : strays);
 }
 /**
  * The reply after which the unread ones begin, or null if everything is read. Undefined if that's further up than `events` go.
@@ -245,6 +336,46 @@ export function threadPlace(room: Room, threadId: string, events: MatrixEvent[],
   if (receipt) return whole ? before(others.find((e) => e.getTs() > receipt.data.ts)) : undefined;
   return others.length >= count ? before(others.at(-count)) : undefined;
 }
+/** What can be unread at most, if the whole thread is on this device. The server goes on counting replies that were deleted. */
+function stillThere(room: Room, threadId: string): MatrixEvent[] | undefined {
+  const thread = room.getThread(threadId);
+  if (!thread) return emptied.get(room)?.has(threadId) ? [] : undefined;
+  if (!thread.initialEventsFetched || thread.liveTimeline.getPaginationToken(Direction.Backward) || thread.liveTimeline.getNeighbouringTimeline(Direction.Backward)) return undefined;
+  const events = thread.liveTimeline.getEvents();
+  return events.slice(events.findLastIndex((e) => hasReadBy(e, room.myUserId) && e.getId() !== threadId) + 1)
+    .filter((e) => e.getId() !== threadId && isMessageLike(e) && !e.isRedacted() && !isStray(e, thread));
+}
+/** Threads whose last reply was deleted. Neither the SDK nor the server lists them any more, but the server still counts them. */
+const emptied = new WeakMap<Room, Set<string>>();
+const askedFor = new WeakMap<Room, Set<string>>();
+/**
+ * The server only sends the names of people whose messages are in the news. After a gap the last message may be from someone
+ * else, and all there was to show was a piece of their address.
+ */
+export function askName(room: Room, userId: string): void {
+  if (room.getMember(userId)) return;
+  const names = askedNames.get(room) ?? new Map<string, string>();
+  if (names.has(userId)) return;
+  askedNames.set(room, names.set(userId, ""));
+  room.client.getStateEvent(room.roomId, EventType.RoomMember, userId).then((c) => {
+    if (typeof c.displayname !== "string") return;
+    names.set(userId, c.displayname);
+    bump(room.roomId);
+  }, () => void names.delete(userId));
+}
+/** An unread thread that isn't here may just not have come yet. So ask once. */
+function askAbout(room: Room, threadId: string): void {
+  const ids = askedFor.get(room) ?? new Set<string>();
+  if (ids.has(threadId)) return;
+  askedFor.set(room, ids.add(threadId));
+  room.client.relations(room.roomId, threadId, THREAD_RELATION_TYPE.name, null, { limit: 1 }).then(({ events }) => {
+    if (events.length) return;
+    // Still being loaded. Asked again if it goes away after that.
+    if (room.getThread(threadId)) return void ids.delete(threadId);
+    emptied.set(room, (emptied.get(room) ?? new Set()).add(threadId));
+    bump(room.roomId);
+  }, () => void ids.delete(threadId));
+}
 /** What the server and the SDK count in a thread, without strays. */
 function countedIn(room: Room, threadId: string): number {
   const total = room.getThreadUnreadNotificationCount(threadId, NotificationCountType.Total);
@@ -257,7 +388,7 @@ function countedIn(room: Room, threadId: string): number {
   let n = 0;
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i]!;
-    if (ev.getId() === threadId || ev.getId() === readUpTo || ev.getSender() === me) break;
+    if (ev.getId() === threadId || ev.getId() === readUpTo || hasReadBy(ev, me)) break;
     if (isMessageLike(ev) && !ev.isRedacted() && !isStray(ev, thread)) n++;
   }
   return n;
@@ -268,7 +399,7 @@ function unnoticed(room: Room, threadId: string): number {
   const readUpTo = (thread && ownReceipt(thread, room.myUserId))?.eventId;
   if (!thread || !readUpTo) return 0;
   const events = thread.liveTimeline.getEvents();
-  const from = events.findLastIndex((e) => e.getId() === readUpTo || e.getSender() === room.myUserId);
+  const from = events.findLastIndex((e) => e.getId() === readUpTo || hasReadBy(e, room.myUserId));
   return from < 0 ? 0 : events.slice(from + 1).filter((e) => isMessageLike(e) && !e.isRedacted() && !isStray(e, thread)).length;
 }
 /**
@@ -280,8 +411,9 @@ export function isMentioned(room: Room, unread: number, threadId?: string, last?
   // Between two people everything is meant for the other one.
   if (unread <= 0 || peerIdOf(room)) return false;
   // The "@" button in the thread leads to these, so this says the same.
-  const known = threadId && unreadReplies(room, threadId, room.getThread(threadId)?.liveTimeline.getEvents() ?? []);
+  const known = threadId ? unreadReplies(room, threadId, room.getThread(threadId)?.liveTimeline.getEvents() ?? []) : unreadHere(room, room.myUserId);
   if (known && known.length && !known.some((e) => e.isBeingDecrypted())) return known.some((e) => isMentionOf(room.client, e));
+  if (!threadId && newOnDevice(room, room.myUserId).some((e) => isMentionOf(room.client, e))) return true;
   const type = NotificationCountType.Highlight;
   if ((threadId ? mentionsIn(room, threadId) : room.getRoomUnreadNotificationCount(type)) > 0) return true;
   if (!room.hasEncryptionStateEvent()) return false;
@@ -289,7 +421,7 @@ export function isMentioned(room: Room, unread: number, threadId?: string, last?
   let left = unread;
   for (let i = events.length - 1; i >= 0 && left > 0; i--) {
     const ev = events[i]!;
-    if (ev.getSender() === room.myUserId) return false;
+    if (hasReadBy(ev, room.myUserId)) return false;
     if (!isMessageLike(ev) || ev.isRedacted() || (!threadId && ev.threadRootId && ev.threadRootId !== ev.getId())) continue;
     left--;
     if (!ev.isBeingDecrypted() && room.client.getPushActionsForEvent(ev)?.tweaks?.highlight) return true;
@@ -304,6 +436,7 @@ function allThreadsUnread(room: Room): { all: number; loud: number; held: number
     const level = threadLevel(room.client, id);
     // A mention in a quiet thread still counts.
     const n = isQuiet(level) ? mentionsIn(room, id) : threadUnread(room, id);
+    if (n && !room.getThread(id)) askAbout(room, id);
     sum.mentioned ||= isMentioned(room, n, id);
     sum.all += n;
     if (level === "all") sum.loud += n;
@@ -354,7 +487,10 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
       // Who has read a thread isn't known here, and one tick would say nobody has.
       lastOwn = previewInThread && state === "sent" ? null : state;
     }
-    if (messageLike && kind === "group") previewSender = last.getSender() === me ? "You" : memberName(room, last.getSender());
+    if (messageLike && kind === "group") {
+      previewSender = last.getSender() === me ? "You" : memberName(room, last.getSender());
+      if (last.getSender()) askName(room, last.getSender()!);
+    }
   }
 
   // Also when others have written since, or it was in a thread: someone has to look after it.
@@ -366,9 +502,11 @@ function summarizeRoom(client: MatrixClient, room: Room): Chat | null {
   // Threads have a list of their own, so their replies don't keep a chat unread after someone has read it.
   const counted = room.getRoomUnreadNotificationCount(NotificationCountType.Total);
   const total = counted && !room.hasEncryptionStateEvent() ? Math.max(0, counted - straysAfterRead(room, me).length) : counted;
-  const highlight = room.getUnreadNotificationCount(NotificationCountType.Highlight);
+  const here = membership === "join" ? unreadHere(room, me) : undefined;
+  const mentions = here?.filter((e) => isMentionOf(client, e)).length;
+  const highlight = room.getUnreadNotificationCount(NotificationCountType.Highlight) - (mentions === undefined ? 0 : room.getRoomUnreadNotificationCount(NotificationCountType.Highlight) - mentions);
   const threads = membership === "join" && kind !== "space" ? allThreadsUnread(room) : { all: 0, loud: 0, held: 0, mentioned: false };
-  const unread = membership === "invite" ? 1 : kind === "saved" ? 0 : Math.max(total, localUnread(room, me));
+  const unread = membership === "invite" ? 1 : kind === "saved" ? 0 : (here?.length ?? Math.max(total, localUnread(room, me)));
   const mentionedHere = membership === "join" && isMentioned(room, unread);
   const pin = room.tags["m.favourite"];
   const peer = peerId ? room.getMember(peerId) : null;
@@ -454,6 +592,7 @@ function sameChat(a: Chat, b: Chat): boolean {
 /** Keeps the chat list in step with the client. Returns a cleanup function. */
 export function watchChats(client: MatrixClient): () => void {
   directs = directMap(client);
+  setBlocked(client.getIgnoredUsers());
   const recompute = (ids: Iterable<string>) => {
     const chats = new Map(useChats.getState().chats);
     let changed = false;
@@ -476,7 +615,11 @@ export function watchChats(client: MatrixClient): () => void {
   const onAccountData = (ev: MatrixEvent) => {
     const type = ev.getType();
     if (type === EventType.Direct) directs = directMap(client);
-    if (type === EventType.Direct || type === EventType.PushRules || type === KEYS.savedMessages) all().forEach(bump);
+    if (type === EventType.IgnoredUserList) {
+      setBlocked(client.getIgnoredUsers());
+      PREVIEW_CACHE = new WeakMap();
+    }
+    if (type === EventType.Direct || type === EventType.PushRules || type === EventType.IgnoredUserList || type === KEYS.savedMessages) all().forEach(bump);
   };
   client.on(ClientEvent.AccountData, onAccountData);
   return () => {

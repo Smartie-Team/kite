@@ -5,7 +5,7 @@
  */
 import { ReceiptType, type MatrixClient, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
 import { getSettings } from "@/settings";
-import { isMessageLike } from "./events";
+import { hasReadBy, isMessageLike } from "./events";
 
 const seen = new WeakMap<Room, Set<string>>();
 export const isStray = (ev: MatrixEvent, thread: Thread) => ev.getId() !== thread.id && !ev.isRelation() && !ev.isRedacted() && !ev.isSending() && isMessageLike(ev);
@@ -19,18 +19,23 @@ export function ownReceipt(where: Receipts, me: string, real = false): Receipt |
 }
 
 /**
+ * The message that was read last. After a gap it may not be on this device, and then the SDK acts as if there were no receipt
+ * at all, so nothing counted as new.
+ */
+export const lastRead = (room: Room, me: string): string | null => room.getEventReadUpTo(me) ?? ownReceipt(room, me)?.eventId ?? null;
+/**
  * Everything written up to this time has been read in the chat. The SDK sticks to an older receipt it made up itself
  * when the server's is on a message it didn't know at the time, so the later of the two counts.
  */
 export function readTs(room: Room, me: string): number {
-  const id = room.getEventReadUpTo(me);
+  const id = lastRead(room, me);
   const real = ownReceipt(room, me, true);
   return Math.max((id && room.findEventById(id)?.getTs()) || 0, real ? (room.findEventById(real.eventId)?.getTs() ?? real.data.ts) : 0) || Infinity;
 }
 /** The last of these events that has been read, or -1. The receipt itself may be on a message in a thread. */
 export function readIndex(room: Room, me: string, events: MatrixEvent[]): number {
   const at = (id?: string | null) => (id ? events.findIndex((e) => e.getId() === id) : -1);
-  const id = room.getEventReadUpTo(me);
+  const id = lastRead(room, me);
   const real = ownReceipt(room, me, true)?.eventId;
   const i = Math.max(at(id), at(real));
   if (!id || (at(id) >= 0 && (!real || at(real) >= 0))) return i;
@@ -72,6 +77,16 @@ export async function settleStrays(client: MatrixClient, room: Room, unreadInCha
 }
 
 /**
+ * A receipt that names no thread is for the whole chat, threads included. It says when it was sent, which is later than what
+ * was read, so the message it's on tells more. `known` is whether that message is here.
+ */
+export function readEverywhere(room: Room, me: string): { ts: number; known: boolean } {
+  const receipt = ownReceipt(room, me, true);
+  const ev = receipt && !receipt.data.thread_id ? room.findEventById(receipt.eventId) : undefined;
+  return { ts: ev?.getTs() ?? room.getLastUnthreadedReceiptFor(me)?.ts ?? 0, known: !!ev };
+}
+
+/**
  * The replies someone hasn't read, going by receipts and own replies instead of what the server counts: that count is lost
  * with any receipt, and has things in it that nobody sees. Undefined if `events` don't reach back to where reading stopped.
  */
@@ -79,15 +94,14 @@ export function unreadReplies(room: Room, threadId: string, events: MatrixEvent[
   const thread = room.getThread(threadId);
   const me = room.myUserId;
   const receipts = thread ? [ownReceipt(thread, me), ownReceipt(thread, me, true)].filter((r) => r !== null) : [];
-  if (!thread || !receipts.length) return undefined;
+  const { ts: chatTs, known } = readEverywhere(room, me);
+  if (!thread || (!receipts.length && !known)) return undefined;
   const last = (is: (e: MatrixEvent) => boolean) => events.findLastIndex(is);
-  // A receipt that names no thread is for the whole chat.
-  const chatTs = room.getLastUnthreadedReceiptFor(me)?.ts ?? 0;
-  const sent = Math.max(...receipts.map((r) => r.data.ts));
+  const sent = Math.max(0, ...receipts.map((r) => r.data.ts));
   const from = Math.max(
     ...receipts.map((r) => last((e) => e.getId() === r.eventId)),
     // Own replies count as well, unless a receipt that's newer is on something that isn't here.
-    last((e) => e.getSender() === me && !e.isSending() && (e.getTs() >= sent || receipts.some((r) => events.some((x) => x.getId() === r.eventId)))),
+    last((e) => hasReadBy(e, me) && !e.isSending() && (e.getTs() >= sent || receipts.some((r) => events.some((x) => x.getId() === r.eventId)))),
     chatTs ? last((e) => e.getTs() <= chatTs) : -1,
   );
   if (from < 0) return undefined;

@@ -60,3 +60,6 @@ matrix_rtc:
   advertise_msc4195_stable: true
 # Expiring tokens run out fast here, so tests notice when a session depends on one.
 refreshable_access_token_lifetime: 20s
+# So that tests can find public chats.
+room_list_publication_rules:
+  - action: allow

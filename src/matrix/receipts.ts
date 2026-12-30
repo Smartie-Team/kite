@@ -4,9 +4,10 @@
  * down and goes out later, also after a restart. So does one from before the server has said what's new, because some servers
  * take everything in a thread as read with any receipt, also what this device hasn't heard of.
  */
-import { ClientEvent, Method, NotificationCountType, SyncState, type MatrixClient, type MatrixEvent, type ReceiptType, type Room } from "matrix-js-sdk";
+import { ClientEvent, Method, NotificationCountType, SyncState, type MatrixClient, type MatrixEvent, type ReceiptType, type Room, threadIdForReceipt } from "matrix-js-sdk";
 import { upToDate } from "./client";
 import { unreadAfter } from "./rooms";
+import { asRead } from "./sdkFixes";
 
 export interface Waiting { roomId: string; threadId: string; eventId: string; type: ReceiptType }
 export const receiptsKey = (userId: string) => `kite.receipts.${userId}`;
@@ -28,12 +29,13 @@ const refused = (e: unknown) => {
 
 export async function sendReceipt(client: MatrixClient, room: Room, ev: MatrixEvent, type: ReceiptType): Promise<void> {
   const key = receiptsKey(client.getSafeUserId());
-  const threadId = ev.threadRootId && ev.threadRootId !== ev.getId() ? ev.threadRootId : "main";
+  // Not simply the thread of the event: a reaction to the message a thread starts with belongs to the chat.
+  const threadId = threadIdForReceipt(ev);
   const w: Waiting = { roomId: room.roomId, threadId, eventId: ev.getId()!, type };
   write(key, [...read(key).filter((x) => !same(x, w)), w]);
   const done = () => write(key, read(key).filter((x) => !(same(x, w) && x.eventId === w.eventId)));
   if (!upToDate()) {
-    room.addLocalEchoReceipt(client.getSafeUserId(), ev, type);
+    asRead(() => room.addLocalEchoReceipt(client.getSafeUserId(), ev, type));
     return lower(room, threadId);
   }
   const sent = client.sendReadReceipt(ev, type);

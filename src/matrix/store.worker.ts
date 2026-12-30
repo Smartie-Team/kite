@@ -1,4 +1,5 @@
 import { IndexedDBStoreWorker } from "matrix-js-sdk/lib/indexeddb-worker";
+import "./forgetDeleted";
 import { abortsAreErrors, keepDatabasesOpen } from "../lastingDb";
 
 keepDatabasesOpen();

@@ -1,6 +1,6 @@
 /** Pure helpers for reading Matrix events: what is shown, how it is summarised, who did what. */
 import { wordsToText, type Word } from "@/speech/protocol";
-import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MsgType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventStatus, EventType, M_BEACON_INFO, M_POLL_START, MatrixEvent, MsgType, THREAD_RELATION_TYPE, type MatrixClient, type Room } from "matrix-js-sdk";
 import { KEYS } from "@/config";
 import type { People } from "./format";
 import { galleryName, isGallery } from "./gallery";
@@ -14,9 +14,46 @@ const BEACON_INFO_TYPES = new Set<string>([M_BEACON_INFO.name, M_BEACON_INFO.alt
 export const isPollStart = (ev: MatrixEvent) => POLL_TYPES.has(ev.getType());
 export const isBeaconStart = (ev: MatrixEvent) => BEACON_INFO_TYPES.has(ev.getType()) && ev.getContent().live !== false;
 
+/**
+ * Whether this shows that someone has read what came before it. Writing or joining does. An edit of something old, a reaction,
+ * a deletion or a new name don't: people do that on another device without having looked at what's new.
+ *
+ * Nothing is left of a deleted message, so an answer in a thread looks like one in the chat. It counts only if it was here
+ * before and was in the chat.
+ */
+export function showsReading(ev: MatrixEvent): boolean {
+  return ev.isRedacted() ? wroteInChat.has(ev) : saysRead(ev);
+}
+const wroteInChat = new WeakSet<MatrixEvent>();
+const { makeRedacted } = MatrixEvent.prototype;
+MatrixEvent.prototype.makeRedacted = function (this: MatrixEvent, ...args: Parameters<typeof makeRedacted>) {
+  if (!this.isRedacted() && !this.isRelation(THREAD_RELATION_TYPE.name) && saysRead(this)) wroteInChat.add(this);
+  makeRedacted.apply(this, args);
+};
+function saysRead(ev: MatrixEvent): boolean {
+  const type = ev.getType();
+  if (type === EventType.RoomMember) return ev.getContent().membership === "join" && ev.getPrevContent().membership !== "join";
+  return !ev.isState() && type !== EventType.Reaction && !ev.isRedaction() && !ev.isRelation("m.replace") && !ev.isRelation("m.annotation");
+}
+export const hasReadBy = (ev: MatrixEvent, me: string) => ev.getSender() === me && showsReading(ev);
+
+/**
+ * The server leaves out what blocked people write from then on. What was here before stays with the SDK, so everything that
+ * shows or counts messages asks here.
+ */
+let blocked: ReadonlySet<string> = new Set();
+const watching = new Set<() => void>();
+export function setBlocked(ids: string[]): void {
+  blocked = new Set(ids);
+  watching.forEach((l) => l());
+}
+export const blockedPeople = () => blocked;
+export const watchBlocked = (l: () => void) => (watching.add(l), () => void watching.delete(l));
+export const isBlocked = (ev: MatrixEvent) => blocked.has(ev.getSender() ?? "");
+
 /** Things that get a bubble: messages, stickers, polls, undecryptable events. */
 export function isMessageLike(ev: MatrixEvent): boolean {
-  if (ev.isRelation("m.replace") || markType(ev)) return false;
+  if (ev.isRelation("m.replace") || markType(ev) || isBlocked(ev)) return false;
   const type = ev.getType();
   if (type === EventType.RoomMessage) {
     // Verification requests are handled by the verification dialog.
@@ -31,7 +68,7 @@ export const isMentionOf = (client: MatrixClient, ev: MatrixEvent): boolean =>
 /** A LiveKit call that rings, as in direct chats. In groups people are only told about the call. */
 export const isRing = (ev: MatrixEvent) => ev.getType() === GROUP_CALL_NOTIFY && ev.getContent().notification_type === "ring";
 export const isVideoRing = (ev: MatrixEvent) => /video/.test(String(ev.getContent()["m.call.intent"] ?? ""));
-export const isCallEvent = (ev: MatrixEvent) => ev.getType() === EventType.CallInvite || isRing(ev);
+export const isCallEvent = (ev: MatrixEvent) => !isBlocked(ev) && (ev.getType() === EventType.CallInvite || isRing(ev));
 
 /** Everything that occupies a row in the timeline. */
 export function isVisible(ev: MatrixEvent, room: Room): boolean {
@@ -40,9 +77,11 @@ export function isVisible(ev: MatrixEvent, room: Room): boolean {
   return serviceText(ev, room) !== null;
 }
 
+/** Names the server was asked for, see `askName`. */
+export const askedNames = new WeakMap<Room, Map<string, string>>();
 export function memberName(room: Room, userId: string | undefined | null): string {
   if (!userId) return "Someone";
-  return room.getMember(userId)?.rawDisplayName || userId.slice(1).split(":")[0] || userId;
+  return room.getMember(userId)?.rawDisplayName || askedNames.get(room)?.get(userId) || userId.slice(1).split(":")[0] || userId;
 }
 
 /** For drawing mentions: who the message is for, and what people here are called. */
@@ -84,6 +123,8 @@ const USER_ID = /(?<![\w/])@[\w.=/+-]+:[a-z\d][a-z\d.-]*[a-z\d](?::\d+)?/gi;
 const withNames = (text: string, room: Room) => text.replace(USER_ID, (id) => `@${memberName(room, id)}`);
 /** One-line summary for the chat list, replies, pins and notifications. */
 export function summarize(ev: MatrixEvent, room: Room): string {
+  // Quotes, pinned messages and names of threads can still lead there.
+  if (isBlocked(ev)) return "From someone you blocked";
   if (ev.isRedacted()) return "Deleted message";
   if (ev.isDecryptionFailure()) return "Encrypted message";
   if (ev.getType() === EventType.RoomMessageEncrypted) return "Encrypted message";

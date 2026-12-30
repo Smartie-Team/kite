@@ -2,7 +2,7 @@
  * The threads of all chats in one list. What syncs in live comes from the SDK. Older ones come from the server's own list,
  * asked for once per chat, so opening the list doesn't load every thread's messages. The answer is kept on the device.
  */
-import { Direction, ReceiptType, THREAD_RELATION_TYPE, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { Direction, ReceiptType, RoomEvent, THREAD_RELATION_TYPE, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { Thread, ThreadFilterType } from "matrix-js-sdk/lib/models/thread";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -16,7 +16,7 @@ import { lastReply, lastThreaded, sawStrays, settleStrays } from "./strays";
 import { loadMarks, marksOf } from "./threadMarks";
 import { threadLevel, type ThreadLevel } from "./threadNotify";
 import type { ThreadMarks } from "./threadRules";
-import { getThreads, putThreads, type StoredThread } from "./threadStore";
+import { dropFromThreads, getThreads, putThreads, type StoredThread } from "./threadStore";
 
 export interface ThreadItem extends ThreadMarks {
   roomId: string;
@@ -64,6 +64,10 @@ async function revive(client: MatrixClient, roomId: string, t: StoredThread): Pr
 export function watchThreads(client: MatrixClient): () => void {
   let stopped = false;
   useListed.setState({ client, rooms: new Map(), failed: false });
+  const onTimeline = (ev: MatrixEvent, room?: Room) => {
+    if (room && ev.isRedaction()) forgetDeleted(client, room.roomId, ev.getAssociatedId() ?? (ev.getContent().redacts as string | undefined));
+  };
+  client.on(RoomEvent.Timeline, onTimeline);
   void (async () => {
     const stored = await getThreads(client.getSafeUserId()).catch(() => []);
     const rooms = new Map<string, RoomThreads>();
@@ -81,7 +85,29 @@ export function watchThreads(client: MatrixClient): () => void {
     };
     await Promise.all([work(), work()]);
   })();
-  return () => void (stopped = true);
+  return () => {
+    stopped = true;
+    client.off(RoomEvent.Timeline, onTimeline);
+  };
+}
+
+const deletions = new Map<string, { ids: Set<string>; timer: ReturnType<typeof setTimeout> }>();
+/** The list still had the text of deleted messages, on the device as well. Asks for the chat's list again if one was in it. */
+function forgetDeleted(client: MatrixClient, roomId: string, id: string | undefined): void {
+  if (!id) return;
+  const waiting = deletions.get(roomId);
+  if (waiting) return void waiting.ids.add(id);
+  const ids = new Set([id]);
+  // Several often go at once.
+  const timer = setTimeout(() => {
+    deletions.delete(roomId);
+    const listed = useListed.getState().rooms.get(roomId)?.listed;
+    const shown = !!listed && [...listed.values()].some((t) => ids.has(t.root.getId()!) || (t.last && ids.has(t.last.getId()!)));
+    void dropFromThreads(client.getSafeUserId(), roomId, ids).catch(() => false).then((kept) => {
+      if ((kept || shown) && useListed.getState().client === client) return fetchPage(roomId, null);
+    }).catch(() => undefined);
+  }, 500);
+  deletions.set(roomId, { ids, timer });
 }
 
 /** Asks the server for the threads of one chat, or of all of them, a few chats at a time. */

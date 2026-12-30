@@ -12,6 +12,7 @@ import { Avatar, IconButton, ProgressRing } from "@/ui/kit";
 import { attempt, useUi } from "@/ui/store";
 import { fullTime } from "@/ui/time";
 import { confirmDelete } from "../chat/actions";
+import { openMessage } from "../chat/navigate";
 
 const close = () => useUi.setState({ viewer: null });
 
@@ -61,7 +62,7 @@ function ViewerScreen() {
     <div ref={root} className="viewer" role="dialog" aria-modal="true" aria-label="Media viewer" tabIndex={-1} data-chrome={chrome || undefined}>
       <Stage key={ev.getId()} ev={ev} onTap={() => setChrome((v) => !v)} onSwipe={go} />
       <header>
-        <button type="button" className="viewer-from" onClick={() => (close(), useUi.getState().openRoom(roomId, whole.getId()!))}>
+        <button type="button" className="viewer-from" onClick={() => (close(), void openMessage(roomId, whole.getId()!))}>
           <Avatar id={ev.getSender()!} name={name} mxc={room.getMember(ev.getSender()!)?.getMxcAvatarUrl()} size={38} />
           <span><b>{name}</b><small>{fullTime(ev.getTs())}</small></span>
         </button>

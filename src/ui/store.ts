@@ -6,7 +6,7 @@ export type Tab = "chats" | "threads" | "contacts" | "calls" | "settings";
 export type InfoPage =
   | { type: "chat"; roomId: string }
   | { type: "user"; userId: string; roomId?: string }
-  | { type: "thread"; roomId: string; threadId: string }
+  | { type: "thread"; roomId: string; threadId: string; /** The message to show, instead of where reading stopped. */ eventId?: string }
   | { type: "threads"; roomId: string }
   | { type: "edit"; roomId: string }
   | { type: "members"; roomId: string }

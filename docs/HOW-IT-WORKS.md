@@ -230,4 +230,12 @@ matrix-js-sdk does the hard work. In a few places Kite steps in, always in a fil
 
 `pnpm test` checks the rules: what counts as unread, how thread names win, what goes into a push. `pnpm e2e` runs people in real browsers against a real homeserver. They sign up, encrypt, verify, call each other and lose their connection. Chromium and WebKit run the desktop tests, WebKit as an iPhone the others.
 
+Most of these tests ask someone else whether Kite got it right: the server, or the person at the other end. That a button can be pressed says little. That the banned person can't write any more says enough.
+
+`e2e/random.spec.ts` goes further. It throws dice for one afternoon with Kite: others write, edit, delete and mention, the same person reads on another phone, the connection drops, and Kite starts again. A small model (`e2e/world.ts`) works out from the server's events what's true, and after every few steps the chat list has to say exactly that. At the end, so does every chat and thread, message by message. The idea comes from the tests of Telegram's iPhone app. Three sessions are the same each time and one is new. A failure prints its number, and `SEED=123 pnpm e2e random` plays it again. `e2e/liar.spec.ts` checks the comparison itself, with a server that loses things.
+
+Servers count differently, so the same dice also run on Tuwunel (`TUWUNEL_SEED=123 pnpm e2e tuwunel`). What they find goes into `e2e/scenes.ts` in as few steps as it takes, and every scene there runs on both servers.
+
+The cases for read receipts (`e2e/receipts.spec.ts`) follow those of Element Web. `e2e/older.spec.ts` updates from an earlier version and needs a build of one. Its first lines say how.
+
 What these can't show is real scrolling, the system keyboard, push and calls. Those need an iPhone in your hand.

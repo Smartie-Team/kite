@@ -86,11 +86,17 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     }
     return true;
   };
+  /** A deleted message isn't drawn, nor is a reaction. The message after it is, or else the one before. */
+  const landAt = (wanted: string, flash: boolean, smooth: boolean): string | undefined => {
+    const ids = api.events.map((e) => e.getId()!);
+    const at = ids.indexOf(wanted);
+    return [wanted, ...(at < 0 ? [] : [...ids.slice(at + 1), ...ids.slice(0, at).reverse()])].find((id) => scrollToId(id, flash, smooth));
+  };
   /** Where the down button leads back to after following a reply, as in Telegram. */
   const cameFrom = useRef<string[]>([]);
   const jump = useEvent((id: string) => {
     held.current = null;
-    if (scrollToId(id, true, true)) return;
+    if (landAt(id, true, true)) return;
     pendingJump.current = { id, flash: true };
     api.focus(id).catch(() => {
       pendingJump.current = null;
@@ -218,7 +224,9 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       mentions.drop(events.slice(here + 1, elsewhere + 1).map((e) => e.getId()!));
       if (!rest) setUnreadAfter(null);
       else if (other) setUnreadAfter(to.getId()!);
-      if (other && early.current) {
+      // A thread that has loaded afresh may not go back to where someone was.
+      const lost = at < 0 && Date.now() - lookingSince() < 10_000;
+      if (other && (early.current || lost)) {
         if (rest) toLine.current = true;
         else {
           held.current = null;
@@ -245,8 +253,9 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
     if (held.current && performance.now() < held.current.until) held.current.id ? scrollToId(held.current.id, false, false) : toDivider();
     if (api.loading || !days.length) return;
     if (pendingJump.current) {
-      const { id, flash } = pendingJump.current;
-      if (scrollToId(id, flash, false)) {
+      const { id: wanted, flash } = pendingJump.current;
+      const id = landAt(wanted, flash, false);
+      if (id) {
         pendingJump.current = null;
         opened.current = true;
         if (!flash) held.current = { id, until: performance.now() + 2500 };
@@ -269,6 +278,9 @@ export function Timeline({ room, threadId, ctx: base, focusEventId, focusNonce, 
       if (!after) setUnreadAfter(null);
     }
     opened.current = true;
+    // The line is drawn for these. Otherwise they'd be taken for new ones after the first few are read, and the line moved down.
+    newest.current = api.events.findLast((e) => e.getId()?.startsWith("$"))?.getId() ?? "";
+    unreadFrom.current = api.events.find((e) => unseen.has(e.getId()!))?.getId() ?? "";
     fitEdges(scroller.current?.closest(".chat"));
     if (toDivider()) held.current = { until: performance.now() + 2500 };
   }, [days, api.loading]);

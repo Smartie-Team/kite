@@ -329,14 +329,19 @@ function DirectoryPage({ onBack }: { onBack: () => void }) {
   const [state, setState] = useState<"loading" | "idle" | "error">("loading");
   const dq = useDebounced(q.trim(), 350);
   const ds = useDebounced(server.trim(), 600);
+  // Answers can overtake each other, and only the last question counts.
+  const asked = useRef(0);
   const load = async (since?: string) => {
+    const mine = ++asked.current;
     setState("loading");
     try {
       const res = await client.publicRooms({ limit: 40, server: ds || undefined, since, filter: dq ? { generic_search_term: dq } : undefined } as never);
+      if (mine !== asked.current) return;
       setRooms((prev) => (since ? [...prev, ...res.chunk] : res.chunk));
       setNext(res.next_batch);
       setState("idle");
     } catch {
+      if (mine !== asked.current) return;
       setState("error");
       if (!since) setRooms([]);
     }

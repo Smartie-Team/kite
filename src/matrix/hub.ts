@@ -116,7 +116,7 @@ export function attachHub(client: MatrixClient): () => void {
     if (attached.has(room)) return;
     attached.add(room);
     const h = () => byRoom(room);
-    for (const event of [RoomEvent.UnreadNotifications, ThreadEvent.New, ThreadEvent.Update, ThreadEvent.NewReply, PollEvent.New]) {
+    for (const event of [RoomEvent.UnreadNotifications, ThreadEvent.New, ThreadEvent.Update, ThreadEvent.NewReply, ThreadEvent.Delete, PollEvent.New]) {
       room.on(event as never, h as never);
       offs.push(() => room.off(event as never, h as never));
     }

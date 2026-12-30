@@ -4,11 +4,14 @@ import { fakeCamera, openLinkDevice, openQrOnNewDevice, pointCamera } from "./qr
 import { canLeave, threadWhileAway } from "./cameBack";
 import { cutOff, type Cut } from "./cutOff";
 import { longAgo } from "./longAgo";
+import { SCENES, setScene } from "./scenes";
+import { startRandomSession } from "./session";
 import { strayAnswers } from "./strays";
 import { threadLevels } from "./threadLevels";
 import { chatLevels } from "./chatLevels";
 import { threadMentions } from "./threadMentions";
 import { threadsStay, threadsStayEncrypted } from "./threadsStay";
+import { World } from "./world";
 
 /** Needs the Tuwunel homeserver: `pnpm homeserver:tuwunel`. It signs people in and hands out call tokens in its own way. */
 const SERVER = "localhost:8010";
@@ -53,6 +56,20 @@ async function signInOnServer(page: Page, name: string) {
   }
   await page.getByText("I've saved it").click({ timeout: 30_000 });
   await page.getByRole("button", { name: "Done" }).click();
+}
+
+/** The same dice as in random.spec.ts. This server counts and orders things its own way, and what people see mustn't differ. */
+const seeds = process.env.TUWUNEL_SEED ? process.env.TUWUNEL_SEED.split(",").map(Number) : [1, Date.now() % 100_000];
+for (const [i, seed] of seeds.entries()) {
+  test(i && !process.env.TUWUNEL_SEED ? "a new random session on Tuwunel ends with what's true" : `random session ${seed} on Tuwunel ends with what's true`, async ({ browser }) => {
+    test.setTimeout(300_000);
+    const name = uniqueName("rita");
+    await createUser(name);
+    const page = await newPage(browser);
+    await signInOnServer(page, name);
+    const world = await World.create(SERVER, name);
+    await startRandomSession(page, world, seed);
+  });
 }
 
 test("signs in, chats and calls on a Tuwunel server", async ({ browser }) => {
@@ -313,3 +330,14 @@ test("a thread opens at the first new reply after the app was away, whatever the
   await signInOnServer(page, name);
   await threadWhileAway(page, `@${name}:${SERVER}`, SERVER);
 });
+
+for (const [title, play] of Object.entries(SCENES)) {
+  test(`${title}, on Tuwunel`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const name = uniqueName("rita");
+    await createUser(name);
+    const page = await newPage(browser, { serviceWorkers: "block" });
+    await signInOnServer(page, name);
+    await play(await setScene(page, await World.create(SERVER, name)));
+  });
+}

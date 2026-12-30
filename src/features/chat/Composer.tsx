@@ -368,7 +368,6 @@ export function Composer({ room, threadId, replyTo, editing, clearContext, onSen
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;
     const mod = isApple ? e.metaKey : e.ctrlKey;
     if (suggestions.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

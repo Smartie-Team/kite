@@ -34,6 +34,7 @@ export interface Secrets {
 }
 
 const ACCOUNTS = "kite.accounts";
+export const PLACE = "kite.place";
 const ACTIVE = "kite.active";
 /** Where names of threads are kept, see threadMarks.ts. */
 export const threadMarksKey = (userId: string) => `kite.threadMarks.${userId}`;
@@ -162,6 +163,8 @@ export async function forgetAccount(userId: string, keepNewKey = false): Promise
   forgetDraftSync(userId);
   localStorage.removeItem(`kite.receipts.${userId}`);
   forgetHeld(userId);
+  // Which chat was open, see background.ts.
+  if (localStorage.getItem(PLACE)?.includes(JSON.stringify(userId))) localStorage.removeItem(PLACE);
   const rest = listAccounts().filter((a) => a.userId !== userId);
   // "@a:x" and a full stop also begin the names of "@a:x.org".
   const others = rest.map((a) => pendingPrefix(a.userId)).filter((p) => p.startsWith(pendingPrefix(userId)));

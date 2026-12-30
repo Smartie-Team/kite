@@ -1,5 +1,6 @@
 import { enter } from "@/features/chat/enter";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { create } from "zustand";
 import { addAccount, switchAccount } from "@/boot";
 import { APP_NAME } from "@/config";
 import { getClient, signOut, useClient } from "@/matrix/client";
@@ -72,12 +73,16 @@ export function SettingsPageView({ page }: { page: string }) {
   );
 }
 
+const useProfileChanges = create<number>(() => 0);
 export function useOwnProfile() {
   const client = useClient();
   const account = activeAccount();
   const { data, reload } = useAsync(() => client.getProfileInfo(client.getSafeUserId()), []);
   useRefresh(reload);
-  return { userId: client.getSafeUserId(), name: data?.displayname ?? account?.displayName ?? client.getUserIdLocalpart()!, avatarMxc: data?.avatar_url ?? account?.avatarMxc, reload };
+  // The list beside a page shows the same name.
+  const changes = useProfileChanges();
+  useEffect(() => (changes ? reload() : undefined), [changes]);
+  return { userId: client.getSafeUserId(), name: data?.displayname ?? account?.displayName ?? client.getUserIdLocalpart()!, avatarMxc: data?.avatar_url ?? account?.avatarMxc, reload: () => useProfileChanges.setState((n) => n + 1, true) };
 }
 
 export function SettingsList() {
@@ -181,6 +186,9 @@ function Profile() {
   );
 }
 
+/** Someone who closes the question for their password knows that they did. */
+const whyNot = (e: unknown) => ((e as Error)?.message === "Cancelled" ? null : errorText(e));
+
 function PasswordDialog() {
   const client = useClient();
   const [next, setNext] = useState("");
@@ -192,13 +200,14 @@ function PasswordDialog() {
     e.preventDefault();
     if (next.length < 8) return setError("Use at least 8 characters");
     if (next !== again) return setError("The passwords don't match");
+    setError(null);
     setBusy(true);
     try {
       await withPasswordAuth(client, "Enter your current password", (auth) => client.setPassword(auth as never, next, others));
       closeModal();
       toast("Password changed");
     } catch (err) {
-      setError(errorText(err));
+      setError(whyNot(err));
       setBusy(false);
     }
   };
@@ -222,10 +231,9 @@ function DeactivateDialog() {
   const run = async () => {
     setError(null);
     try {
-      await withPasswordAuth(client, "Enter your password to delete your account", (auth) => client.deactivateAccount(auth, erase));
-      await signOut();
+      await signOut(() => withPasswordAuth(client, "Enter your password to delete your account", (auth) => client.deactivateAccount(auth, erase)));
     } catch (e) {
-      setError(errorText(e));
+      setError(whyNot(e));
     }
   };
   return (

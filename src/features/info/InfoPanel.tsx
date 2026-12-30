@@ -16,7 +16,7 @@ export function InfoPageView({ page, root }: { page: InfoPage; root: boolean }) 
   const roomId = "roomId" in page ? page.roomId : undefined;
   useRoomTick(roomId);
   const room = roomId ? client.getRoom(roomId) : null;
-  if (page.type === "thread") return <ChatView roomId={page.roomId} threadId={page.threadId} onBack={popInfo} embedded />;
+  if (page.type === "thread") return <ChatView roomId={page.roomId} threadId={page.threadId} eventId={page.eventId} onBack={popInfo} embedded />;
   if (page.type === "user") return <UserInfo userId={page.userId} roomId={page.roomId} onBack={popInfo} root={root} />;
   if (!room) return <Page title="Info" onBack={popInfo} root={root}><Empty icon="info" title="This chat isn't available" /></Page>;
   switch (page.type) {

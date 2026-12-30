@@ -12,13 +12,17 @@ export class HistoryCrawler {
   private token: string | null = null;
   private seen = new Set<string>();
   private running: Promise<void> | null = null;
+  /** Whether the newest page came. Until then something written in a thread may be missing. */
+  begun = false;
   done = false;
 
   constructor(readonly room: Room) {
-    const live = room.getLiveTimeline();
-    for (const ev of [...live.getEvents()].reverse()) this.push(ev);
-    this.token = live.getPaginationToken(Direction.Backward);
-    if (!this.token) this.done = true;
+    // Replies in threads aren't among the chat's own messages. The server has all of it in one line, so read from its end.
+    for (const ev of [...room.getLiveTimeline().getEvents(), ...room.getThreads().flatMap((t) => t.liveTimeline.getEvents())]) this.push(ev);
+    this.sort();
+  }
+  private sort(): void {
+    this.events.sort((x, y) => y.getTs() - x.getTs());
   }
   private push(ev: MatrixEvent): void {
     const id = ev.getId();
@@ -36,9 +40,12 @@ export class HistoryCrawler {
     const client = getClient();
     const res = await client.createMessagesRequest(this.room.roomId, this.token, 100, Direction.Backward);
     const mapper = client.getEventMapper({ decrypt: false, preventReEmit: true });
-    const page = res.chunk.map((raw) => mapper(raw));
+    // What's here already has its edits, and needn't be decrypted again.
+    const page = res.chunk.filter((raw) => !this.seen.has(raw.event_id)).map((raw) => mapper(raw));
     await Promise.all(page.map((ev) => (ev.getWireType() === EventType.RoomMessageEncrypted ? client.decryptEventIfNeeded(ev).catch(() => undefined) : undefined)));
     page.forEach((ev) => this.push(ev));
+    this.sort();
+    this.begun = true;
     if (!res.end || res.end === this.token || !res.chunk.length) this.done = true;
     this.token = res.end ?? null;
   }
@@ -64,7 +71,7 @@ export function useHistory(room: Room | null, filter: (ev: MatrixEvent) => boole
     loading.current = true;
     render();
     try {
-      while (gen === generation.current && !c.done && c.events.filter(filter).length < want.current) {
+      while (gen === generation.current && !c.done && (!c.begun || c.events.filter(filter).length < want.current)) {
         await c.more();
         if (gen === generation.current) render();
       }

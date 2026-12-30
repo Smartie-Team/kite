@@ -1,5 +1,5 @@
 /** Gets chats ready before they're opened, so the first time looks like every other time. */
-import { Direction, TimelineWindow, type MatrixClient, type Room } from "matrix-js-sdk";
+import { Direction, RoomEvent, TimelineWindow, type EventTimelineSet, type MatrixClient, type Room } from "matrix-js-sdk";
 import { useClientStore } from "./client";
 import { isVisible } from "./events";
 import { keepMore } from "./offline";
@@ -9,6 +9,8 @@ const CHATS = 12;
 /** Enough to fill a phone's screen and a bit more. */
 const ENOUGH = 24;
 const done = new WeakMap<MatrixClient, Set<string>>();
+/** Chats that start over after a gap. The news may be nothing but reactions, and then the row had nothing to show. */
+const afterGap = new Set<string>();
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function warm(client: MatrixClient, room: Room): Promise<void> {
@@ -31,9 +33,18 @@ export function keepWarm(): () => void {
       const { client, connection } = useClientStore.getState();
       const { order, chats } = useChats.getState();
       if (client && connection === "online" && !document.hidden) {
-        if (!done.has(client)) done.set(client, new Set());
+        if (!done.has(client)) {
+          done.set(client, new Set());
+          afterGap.clear();
+          client.on(RoomEvent.TimelineReset, (room: Room | undefined, set: EventTimelineSet) => {
+            if (!room || set !== room.getUnfilteredTimelineSet()) return;
+            done.get(client)!.delete(room.roomId);
+            afterGap.add(room.roomId);
+          });
+        }
         const seen = done.get(client)!;
-        const next = order.filter((id) => chats.get(id)?.membership === "join" && chats.get(id)?.kind !== "space").slice(0, CHATS).find((id) => !seen.has(id));
+        const next = order.filter((id) => chats.get(id)?.membership === "join" && chats.get(id)?.kind !== "space")
+          .find((id, i) => !seen.has(id) && (i < CHATS || (afterGap.has(id) && !chats.get(id)!.preview)));
         const room = next && client.getRoom(next);
         if (next) seen.add(next);
         if (room) {

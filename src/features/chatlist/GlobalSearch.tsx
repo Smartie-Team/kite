@@ -9,7 +9,7 @@ import { useAsync, useDebounced } from "@/ui/hooks";
 import { Avatar, Empty, Row, Section, Spinner } from "@/ui/kit";
 import { useUi } from "@/ui/store";
 import { listTime, plural } from "@/ui/time";
-import { openLink } from "../chat/navigate";
+import { openLink, openMessage } from "../chat/navigate";
 import { matches, usePeopleSearch } from "../compose/people";
 import { ChatRow } from "./ChatList";
 
@@ -36,7 +36,7 @@ export function GlobalSearch({ query, onDone }: { query: string; onDone: () => v
     const hits: Hit[] = [];
     for (const room of client.getRooms()) {
       if (room.getMyMembership() !== "join") continue;
-      for (const ev of room.getLiveTimeline().getEvents()) if (isMessageLike(ev) && !ev.isRedacted() && plainBody(ev.getContent()).toLowerCase().includes(needle)) hits.push(toHit(ev));
+      for (const ev of [...room.getLiveTimeline().getEvents(), ...room.getThreads().flatMap((t) => t.liveTimeline.getEvents())]) if (isMessageLike(ev) && !ev.isRedacted() && plainBody(ev.getContent()).toLowerCase().includes(needle)) hits.push(toHit(ev));
     }
     return hits.sort((a, b) => b.ts - a.ts).slice(0, 60);
   }, [dq]);
@@ -79,7 +79,7 @@ export function GlobalSearch({ query, onDone }: { query: string; onDone: () => v
           {messages.map((h) => {
             const c = chats.get(h.roomId)!;
             const room = client.getRoom(h.roomId)!;
-            return <Row key={h.eventId} leading={<Avatar id={c.peerId ?? c.roomId} name={c.name} mxc={c.avatarMxc} kind={c.kind === "saved" ? "saved" : undefined} size={46} />} title={c.name} subtitle={<>{c.kind === "group" && `${memberName(room, h.sender)}: `}<Marked text={h.text} q={dq} /></>} value={listTime(h.ts)} onClick={() => (onDone(), useUi.getState().openRoom(h.roomId, h.eventId))} />;
+            return <Row key={h.eventId} leading={<Avatar id={c.peerId ?? c.roomId} name={c.name} mxc={c.avatarMxc} kind={c.kind === "saved" ? "saved" : undefined} size={46} />} title={c.name} subtitle={<>{c.kind === "group" && `${memberName(room, h.sender)}: `}<Marked text={h.text} q={dq} /></>} value={listTime(h.ts)} onClick={() => (onDone(), void openMessage(h.roomId, h.eventId))} />;
           })}
           <p className="section-footer">In encrypted chats this covers recent messages. Open a chat and search there to go further back.</p>
         </section>

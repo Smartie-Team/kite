@@ -3,11 +3,11 @@ import { threadUnread } from "@/matrix/rooms";
 import { isQuiet, threadLevel } from "@/matrix/threadNotify";
 import { EventShieldColour, EventShieldReason, type EventEncryptionInfo } from "matrix-js-sdk/lib/crypto-api";
 import { EventType, MatrixEventEvent, RelationType, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { Component, memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, memo, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { KEYS } from "@/config";
 import { useClient } from "@/matrix/client";
 import { onDevicesChanged, useCryptoStore } from "@/matrix/crypto";
-import { callSummary, captionOf, isBeaconStart, isCallEvent, isEdited, isPollStart, isRoundVideo, memberName, replyTargetId, sendState, spokenWords, summarize, truncate, type SendState } from "@/matrix/events";
+import { blockedPeople, callSummary, captionOf, isBeaconStart, isCallEvent, isEdited, isPollStart, isRoundVideo, memberName, replyTargetId, sendState, spokenWords, summarize, truncate, watchBlocked, type SendState } from "@/matrix/events";
 import { isGallery, piecesOf } from "@/matrix/gallery";
 import { sourceOf, thumbOf, useMedia } from "@/matrix/media";
 import { toggleReaction } from "@/matrix/messages";
@@ -156,7 +156,8 @@ function Shield({ ev }: { ev: MatrixEvent }) {
 const Warning = ({ text }: { text: string }) => <button type="button" className="shield" title={text} aria-label={text} onClick={(e) => (e.stopPropagation(), toast(text))}><Icon name="shield" size={14} /></button>;
 
 export function QuoteBlock({ ev, room, onClick }: { ev: MatrixEvent | undefined; room: Room; onClick?: () => void }) {
-  const first = ev && piecesOf(ev)[0]!;
+  const hidden = useSyncExternalStore(watchBlocked, blockedPeople).has(ev?.getSender() ?? "");
+  const first = ev && !hidden ? piecesOf(ev)[0]! : undefined;
   const f = first?.getContent();
   const thumb = f && isInlineMedia(first!) ? (thumbOf(f.info) ?? (f.msgtype === "m.image" ? sourceOf(f) : null)) : null;
   const media = useMedia(thumb, { thumb: thumb?.mxc ? { w: 96, h: 96, crop: true } : undefined, mimetype: "image/jpeg" });
@@ -164,7 +165,7 @@ export function QuoteBlock({ ev, room, onClick }: { ev: MatrixEvent | undefined;
     <button type="button" className="quote" data-color={ev ? colorIndex(ev.getSender()!) : 0} onClick={(e) => (e.stopPropagation(), onClick?.())}>
       {media.url && <img src={media.url} alt="" />}
       <span>
-        <b>{ev ? memberName(room, ev.getSender()) : "Message"}</b>
+        <b>{ev && !hidden ? memberName(room, ev.getSender()) : "Message"}</b>
         <span>{!ev ? "Loading…" : ev.isRedacted() ? "Deleted message" : truncate(summarize(ev, room), 120)}</span>
       </span>
     </button>

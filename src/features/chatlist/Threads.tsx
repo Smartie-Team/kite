@@ -2,7 +2,7 @@ import type { MatrixEvent } from "matrix-js-sdk";
 import { useEffect, useRef, useState } from "react";
 import { useClient } from "@/matrix/client";
 import { memberName, summarize } from "@/matrix/events";
-import { chatLink, useChat } from "@/matrix/rooms";
+import { askName, chatLink, useChat } from "@/matrix/rooms";
 import { loadMoreThreads, loadThreads, markThreadRead, useThreads, type ThreadItem } from "@/matrix/threads";
 import { isQuiet } from "@/matrix/threadNotify";
 import { Icon } from "@/ui/Icon";
@@ -111,6 +111,8 @@ export function ThreadRow({ t, place }: { t: ThreadItem; place?: "inbox" | "rece
     openMenu([{ label: "Preview", icon: "eye", onSelect: () => openMenu(items, at, peek) }, ...items], at);
   });
   const dm = chat?.kind === "dm";
+  const writer = t.last?.getSender();
+  useEffect(() => void (writer && askName(room, writer)), [room, writer]);
   const who = (id: string | undefined) => (id === room.myUserId ? "You" : memberName(room, id));
   // With one other person, who wrote it only needs saying when it was you.
   const said = (ev: MatrixEvent) => (dm && ev.getSender() !== room.myUserId ? "" : `${who(ev.getSender())}: `) + summarize(ev, room);

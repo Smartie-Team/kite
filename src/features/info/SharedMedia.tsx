@@ -13,6 +13,7 @@ import { Pager, TabMark } from "@/ui/Pager";
 import { openMenu, useUi } from "@/ui/store";
 import { duration, fullTime } from "@/ui/time";
 import { AudioBody, FileBody } from "../chat/content";
+import { openMessage } from "../chat/navigate";
 
 const type = (e: MatrixEvent) => String(e.getContent().msgtype);
 const TABS = [
@@ -33,7 +34,7 @@ export function SharedMedia({ room }: { room: Room }) {
     o.observe(end.current);
     return () => o.disconnect();
   }, [events.length, done, loading]);
-  const show = (e: MatrixEvent) => useUi.getState().openRoom(room.roomId, wholeOf(e).getId()!);
+  const show = (e: MatrixEvent) => void openMessage(room.roomId, wholeOf(e).getId()!);
   const menu = (e: MatrixEvent) => (ev: React.MouseEvent) => {
     ev.preventDefault();
     openMenu([{ label: "Show in chat", icon: "chat", onSelect: () => show(e) }, { label: "Forward", icon: "forward", onSelect: () => useUi.setState({ forwarding: [e] }) }], { x: ev.clientX, y: ev.clientY });

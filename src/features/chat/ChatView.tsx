@@ -29,7 +29,7 @@ import { useLiveShares, stopLiveLocation } from "./beacon";
 import { Composer, type ComposerHandle } from "./Composer";
 import type { MessageContext } from "./Message";
 import { followUpgrade } from "./enter";
-import { openChat } from "./navigate";
+import { openChat, openMessage } from "./navigate";
 import { cycleRate, playAudio, stopAudio, usePlayer } from "./player";
 import { levelItems } from "./levels";
 import { threadItems, toggleDone } from "./threadActions";
@@ -54,16 +54,16 @@ export function chatStatus(chat: Chat, room: Room, client: ReturnType<typeof use
 
 const REPLYABLE: string[] = [EventType.RoomMessage, EventType.Sticker, "org.matrix.msc3381.poll.start", "m.poll.start"];
 
-export function ChatView({ roomId, threadId = null, onBack, embedded }: { roomId: string; threadId?: string | null; onBack?: () => void; embedded?: boolean }) {
+export function ChatView({ roomId, threadId = null, eventId, onBack, embedded }: { roomId: string; threadId?: string | null; eventId?: string; onBack?: () => void; embedded?: boolean }) {
   const client = useClient();
   const room = client.getRoom(roomId);
   const chat = useChat(roomId);
   if (!room || !chat) return <div className="chat-empty"><Spinner /></div>;
   if (chat.membership !== "join") return <InviteView chat={chat} room={room} onBack={onBack} />;
-  return <JoinedChat key={`${roomId}|${threadId}`} room={room} chat={chat} threadId={threadId} onBack={onBack} embedded={embedded} />;
+  return <JoinedChat key={`${roomId}|${threadId}`} room={room} chat={chat} threadId={threadId} eventId={eventId} onBack={onBack} embedded={embedded} />;
 }
 
-function JoinedChat({ room, chat, threadId, onBack, embedded }: { room: Room; chat: Chat; threadId: string | null; onBack?: () => void; embedded?: boolean }) {
+function JoinedChat({ room, chat, threadId, eventId, onBack, embedded }: { room: Room; chat: Chat; threadId: string | null; eventId?: string; onBack?: () => void; embedded?: boolean }) {
   const client = useClient();
   const me = client.getSafeUserId();
   useRoomTick(room.roomId);
@@ -74,7 +74,7 @@ function JoinedChat({ room, chat, threadId, onBack, embedded }: { room: Room; ch
   const edges = useCallback((el: HTMLDivElement) => watchEdges(el), []);
   const composer = useRef<ComposerHandle>(null);
   const timeline = useRef<TimelineHandle>(null);
-  const focusEventId = useUi((s) => (threadId ? null : s.focusEventId));
+  const focusEventId = useUi((s) => (threadId ? (eventId ?? null) : s.focusEventId));
   const focusNonce = useUi((s) => s.focusNonce);
   const selection = useUi((s) => (s.selection?.roomId === room.roomId ? s.selection.ids : null));
   const wallpaper = useSettings((s) => s.wallpaper);
@@ -356,19 +356,23 @@ function GroupCallBanner({ room }: { room: Room }) {
 
 function SearchBar({ room, onClose, onJump }: { room: Room; onClose: () => void; onJump: (id: string) => void }) {
   const [q, setQ] = useState("");
-  const [at, setAt] = useState(0);
+  // By name, because older pages can still bring something newer from a thread.
+  const [chosen, setChosen] = useState<string | null>(null);
   const needle = q.trim().toLowerCase();
   const { events, loading, done, scanned, loadMore } = useHistory(needle.length >= 2 ? room : null, (ev) => isMessageLike(ev) && !!needle && plainBody(ev.getContent()).toLowerCase().includes(needle), [needle], 20);
   const hits = needle.length >= 2 ? events : [];
+  const at = Math.max(0, hits.findIndex((e) => e.getId() === chosen));
   const current = hits[at];
-  useEffect(() => setAt(0), [needle]);
+  const threadId = current?.threadRootId && current.threadRootId !== current.getId() ? current.threadRootId : null;
+  useEffect(() => setChosen(null), [needle]);
   useEffect(() => {
-    if (current) onJump(current.getId()!);
+    // Opening a thread would cover the search on a phone, so the chat shows what the thread is about.
+    if (current) onJump(threadId ?? current.getId()!);
   }, [current?.getId()]);
   const step = (d: number) => {
     const next = at + d;
     if (next >= hits.length) loadMore();
-    else if (next >= 0) setAt(next);
+    else if (next >= 0) setChosen(hits[next]!.getId()!);
   };
   return (
     <header className="chat-header search-header">
@@ -378,6 +382,7 @@ function SearchBar({ room, onClose, onJump }: { room: Room; onClose: () => void;
         if (e.key === "Escape") (e.stopPropagation(), e.preventDefault(), onClose());
       }} />
       <span className="search-count" role="status">{needle.length < 2 ? "" : hits.length ? `${at + 1} of ${hits.length}${done ? "" : "+"}` : loading ? `Searched ${scanned}…` : "No results"}</span>
+      {threadId && <IconButton icon="threads" label="Show in its thread" onClick={() => void openMessage(room.roomId, current!.getId()!, threadId)} />}
       <IconButton icon="up" label="Older result" disabled={!hits.length || (at >= hits.length - 1 && done)} onClick={() => step(1)} />
       <IconButton icon="down" label="Newer result" disabled={at === 0} onClick={() => step(-1)} />
     </header>

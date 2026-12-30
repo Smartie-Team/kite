@@ -6,8 +6,10 @@ import { keepDatabasesOpen } from "./lastingDb";
 import { platform, trackKeyboard } from "./platform";
 import "./styles/index.css";
 import { watchTheme } from "./theme";
+import { leaveComposingAlone } from "./ui/composing";
 import { ErrorScreen } from "./ui/ErrorScreen";
 
+leaveComposingAlone();
 keepDatabasesOpen();
 document.documentElement.dataset.platform = platform;
 watchTheme();

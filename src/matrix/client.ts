@@ -229,8 +229,10 @@ async function wipe(account: Account, client: MatrixClient, keepNewKey = false):
  * A soft logout means that the server wants to see the person again, for example because a renewed token got lost on the way.
  * The device stays the same, and so do its keys: some may not be in the backup yet.
  */
+/** Someone is signing out here. That the server then says so, too, is no news. */
+let leaving = false;
 async function onServerLogout(account: Account, client: MatrixClient, soft: boolean): Promise<void> {
-  if (useClientStore.getState().phase === "signedOut") return;
+  if (leaving || useClientStore.getState().phase === "signedOut") return;
   if (soft) {
     client.stopClient();
     updateAccount(account.userId, { ended: true });
@@ -239,11 +241,19 @@ async function onServerLogout(account: Account, client: MatrixClient, soft: bool
   useClientStore.setState({ phase: "signedOut", client: null, signedOutByServer: true });
 }
 
-export async function signOut(): Promise<void> {
+/** `first` is what has to work out before, such as deleting the account on the server. */
+export async function signOut(first?: () => Promise<unknown>): Promise<void> {
   const client = getClient();
   // Another tab may have switched to another account meanwhile. This one is about the account it shows.
   const account = listAccounts().find((a) => a.userId === client.getUserId());
   if (!account) throw new Error("This account is no longer on this device");
+  leaving = true;
+  try {
+    await first?.();
+  } catch (e) {
+    leaving = false;
+    throw e;
+  }
   // Local data goes even when the server can't be reached; the user asked to leave this device.
   await client.logout(true).catch((e) => console.warn("Server logout failed", e));
   const from = groupOf(account.userId);

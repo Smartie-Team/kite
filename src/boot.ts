@@ -13,6 +13,7 @@ import { parseMatrixLink } from "./matrix/links";
 import { watchChats } from "./matrix/rooms";
 import { watchArchive } from "./matrix/archive";
 import { keepHistory } from "@/matrix/offline";
+import { mendThreads } from "./matrix/threadLoad";
 import { watchThreads } from "./matrix/threads";
 import { watchThreadMarks } from "./matrix/threadMarks";
 import { syncDrafts } from "./matrix/draftSync";
@@ -110,7 +111,7 @@ let cleanups: (() => void)[] = [];
 useClientStore.subscribe((s, prev) => {
   if (s.phase === "ready" && prev.phase !== "ready" && s.client) {
     const { client } = s;
-    cleanups = [watchChats(client), syncSettings(client), syncDrafts(client), watchThreadMarks(client), watchThreads(client), keepHistory(client), watchArchive(client), watchCrypto(client), watchUnsent(client), watchReceipts(client), watchNotifications(client), watchPushText(client, activeAccount()!.baseUrl), watchPresence(client), watchCalls(client)];
+    cleanups = [watchChats(client), syncSettings(client), syncDrafts(client), watchThreadMarks(client), watchThreads(client), mendThreads(client), keepHistory(client), watchArchive(client), watchCrypto(client), watchUnsent(client), watchReceipts(client), watchNotifications(client), watchPushText(client, activeAccount()!.baseUrl), watchPresence(client), watchCalls(client)];
     const limit = getSettings().cacheLimitMb;
     void moveSavedGifs(client).catch((e) => console.warn("Could not move saved GIFs", e));
     if (limit) void trimMediaCache(limit * 1024 * 1024);

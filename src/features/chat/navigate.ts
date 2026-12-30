@@ -36,7 +36,7 @@ export function openLink(href: string, text?: string): void {
 /** Opens a chat. A space has no messages, so it opens as its tab above the chats. */
 export function openChat(roomId: string, { eventId, space = getClient().getRoom(roomId)?.isSpaceRoom() }: { eventId?: string; space?: boolean } = {}): void {
   const ui = useUi.getState();
-  if (!space) return ui.openRoom(roomId, eventId);
+  if (!space) return eventId ? void openMessage(roomId, eventId) : ui.openRoom(roomId);
   ui.openRoom(null);
   useUi.setState({ tab: "chats", folderId: `space:${roomId}` });
 }
@@ -73,6 +73,17 @@ export function openNext({ roomId, threadId }: Place): void {
   }
   // By then it's on the screen, and whatever opens later comes from the side again.
   setTimeout(() => useUi.setState({ rising: false }), 100);
+}
+/** Shows one message, in the chat or in the thread it belongs to. */
+export async function openMessage(roomId: string, eventId: string, threadId?: string | null): Promise<void> {
+  const before = useUi.getState();
+  const thread = threadId === undefined ? await threadOf(roomId, eventId) : threadId;
+  const ui = useUi.getState();
+  // Someone went elsewhere in the meantime.
+  if (ui.roomId !== before.roomId || ui.info !== before.info) return;
+  if (!thread) return ui.openRoom(roomId, eventId);
+  if (ui.roomId !== roomId) ui.openRoom(layoutNow() === "compact" ? null : roomId);
+  useUi.setState({ info: [{ type: "thread", roomId, threadId: thread, eventId }] });
 }
 /** Opens what a notification is about: the chat, or the thread when it was said in one. */
 export async function openNotified({ roomId, eventId, threadId }: Notified): Promise<void> {

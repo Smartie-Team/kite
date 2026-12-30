@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { ClientEvent, NotificationCountType, ReceiptType, SyncState, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { ClientEvent, NotificationCountType, ReceiptType, SyncState, MatrixEvent, type MatrixClient, type Room } from "matrix-js-sdk";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const left = vi.hoisted(() => ({ n: 0 }));
@@ -10,7 +10,9 @@ import { receiptsKey, sendReceipt, watchReceipts } from "@/matrix/receipts";
 import { answers } from "@/matrix/recover";
 
 const KEY = receiptsKey("@me:hs");
-const ev = (id: string) => ({ getId: () => id, threadRootId: "$root" }) as unknown as MatrixEvent;
+/** A reply in a thread, unless it says it's something else. */
+const ev = (id: string, rel: object = { rel_type: "m.thread", event_id: "$root" }) =>
+  Object.assign(new MatrixEvent({ event_id: id, type: "m.room.message", content: { "m.relates_to": rel } }), { thread: { id: "$root" } });
 let counts: Record<string, number>;
 const room = {
   roomId: "!r",
@@ -47,6 +49,11 @@ it("sends it later when there was no network, and only the newest of each thread
   await vi.waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
   expect(client.http.authedRequest.mock.calls).toEqual([["POST", "/rooms/!r/receipt/m.read.private/%24two", undefined, { thread_id: "$root" }]]);
   stop();
+});
+it("keeps a reaction to the message a thread starts with out of the thread", async () => {
+  const client = make(offline);
+  await sendReceipt(client, Object.assign(Object.create(room), { getRoomUnreadNotificationCount: () => 0 }) as Room, ev("$heart", { rel_type: "m.annotation", event_id: "$root", key: "x" }), ReceiptType.Read);
+  expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject([{ eventId: "$heart", threadId: "main" }]);
 });
 it("waits for the news before it tells the server, but shows it as read at once", async () => {
   news.here = false;

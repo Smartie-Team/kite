@@ -8,7 +8,7 @@ import {
   type MatrixEvent,
   type Room,
 } from "matrix-js-sdk";
-import { Thread } from "matrix-js-sdk/lib/models/thread";
+import { loadThread } from "@/matrix/threadLoad";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { caughtUp, getClient } from "@/matrix/client";
 import { captionOf, isCallEvent, isMessageLike, isVisible, serviceText } from "@/matrix/events";
@@ -39,21 +39,6 @@ export interface TimelineApi {
   /** Loads the timeline around an event. Resolves once it's in `events`. */
   focus(eventId: string | null): Promise<void>;
   tick: number;
-}
-
-/** The SDK loads a thread once. If that failed, for example without a network, the thread would stay empty until a restart. */
-async function loadThread(thread: Thread): Promise<void> {
-  const t = thread as unknown as { initialEventsFetched: boolean; processRootEventPromise?: Promise<void>; initalEventFetchProm?: Promise<unknown>; updateThreadMetadata(): Promise<void> };
-  if (t.initialEventsFetched || !Thread.hasServerSideSupport) return;
-  try {
-    await t.processRootEventPromise;
-    await t.initalEventFetchProm;
-  } catch {
-    t.processRootEventPromise = undefined;
-    t.initalEventFetchProm = undefined;
-    await t.updateThreadMetadata();
-    if (!t.initialEventsFetched) throw new Error("Couldn't load this thread");
-  }
 }
 
 /** Where to open a chat with unread messages. */
@@ -129,7 +114,12 @@ export function useTimeline(room: Room, threadId: string | null, initialEventId:
       }
       const thread = threadId && room.getThread(threadId);
       // Once it has loaded, the thread says so and everything here starts over with what came.
-      if (thread && !next.getEvents().some((e) => isVisible(e, room))) await loadThread(thread);
+      if (thread) {
+        const whole = loadThread(thread);
+        // A few replies may have come in by themselves. They are shown while the rest loads.
+        if (next.getEvents().some((e) => isVisible(e, room))) void whole.catch(() => undefined);
+        else await whole;
+      }
       for (let i = 0; i < 8 && gen === generation.current && !unreadHere(); i++) await next.paginate(Direction.Backward, PAGE);
       // While the SDK still loads a thread, it can be empty or stop short, and that says nothing yet.
       if (gen === generation.current && next.getEvents().length) {

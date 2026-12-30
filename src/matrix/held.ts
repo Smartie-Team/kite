@@ -4,8 +4,8 @@
  * reply. It's written down, because after a restart the server's count is all there is.
  */
 import type { Room } from "matrix-js-sdk";
-import { isMessageLike } from "./events";
-import { isStray, ownReceipt } from "./strays";
+import { hasReadBy, isMessageLike } from "./events";
+import { isStray, ownReceipt, readEverywhere } from "./strays";
 
 /** How many were unread, how many of them were mentions, and the receipt there was at the time. */
 interface Held { n: number; mentions: number; receipt?: string }
@@ -48,8 +48,7 @@ function repliesAfterRead(room: Room, threadId: string): number | null {
   if (!thread) return null;
   const me = room.myUserId;
   const receipt = ownReceipt(thread, me);
-  // A receipt that names no thread is for the whole chat, up to the time it was sent.
-  const chatTs = room.getLastUnthreadedReceiptFor(me)?.ts ?? 0;
+  const chatTs = readEverywhere(room, me).ts;
   const readTs = Math.max(chatTs, receipt?.data.ts ?? 0);
   const events = thread.liveTimeline.getEvents().filter((e) => e.getId() !== threadId);
   const newest = thread.replyToEvent;
@@ -58,7 +57,7 @@ function repliesAfterRead(room: Room, threadId: string): number | null {
   }
   if (!events.length) return null;
   const at = receipt ? events.findIndex((e) => e.getId() === receipt.eventId) : -1;
-  const from = Math.max(at, events.findLastIndex((e) => e.getSender() === me));
+  const from = Math.max(at, events.findLastIndex((e) => hasReadBy(e, me)));
   const since = at < 0 ? readTs : chatTs;
   return events.slice(from + 1).filter((e) => e.getTs() > since && isMessageLike(e) && !e.isRedacted() && !isStray(e, thread)).length;
 }

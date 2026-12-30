@@ -10,7 +10,7 @@ import { pokeSync, useClientStore } from "./matrix/client";
 import { countArrived } from "./matrix/counts";
 import { freeMedia } from "./matrix/media";
 import { useChats } from "./matrix/rooms";
-import { activeAccount } from "./matrix/session";
+import { activeAccount, PLACE } from "./matrix/session";
 import { isTouch, platform } from "./platform";
 import { freeSpeech } from "./speech";
 import { useUi, type InfoPage } from "./ui/store";
@@ -19,7 +19,6 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- where you were ---------- */
 
-const PLACE = "kite.place";
 /** After longer than this, people come back for something new rather than for what they left. */
 const FRESH_MS = 60 * 60_000;
 interface Place { user: string; at: number; tab: string; roomId: string | null; info: InfoPage[]; eventId: string | null }
@@ -35,7 +34,9 @@ function reading(): string | null {
 function savePlace(): void {
   const { tab, roomId, info } = useUi.getState();
   const user = activeAccount()?.userId;
-  if (!user || useClientStore.getState().phase !== "ready") return;
+  const { client, phase } = useClientStore.getState();
+  // On the way out of an account, the next one is active already.
+  if (!user || phase !== "ready" || client?.getUserId() !== user) return;
   localStorage.setItem(PLACE, JSON.stringify({ user, at: Date.now(), tab, roomId, info, eventId: roomId && !info.length ? reading() : null } satisfies Place));
 }
 let stopWaiting: () => void = () => undefined;
